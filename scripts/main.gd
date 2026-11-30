@@ -1722,7 +1722,6 @@ func _lumi_press(s: String) -> void:
 	var i := s.find("_")
 	var k := s.substr(0, i)
 	var v := s.substr(i + 1)
-	lumi_info = v
 	if k == "rec":
 		var on := not lumi_rec_on(sel_char)
 		if not on and not (REC.get("lumi_c", {}) is Dictionary and REC.get("lumi_c", {}).has(sel_char)):
@@ -1733,6 +1732,7 @@ func _lumi_press(s: String) -> void:
 			_lumi_for_char()
 			_save_rec()
 		return
+	lumi_info = v
 	if lumi_rec_on(sel_char):
 		_lumi_set_rec(sel_char, false)
 	match k:
@@ -2722,6 +2722,9 @@ func _lobby_lumi(vs: Vector2) -> void:
 		_lumi_hit(c, 22.0, "", eq[i][0], mp)
 	# ── 설명 (손 올린 문양 · 없으면 마지막으로 누른 것) ──
 	var show: String = lumi_hov if lumi_hov != "" else lumi_info
+	if show != "":
+		if lumi_find(show).is_empty() and not D.LUMI.has(show):
+			show = ""
 	if show != "":
 		var f: Array = lumi_find(show)
 		var nm: String
