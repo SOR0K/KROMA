@@ -1,11 +1,12 @@
 extends Node2D
-# KROMA · Soroma Games — 로봇 군단 서바이벌 (1차 플레이 버전)
+# KROMA · Soroma Games — 로봇 군단 서바이벌 (2차: 평타 · 루미 · 상점)
 
 const D := preload("res://scripts/data.gd")
 const WIN_T := 1200.0
 const CELL := 80.0
 
 var scene := "lobby"          # lobby · game · end
+var lpage := "main"           # 로비: main · lumi · char
 var sel_char := "guard"
 var rng := RandomNumberGenerator.new()
 var cam: Camera2D
@@ -22,15 +23,18 @@ var ST := {}
 var W := {}                   # 무기 id → 레벨
 var WS := {}                  # 무기 타이머
 var SL := {}                  # 능력 id → 레벨
-var CA := {}                  # 캐릭터 전용 · 전설 증강 (id → true)
-var SQ: Array = []            # 동료 로봇
-var E: Array = []             # 적
-var PR: Array = []            # 우리 투사체
-var EB: Array = []            # 적 탄환
-var PK: Array = []            # 광산 · 힐팩 · 상자 · 회복 구슬
-var MN: Array = []            # 냉기 지뢰
-var TR: Array = []            # 러너 잔상
-var TU: Array = []            # 포탑
+var OH := {}                  # 평타 강화 id → 레벨
+var CA := {}                  # 캐릭터 전용 · 전설 (id → 횟수)
+var LU := {}                  # 이번 판 루미 (id → true)
+var INV := {}                 # 상점 아이템 id → 단계
+var SQ: Array = []
+var E: Array = []
+var PR: Array = []
+var EB: Array = []
+var PK: Array = []
+var MN: Array = []
+var TR: Array = []
+var TU: Array = []
 var FX: Array = []
 var TXT: Array = []
 var grid := {}
@@ -38,29 +42,33 @@ var uid := 0
 var lvl := 1
 var xp := 0.0
 var kills := 0
-var pend := 0                 # 밀린 레벨업
-var cards: Array = []         # 지금 고르는 증강 카드
+var gold := 0
+var pend := 0
+var cards: Array = []
 var card_title := ""
-var card_rects: Array = []
 var card_t := 0.0
 var rerolls := 3
-var taken: Array = []         # 고른 증강 기록
+var taken: Array = []         # [이름, 등급, 종류, id]
 var spawn_acc := 0.0
-var next_elite := 45.0
+var next_elite := 60.0
 var bosses_done := 0
 var won := false
 var paused := false
+var shop_open := false
 var end_t := 0.0
 var bolt_t := 8.0
 var nova_t := 15.0
+var surge_t := 10.0
+var dash_t := 8.0
 var syn := {}
 var revives := 0
 var msg_s := ""
 var msg_t := 0.0
 var mine_t := 10.0
 var pack_t := 8.0
-var mv := Vector2.ZERO        # 이번 프레임 이동 입력
+var mv := Vector2.ZERO
 var face := Vector2.RIGHT
+var hov_aug := -1
 
 # ── 입력 ──
 var joy_on := false
@@ -68,12 +76,12 @@ var joy_o := Vector2.ZERO
 var joy_p := Vector2.ZERO
 var joy_id := -1
 var mouse_hold := false
-var btns: Array = []          # [Rect2, id]
-var hov := ""
+var btns: Array = []
 var bx := Transform2D.IDENTITY
 
-# ── 기록 ──
+# ── 기록 · 루미 ──
 var REC := {}
+var LS := {"main": "atk", "key": "k_combo", "a": "a_ad", "b": "a_cd", "sub": "hp", "s": "h_hp"}
 const SAVE_P := "user://kroma.save"
 
 func _ready() -> void:
@@ -99,35 +107,38 @@ func start(ch: String) -> void:
 	sel_char = ch
 	scene = "game"
 	T = 0.0
-	P = {"p": Vector2.ZERO, "hp": C.hp, "mh": C.hp, "ch": ch, "rage": 0, "focus": 0.0, "keep": 0.0, "pkatk": 0.0, "trail_t": 0.0, "on_mine": null, "spd_now": 0.0, "hurt_t": 0.0, "dbl": -1.0}
-	ST = {"atk": 1.0, "cdm": 1.0, "spd": 1.0, "mh_add": 0.0, "armor": C.armor, "regen": 0.0, "area": 1.0, "proj": 0, "xpm": 1.0, "crit": 0.05, "critd": 1.5, "sqatk": 1.0, "sqcap": 12, "gold": 0.0, "pmul": 1.0, "dmg_in": 1.0, "aspd": 1.0, "eslow": 1.0}
-	W = {C.w: 1}
+	P = {"p": Vector2.ZERO, "hp": C.hp, "mh": C.hp, "base_hp": C.hp, "ch": ch, "rage": 0, "focus": 0.0, "keep": 0.0, "trail_t": 0.0, "on_mine": null, "spd_now": 0.0, "hurt_t": 0.0, "dbl": -1.0,
+		"acd": 0.0, "acnt": 0, "combo_id": -1, "combo": 0, "rush": 0.0, "kbuf": 0.0, "hitspd": 0.0, "apstk": 0.0}
+	ST = {"ad": 1.0, "ap": 1.0, "aspd": 1.0, "crit": 0.05, "critd": 1.5, "spd": 1.0, "armor": C.armor, "dodge": 0.0, "regen": 0.0, "cdm": 1.0, "area": 1.0,
+		"ls": 0.0, "reflect": 0.0, "xpm": 1.0, "sqatk": 1.0, "sqcap": 12, "sqaspd": 1.0, "dmg_in": 1.0, "rage_need": 5, "heal": 1.0, "extra_shot": 0, "goldm": 1.0, "rng": 1.0}
+	W = {}
+	if C.w != "":
+		W[C.w] = 1
 	WS = {}
 	SL = {}
+	OH = {}
 	CA = {}
-	SQ.clear()
-	E.clear()
-	PR.clear()
-	EB.clear()
-	PK.clear()
-	MN.clear()
-	TR.clear()
-	TU.clear()
-	FX.clear()
-	TXT.clear()
+	LU = {}
+	INV = {}
+	for a in [SQ, E, PR, EB, PK, MN, TR, TU, FX, TXT]:
+		a.clear()
 	lvl = 1
 	xp = 0.0
 	kills = 0
+	gold = 0
 	pend = 0
 	cards = []
 	taken = []
 	spawn_acc = 0.0
-	next_elite = 45.0
+	next_elite = 60.0
 	bosses_done = 0
 	won = false
 	paused = false
+	shop_open = false
 	bolt_t = 8.0
 	nova_t = 15.0
+	surge_t = 10.0
+	dash_t = 8.0
 	revives = 0
 	rerolls = 3
 	mine_t = 8.0
@@ -136,6 +147,7 @@ func start(ch: String) -> void:
 	face = Vector2.RIGHT
 	cam.position = Vector2.ZERO
 	cam.zoom = Vector2(0.85, 0.85) if touch_ui else Vector2.ONE
+	_apply_lumi()
 	_calc_syn()
 	msg(C.n + " 출격! · " + C.tip)
 
@@ -143,51 +155,164 @@ func msg(s: String) -> void:
 	msg_s = s
 	msg_t = 3.0
 
+# 레벨업이 느려졌어요: 한 판에 증강 약 20장
 func need() -> float:
-	return 6.0 + lvl * 3.5 + pow(lvl, 1.55)
+	return 15.0 + lvl * 14.0 + pow(lvl, 2.15)
 
-# ═════════ 수치 ═════════
-func dmg_mul() -> float:
-	var m: float = ST.atk + P.pkatk
+# ═════════ 효율 (캐릭터와 잘 맞는 능력은 효과 1.5배) ═════════
+func eff(k: String) -> float:
+	if P.is_empty():
+		return 1.0
+	return 1.5 if (D.CHARS[P.ch].eff as Array).has(k) else 1.0
+
+func add_stat(k: String, v: float) -> void:
+	var x := v * eff(k)
+	match k:
+		"ad": ST.ad += x
+		"ap": ST.ap += x
+		"aspd": ST.aspd += x
+		"crit": ST.crit += x
+		"critd": ST.critd += x
+		"spd": ST.spd += x
+		"hp":
+			P.mh += x
+			P.hp += x
+		"armor": ST.armor += x
+		"dodge": ST.dodge = minf(0.6, ST.dodge + x)
+		"regen": ST.regen += x
+		"cd": ST.cdm = maxf(0.4, ST.cdm - x)
+		"area": ST.area += x
+		"ls": ST.ls += x
+		"reflect": ST.reflect += x
+		"xp": ST.xpm += x
+		"sq": ST.sqatk += x
+		"rage": ST.rage_need = maxi(2, int(ST.rage_need) - 1)
+
+# ═════════ 루미 ═════════
+func lumi_find(id: String) -> Array:
+	for t in D.LUMI:
+		var L: Dictionary = D.LUMI[t]
+		for row in ["key", "r1", "r2"]:
+			for e in L[row]:
+				if e[0] == id:
+					return [t, row, e]
+	return []
+
+func _apply_lumi() -> void:
+	for id in [LS.key, LS.a, LS.b, LS.s]:
+		LU[id] = true
+	var c: String = P.ch
+	if LU.has("a_ad"): add_stat("ad", 0.12)
+	if LU.has("a_as"): add_stat("aspd", 0.12)
+	if LU.has("a_cr"): add_stat("crit", 0.08)
+	if LU.has("a_rng"): ST.rng += 0.15
+	if LU.has("a_cd"): add_stat("critd", 0.35)
+	if LU.has("m_apL"): add_stat("ap", 0.12)
+	if LU.has("m_cdL"): add_stat("cd", 0.08)
+	if LU.has("m_arL"): add_stat("area", 0.12)
+	if LU.has("k_arsenal"):
+		var ks: Array = D.WEAPONS.keys().filter(func(k): return not D.WEAPONS[k].has("only") and not W.has(k))
+		W[ks[rng.randi() % ks.size()]] = 2
+	if LU.has("m_lvL"):
+		for w in W:
+			W[w] = mini(5, int(W[w]) + 1)
+		if W.is_empty():
+			W["chain"] = 1
+	if LU.has("k_giant"):
+		add_stat("hp", P.mh * 0.25 / eff("hp"))
+	if LU.has("h_hp"): add_stat("hp", 60.0)
+	if LU.has("h_ar"): add_stat("armor", 2.0)
+	if LU.has("h_rg"): add_stat("regen", 1.0)
+	if LU.has("h_ref"): ST.reflect += 0.15
+	if LU.has("h_ls"): ST.ls += 0.02
+	if LU.has("h_heal"): ST.heal += 0.3
+	if LU.has("k_shadow"): add_stat("dodge", 0.15)
+	if LU.has("s_spdL"): add_stat("spd", 0.10)
+	if LU.has("s_dgL"): add_stat("dodge", 0.06)
+	if LU.has("s_xpL"): ST.xpm += 0.10
+	if LU.has("q_atk"): ST.sqatk += 0.15
+	if LU.has("q_cap"): ST.sqcap = int(ST.sqcap) + 2
+	if LU.has("q_spd"): ST.sqaspd += 0.15
+	if LU.has("k_cmd"):
+		var ks := D.BOTS.keys()
+		for i in 2:
+			add_bot(ks[rng.randi() % ks.size()])
+	if LU.has("q_bomb"):
+		add_bot("bomb")
+
+# ═════════ 피해 계산 ═════════
+func _bond() -> float:
+	if not LU.has("k_bond"):
+		return 0.0
+	var n := 0
+	for b in SQ:
+		n += int(b.star)
+	return 0.02 * n
+
+func _medic() -> float:
+	if P.ch != "medic":
+		return 0.0
+	return (P.mh - 60.0) * 0.006 * (1.4 if CA.has("d_heart") else 1.0)
+
+func dmg_ad() -> float:
+	var m: float = ST.ad + _bond() + _medic()
 	if P.ch == "snipe":
-		m += 0.6 * P.focus * (1.3 if CA.has("s_max") else 1.0)
+		m += 0.7 * P.focus * (1.3 if CA.has("s_max") else 1.0)
 	if P.ch == "runner":
-		m += _run_bonus() * 0.9
+		m += _run_bonus()
+	return m
+
+func dmg_ap() -> float:
+	var m: float = ST.ap + _bond() + _medic() + P.apstk
+	if LU.has("k_surge") and surge_t > 7.0:
+		m += 0.6
+	if P.ch == "miner":
+		m *= 1.2
 	return m
 
 func _run_bonus() -> float:
 	if P.ch != "runner":
 		return 0.0
 	var sp: float = P.spd_now if P.keep <= 0.0 else maxf(P.spd_now, max_speed())
-	var b := maxf(0.0, sp / 150.0 - 1.0)
-	return b * (1.5 if CA.has("r_eff") else 1.0)
+	return maxf(0.0, sp / 150.0 - 1.0) * (1.5 if CA.has("r_eff") else 1.0)
 
-func cd_mul() -> float:
-	var m: float = ST.cdm / ST.aspd
+func aspd_mul() -> float:
+	var m: float = ST.aspd
 	if P.ch == "runner":
-		m /= (1.0 + _run_bonus() * 0.8)
+		m += _run_bonus() * 0.9
+	if P.rush > 0.0:
+		m += 0.35
+	if P.kbuf > 0.0:
+		m += 0.2
+	if LU.has("k_gale") and mv.length() > 0.1:
+		m += 0.2
+	if CA.has("L_berserk"):
+		m *= 1.4
 	return m
 
+func cd_mul() -> float:
+	return ST.cdm
+
 func max_speed() -> float:
-	return float(D.CHARS[P.ch].sp) * ST.spd
+	var s: float = float(D.CHARS[P.ch].sp) * ST.spd
+	if P.hitspd > 0.0:
+		s *= 1.3
+	return s
 
 func area() -> float:
 	return ST.area
 
-func proj_n() -> int:
-	return int(ST.proj)
-
 func sq_mul() -> float:
 	var m: float = ST.sqatk * (1.0 + lvl * 0.05)
-	if syn.get("steel", 0) >= 5:
+	if syn_n("steel") >= 5:
 		m *= 1.5
 	return m
 
 func hscale() -> float:
-	return 1.0 + T / 80.0 + pow(T / 360.0, 2.0)
+	return 1.0 + T / 110.0 + pow(T / 380.0, 2.0)
 
 func dscale() -> float:
-	return 1.4 * (1.0 + T / 200.0)
+	return 1.25 * (1.0 + T / 190.0)
 
 # ═════════ 시너지 ═════════
 func _calc_syn() -> void:
@@ -195,12 +320,18 @@ func _calc_syn() -> void:
 	for w in W:
 		var tg: String = D.WEAPONS[w].tag
 		s[tg] = int(s.get(tg, 0)) + 1
+	for o in OH:
+		var tg: String = D.ONHIT[o].tag
+		s[tg] = int(s.get(tg, 0)) + 1
 	for b in SQ:
 		var tg: String = D.BOTS[b.k].tag
 		s[tg] = int(s.get(tg, 0)) + int(b.star)
 	syn = s
 
-# ═════════ 격자 (적 찾기) ═════════
+func syn_n(k: String) -> int:
+	return int(syn.get(k, 0)) + (1 if LU.has("k_reson") else 0)
+
+# ═════════ 격자 ═════════
 func _grid_build() -> void:
 	grid.clear()
 	for e in E:
@@ -236,26 +367,29 @@ func nearest(p: Vector2, r: float):
 	return best
 
 # ═════════ 피해 ═════════
-func hurt(e: Dictionary, dmg: float, src: String = "", crit_ok: bool = true) -> void:
+# src: "atk" 평타 (치명타 가능) · "w" 무기 · "burn" · "syn" · "sq"
+func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	if e.hp <= 0:
 		return
 	var d := dmg
 	var cr := false
-	if crit_ok and rng.randf() < ST.crit:
+	if src == "atk" and rng.randf() < ST.crit:
 		d *= ST.critd
 		cr = true
+		if LU.has("k_critrush"):
+			P.rush = 3.0
 	e.hp -= d
 	e.flash = 0.1
-	if CA.has("g_steal"):
-		P.hp = minf(P.mh, P.hp + d * 0.02)
-	if src != "burn" and src != "syn":
-		if syn.get("fire", 0) >= 3:
-			e.burn = 3.0
-		if syn.get("ice", 0) >= 3:
+	if ST.ls > 0.0 and src != "burn":
+		heal(d * ST.ls)
+	if src == "atk" or src == "w":
+		if syn_n("fire") >= 3:
+			e.burn = maxf(e.burn, 3.0)
+		if syn_n("ice") >= 3:
 			e.slow = maxf(e.slow, 1.5)
-		if syn.get("ice", 0) >= 5 and rng.randf() < 0.1:
+		if syn_n("ice") >= 5 and rng.randf() < 0.1:
 			e.frz = 1.2
-		if syn.get("bolt", 0) >= 3 and rng.randf() < 0.25:
+		if syn_n("bolt") >= 3 and rng.randf() < 0.25:
 			var o = null
 			for q in near(e.p, 150.0):
 				if not is_same(q, e):
@@ -263,11 +397,14 @@ func hurt(e: Dictionary, dmg: float, src: String = "", crit_ok: bool = true) -> 
 					break
 			if o != null:
 				FX.append({"k": "zap", "a": e.p, "b": o.p, "t": 0.18})
-				hurt(o, d * 0.5, "syn", false)
-	if cr and d > 20.0:
+				hurt(o, d * 0.5, "syn")
+	if cr:
 		TXT.append({"p": e.p + Vector2(0, -20), "s": str(int(d)), "t": 0.7, "c": Color("#ffe14a")})
 	if e.hp <= 0:
 		_kill(e)
+
+func heal(v: float) -> void:
+	P.hp = minf(P.mh, P.hp + v * ST.heal)
 
 func _kill(e: Dictionary) -> void:
 	kills += 1
@@ -277,47 +414,66 @@ func _kill(e: Dictionary) -> void:
 		xp -= need()
 		lvl += 1
 		pend += 1
+	if LU.has("a_kill"):
+		P.kbuf = 2.0
+	if LU.has("m_stk"):
+		P.apstk = minf(0.25, P.apstk + 0.001)
 	FX.append({"k": "pop", "p": e.p, "t": 0.35, "c": e.col, "r": e.r})
-	if syn.get("fire", 0) >= 5:
+	if syn_n("fire") >= 5:
 		FX.append({"k": "ring", "p": e.p, "t": 0.3, "r": 60.0 * area(), "c": Color("#ff7a3a")})
 		for q in near(e.p, 60.0 * area()):
-			hurt(q, 15.0 * dmg_mul(), "syn", false)
+			hurt(q, 15.0 * dmg_ap(), "syn")
 	if e.t == "elite":
-		PK.append({"k": "chest", "p": e.p, "t": 0.0, "min": 1})
+		if rng.randf() < 0.35:
+			PK.append({"k": "chest", "p": e.p, "t": 0.0, "min": 1})
+		add_gold(50)
 	if e.t == "boss":
 		PK.append({"k": "chest", "p": e.p, "t": 0.0, "min": 2})
-		msg("수호자 격파! 보물 상자를 주우세요")
+		add_gold(150)
+		msg("수호자 격파! 보물 상자를 주우세요 · 돈 +150")
+
+func add_gold(v: int) -> void:
+	var g := int(v * ST.goldm)
+	gold += g
+	TXT.append({"p": P.p + Vector2(0, -44), "s": "+" + str(g) + " 💰", "t": 1.0, "c": Color("#ffd76a")})
 
 func hurt_player(d: float) -> void:
 	if won or P.hp <= 0:
 		return
-	if P.ch == "runner" and CA.has("r_dodge") and mv.length() > 0.1 and rng.randf() < 0.2:
+	var dg: float = ST.dodge + (0.15 if (P.ch == "runner" and CA.has("r_dodge") and mv.length() > 0.1) else 0.0)
+	if rng.randf() < dg:
+		TXT.append({"p": P.p + Vector2(0, -30), "s": "회피", "t": 0.5, "c": Color("#9ae0ff")})
 		return
-	var x := maxf(1.0, d * ST.dmg_in - ST.armor - (3.0 if syn.get("steel", 0) >= 3 else 0.0))
+	var ar: float = ST.armor + (3.0 if syn_n("steel") >= 3 else 0.0) + (3.0 if (LU.has("s_stop") and mv.length() < 0.1) else 0.0)
+	var x := maxf(1.0, d * ST.dmg_in * (1.25 if CA.has("L_berserk") else 1.0) - ar)
 	if CA.has("g_dr"):
 		x *= 0.92
 	if P.on_mine != null and CA.has("m_safe"):
 		x *= 0.6
+	if LU.has("k_unyield") and P.hp < P.mh * 0.3:
+		x *= 0.6
 	P.hp -= x
 	P.hurt_t = 0.15
-	if CA.has("g_thorn"):
-		for q in near(P.p, 60.0):
-			hurt(q, x * 0.6 * 3.0, "syn", false)
+	if LU.has("s_hit"):
+		P.hitspd = 2.0
+	var rf: float = ST.reflect + (0.6 if CA.has("g_thorn") else 0.0)
+	if rf > 0.0:
+		for q in near(P.p, 70.0):
+			hurt(q, x * rf * 3.0, "syn")
 	if P.ch == "guard":
 		P.rage += 1
-		var need_r := 4 if CA.has("g_fast") else 5
-		if P.rage >= need_r:
+		if P.rage >= int(ST.rage_need):
 			P.rage = 0
 			_whirl()
 			if CA.has("g_dbl"):
 				P.dbl = 0.4
 	if P.hp <= 0:
-		if CA.has("L_rev") and revives < 1 + (1 if syn.get("light", 0) >= 5 else 0):
+		if CA.has("L_rev") and revives < 1 + (1 if syn_n("light") >= 5 else 0):
 			revives += 1
 			P.hp = P.mh * 0.5
 			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 220.0, "c": Color("#fff1a8")})
 			msg("부활!")
-		elif syn.get("light", 0) >= 5 and revives == 0:
+		elif syn_n("light") >= 5 and revives == 0:
 			revives = 1
 			P.hp = P.mh * 0.5
 			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 220.0, "c": Color("#fff1a8")})
@@ -328,34 +484,33 @@ func hurt_player(d: float) -> void:
 func _whirl() -> void:
 	var r := 150.0 * area() * (1.35 if CA.has("g_area") else 1.0)
 	FX.append({"k": "whirl", "p": P.p, "t": 0.45, "r": r})
+	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (dmg_ad() + P.mh / 400.0)
 	for q in near(P.p, r):
-		hurt(q, (30.0 + 6.0 * lvl) * dmg_mul(), "whirl")
-		var dv: Vector2 = (q.p as Vector2) - P.p
-		q.kb = dv.normalized() * 420.0
+		hurt(q, dm, "w")
+		q.kb = ((q.p as Vector2) - P.p).normalized() * 420.0
 		q.slow = maxf(q.slow, 2.0)
 		if CA.has("g_stun"):
 			q.frz = maxf(q.frz, 1.0)
 	if CA.has("g_heal"):
-		P.hp = minf(P.mh, P.hp + P.mh * 0.08)
+		heal(P.mh * 0.08)
 
-# ═════════ 적 ═════════
+# ═════════ 적 (느리고 단단하게) ═════════
 func _mk_enemy(t: String, p: Vector2) -> Dictionary:
 	uid += 1
 	var h := hscale()
-	var base = {"grunt": [10.0, 72.0, 13.0, 6.0, 1.0, "#c24b68"], "runner": [6.0, 118.0, 10.0, 5.0, 1.0, "#e0703a"], "tank": [46.0, 50.0, 22.0, 12.0, 3.0, "#8a3a5a"],
-		"spit": [14.0, 66.0, 13.0, 6.0, 2.0, "#c98a46"], "elite": [140.0, 80.0, 20.0, 14.0, 15.0, "#9a5ad0"], "boss": [1100.0, 64.0, 46.0, 24.0, 60.0, "#ff3a5a"]}[t]
+	var base = {"grunt": [10.0, 62.0, 13.0, 6.0, 1.0, "#c24b68"], "runner": [6.0, 100.0, 10.0, 5.0, 1.0, "#e0703a"], "tank": [46.0, 44.0, 22.0, 12.0, 3.0, "#8a3a5a"],
+		"spit": [14.0, 56.0, 13.0, 6.0, 2.0, "#c98a46"], "elite": [140.0, 68.0, 20.0, 14.0, 12.0, "#9a5ad0"], "boss": [1100.0, 56.0, 46.0, 24.0, 40.0, "#ff3a5a"]}[t]
 	var hp: float = base[0] * h * (1.0 + 0.6 * bosses_done if t == "boss" else 1.0)
 	return {"id": uid, "t": t, "p": p, "hp": hp, "mh": hp, "sp": base[1] * (1.0 + T / 2400.0), "r": base[2], "dmg": base[3] * dscale(), "xp": base[4], "col": Color(base[5]),
-		"cd": 0.0, "scd": rng.randf_range(1.0, 2.5), "kb": Vector2.ZERO, "slow": 0.0, "frz": 0.0, "burn": 0.0, "flash": 0.0, "hl": {}}
+		"cd": 0.0, "scd": rng.randf_range(1.0, 2.5), "kb": Vector2.ZERO, "slow": 0.0, "frz": 0.0, "burn": 0.0, "bdmg": 0.0, "flash": 0.0, "hl": {}}
 
 func _spawn_pos() -> Vector2:
 	var vs := get_viewport_rect().size / cam.zoom
-	var r := vs.length() * 0.55 + 40.0
-	return P.p + Vector2.from_angle(rng.randf() * TAU) * r
+	return P.p + Vector2.from_angle(rng.randf() * TAU) * (vs.length() * 0.55 + 40.0)
 
 func _director(dt: float) -> void:
-	var cap := 260 if touch_ui else 340
-	var rate := minf(18.0, 1.3 + T * 0.025)
+	var cap := 200 if touch_ui else 260
+	var rate := minf(6.5, 0.7 + T * 0.0055)
 	spawn_acc += rate * dt
 	while spawn_acc >= 1.0:
 		spawn_acc -= 1.0
@@ -371,7 +526,7 @@ func _director(dt: float) -> void:
 			t = "spit"
 		E.append(_mk_enemy(t, _spawn_pos()))
 	if T >= next_elite:
-		next_elite += 45.0
+		next_elite += 60.0
 		E.append(_mk_enemy("elite", _spawn_pos()))
 	var bt := [300.0, 600.0, 900.0, 1140.0]
 	if bosses_done < bt.size() and T >= bt[bosses_done]:
@@ -387,7 +542,8 @@ func _enemies(dt: float) -> void:
 		e.flash = maxf(0.0, e.flash - dt)
 		if e.burn > 0.0:
 			e.burn -= dt
-			hurt(e, 4.0 * dmg_mul() * (1.0 + lvl * 0.08) * dt, "burn", false)
+			var bd: float = maxf(e.bdmg, 4.0 * dmg_ap() * (1.0 + lvl * 0.08))
+			hurt(e, bd * dt, "burn")
 			if e.hp <= 0:
 				continue
 		if e.frz > 0.0:
@@ -404,7 +560,6 @@ func _enemies(dt: float) -> void:
 			e.kb = e.kb.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
 		elif d > 1.0:
 			e.p += dv / maxf(d, 1.0) * sp * dt
-		# 멀리 떨어지면 앞쪽으로 다시 불러와요
 		if d > 1400.0:
 			e.p = _spawn_pos()
 		e.cd -= dt
@@ -415,13 +570,12 @@ func _enemies(dt: float) -> void:
 			e.scd -= dt
 			if e.scd <= 0.0:
 				if e.t == "spit":
-					e.scd = 2.4
-					EB.append({"p": e.p, "v": (P.p - (e.p as Vector2)).normalized() * 230.0, "dmg": e.dmg * 1.3, "t": 4.0})
+					e.scd = 2.6
+					EB.append({"p": e.p, "v": (P.p - (e.p as Vector2)).normalized() * 210.0, "dmg": e.dmg * 1.3, "t": 4.0})
 				else:
 					e.scd = 3.5
 					for i in 18:
-						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 200.0, "dmg": e.dmg, "t": 5.0})
-	# 서로 밀어내기 (같은 칸만)
+						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg, "t": 5.0})
 	for k in grid:
 		var L: Array = grid[k]
 		if L.size() < 2:
@@ -438,9 +592,82 @@ func _enemies(dt: float) -> void:
 					a.p -= push
 					b.p += push
 
-# ═════════ 무기 ═════════
-func _wcd(id: String, base: float) -> bool:
-	var t: float = WS.get(id, 0.0) - get_physics_process_delta_time()
+# ═════════ 평타 ═════════
+func atk_range() -> float:
+	var A: Dictionary = D.CHARS[P.ch].atk
+	var r: float = A.rng * ST.rng
+	if P.ch == "snipe":
+		r *= (1.0 + 0.4 * P.focus) * (1.2 if CA.has("s_rng") else 1.0)
+	return r
+
+func _basic(dt: float) -> void:
+	var A: Dictionary = D.CHARS[P.ch].atk
+	P.acd -= dt * aspd_mul()
+	if P.acd > 0.0:
+		return
+	var rngv := atk_range()
+	var tg = nearest(P.p, rngv + (20.0 if A.k == "melee" else 0.0))
+	if tg == null:
+		P.acd = 0.05
+		return
+	P.acd = A.cd
+	P.acnt += 1
+	var dir: Vector2 = ((tg.p as Vector2) - P.p).normalized()
+	face = dir
+	var dmg: float = A.dmg * (1.0 + lvl * 0.12) * dmg_ad()
+	if OH.has("o_triple") and P.acnt % 3 == 0:
+		dmg *= 1.0 + [0.6, 1.0, 1.4][int(OH.o_triple) - 1]
+	if LU.has("k_combo"):
+		if tg.id == P.combo_id:
+			P.combo = mini(5, P.combo + 1)
+		else:
+			P.combo_id = tg.id
+			P.combo = 0
+		dmg *= 1.0 + 0.1 * P.combo
+	if A.k == "melee":
+		FX.append({"k": "swing", "p": P.p, "a": dir.angle(), "t": 0.18, "r": rngv})
+		for e in near(P.p, rngv + 10.0):
+			var dv: Vector2 = (e.p as Vector2) - P.p
+			if absf(angle_difference(dv.angle(), dir.angle())) < 1.1:
+				_onhit(e, dmg)
+	else:
+		var full: bool = P.ch == "snipe" and P.focus >= 0.99
+		var n := 1 + int(ST.extra_shot) + (1 if full and CA.has("s_multi") else 0)
+		var pierce := (int(OH.get("o_pierce", 0))) + (2 if full and CA.has("s_pierce") else 0)
+		var col: Color = Color(D.CHARS[P.ch].col).lightened(0.4)
+		for i in n:
+			var sp := (i - (n - 1) / 2.0) * 0.12
+			_shoot(P.p, dir.rotated(sp) * 760.0, dmg, {"pierce": pierce, "col": col, "life": rngv / 760.0 + 0.1, "atk": true, "r": 7.0 if P.ch == "snipe" else 5.0})
+	if LU.has("k_zap") and P.acnt % 4 == 0:
+		var L := near(tg.p, 220.0)
+		for i in mini(3, L.size()):
+			FX.append({"k": "zap", "a": tg.p, "b": L[i].p, "t": 0.2})
+			hurt(L[i], dmg * 0.6, "syn")
+	if OH.has("o_home") and P.acnt % [4, 3, 2][int(OH.o_home) - 1] == 0:
+		_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, dmg * 0.7 * eff("onhit"), {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": 40.0})
+
+# 평타가 맞았을 때 (적중 효과)
+func _onhit(e: Dictionary, dmg: float) -> void:
+	hurt(e, dmg, "atk")
+	var ef := eff("onhit")
+	if OH.has("o_zap") and rng.randf() < [0.2, 0.3, 0.4][int(OH.o_zap) - 1] * ef:
+		var n := 0
+		for q in near(e.p, 160.0):
+			if not is_same(q, e) and n < 2:
+				FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.2})
+				hurt(q, dmg * 0.6, "syn")
+				n += 1
+	if OH.has("o_burn"):
+		e.burn = 3.0
+		e.bdmg = maxf(e.bdmg, dmg * [0.15, 0.25, 0.35][int(OH.o_burn) - 1] * ef)
+	if OH.has("o_frost"):
+		e.slow = maxf(e.slow, 1.5)
+		if rng.randf() < [0.1, 0.15, 0.2][int(OH.o_frost) - 1] * ef:
+			e.frz = 1.0
+
+# ═════════ 무기 (마법) ═════════
+func _wcd(id: String, base: float, dt: float) -> bool:
+	var t: float = WS.get(id, 0.0) - dt
 	WS[id] = t
 	if t <= 0.0:
 		WS[id] = base * cd_mul()
@@ -453,7 +680,7 @@ func _shoot(p: Vector2, v: Vector2, dmg: float, o: Dictionary = {}) -> void:
 	PR.append(b)
 
 func _weapons(dt: float) -> void:
-	var dm := dmg_mul()
+	var dm := dmg_ap()
 	for id in W:
 		var L: int = W[id]
 		match id:
@@ -467,20 +694,8 @@ func _weapons(dt: float) -> void:
 						if T - float(e.hl.get("blade", -9.0)) > 0.35:
 							e.hl.blade = T
 							hurt(e, (8.0 + 4.0 * L) * dm)
-			"rifle":
-				var rngv = 420.0 * (1.0 + 0.4 * P.focus) * (1.2 if CA.has("s_rng") else 1.0)
-				if _wcd("rifle", 0.45 * (1.0 - 0.06 * L)):
-					var tg = nearest(P.p, rngv)
-					if tg != null:
-						var full: bool = P.ch == "snipe" and P.focus >= 0.99
-						var n := 1 + L / 3 + proj_n() + (1 if full and CA.has("s_multi") else 0)
-						var dir: Vector2 = ((tg.p as Vector2) - P.p).normalized()
-						face = dir
-						for i in n:
-							var sp := (i - (n - 1) / 2.0) * 0.12
-							_shoot(P.p, dir.rotated(sp) * 760.0, (9.0 + 3.0 * L) * dm, {"pierce": 2 if (full and CA.has("s_pierce")) else 0, "col": Color("#bff7fb"), "life": rngv / 760.0 + 0.1})
 			"chain":
-				if _wcd("chain", 1.6 - 0.15 * L):
+				if _wcd("chain", 1.6 - 0.15 * L, dt):
 					var tg = nearest(P.p, 450.0)
 					var hitn := {}
 					var from = P.p
@@ -500,18 +715,17 @@ func _weapons(dt: float) -> void:
 			"aura":
 				var r := (70.0 + 12.0 * L) * area()
 				for e in near(P.p, r):
-					hurt(e, (10.0 + 5.0 * L) * dm * dt, "burn", false)
-					if syn.get("fire", 0) >= 3:
+					hurt(e, (10.0 + 5.0 * L) * dm * dt, "burn")
+					if syn_n("fire") >= 3:
 						e.burn = maxf(e.burn, 1.0)
 			"missile":
-				if _wcd("missile", 1.2 - 0.1 * L):
-					var n := 1 + L / 2 + proj_n()
-					for i in n:
+				if _wcd("missile", 1.2 - 0.1 * L, dt):
+					for i in 1 + L / 2:
 						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * dm, {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": 50.0 * area()})
 			"shard", "pick":
 				var cdv := (1.0 - 0.08 * L) if id == "shard" else (0.9 - 0.06 * L)
-				if _wcd(id, cdv):
-					var n := (3 + L + proj_n()) if id == "shard" else (4 + L + proj_n() + (2 if CA.has("m_pick") else 0))
+				if _wcd(id, cdv, dt):
+					var n := (3 + L) if id == "shard" else (4 + L + (2 if CA.has("m_pick") else 0))
 					var base := face
 					var tg = nearest(P.p, 380.0)
 					if tg != null:
@@ -521,7 +735,7 @@ func _weapons(dt: float) -> void:
 						_shoot(P.p, Vector2.from_angle(a) * (520.0 if id == "shard" else 480.0), ((7.0 if id == "shard" else 8.0) + 3.0 * L) * dm,
 							{"k": id, "life": 0.9 if id == "shard" else 0.6, "col": Color(D.WEAPONS[id].col), "slow": id == "shard", "pierce": 1 if id == "pick" else 0})
 			"laser":
-				if _wcd("laser", 2.2 - 0.2 * L):
+				if _wcd("laser", 2.2 - 0.2 * L, dt):
 					var tg = nearest(P.p, 600.0)
 					var dir = face if tg == null else ((tg.p as Vector2) - P.p).normalized()
 					var w := 14.0 * area()
@@ -544,29 +758,27 @@ func _weapons(dt: float) -> void:
 							hurt(e, (15.0 + 6.0 * L) * dm)
 							e.kb = ((e.p as Vector2) - P.p).normalized() * 260.0
 			"boom":
-				if _wcd("boom", 1.4 - 0.1 * L):
-					var n := 1 + L / 3 + proj_n()
+				if _wcd("boom", 1.4 - 0.1 * L, dt):
+					var n := 1 + L / 3
 					var tg = nearest(P.p, 400.0)
 					var dir = face if tg == null else ((tg.p as Vector2) - P.p).normalized()
 					for i in n:
 						_shoot(P.p, dir.rotated((i - (n - 1) / 2.0) * 0.35) * 520.0, (12.0 + 5.0 * L) * dm, {"k": "boom", "life": 1.6, "pierce": 999, "col": Color("#c8ccd8"), "r": 12.0, "hcd": 0.4})
 			"mine":
-				if _wcd("mine", 1.6 - 0.15 * L) and MN.size() < 12:
+				if _wcd("mine", 1.6 - 0.15 * L, dt) and MN.size() < 12:
 					MN.append({"p": P.p, "t": 0.0, "L": L})
 			"pulse":
-				if _wcd("pulse", 1.6 - 0.12 * L):
+				if _wcd("pulse", 1.6 - 0.12 * L, dt):
 					var r := (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0)
 					FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": r, "c": Color("#b0ffb8")})
 					for e in near(P.p, r):
 						hurt(e, (18.0 + 6.0 * L) * dm)
-					P.hp = minf(P.mh, P.hp + 2.0 + L)
-	# 냉기 지뢰
+					heal(2.0 + L)
 	for m in MN:
 		m.t += dt
 		if m.t < 0.5:
 			continue
-		var hit_any := not near(m.p, 26.0).is_empty()
-		if hit_any or m.t > 12.0:
+		if not near(m.p, 26.0).is_empty() or m.t > 12.0:
 			m.done = true
 			var r := 70.0 * area()
 			FX.append({"k": "ring", "p": m.p, "t": 0.35, "r": r, "c": Color("#7ad8ff")})
@@ -574,6 +786,15 @@ func _weapons(dt: float) -> void:
 				hurt(e, (25.0 + 10.0 * m.L) * dm)
 				e.frz = maxf(e.frz, 1.0)
 	MN = MN.filter(func(m): return not m.has("done"))
+	if LU.has("k_dash"):
+		dash_t -= dt
+		if dash_t <= 0.0 and mv.length() > 0.1:
+			dash_t = 8.0
+			P.p += mv.normalized() * 120.0
+			FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 140.0, "c": Color("#5ad8ff")})
+			for e in near(P.p, 140.0):
+				hurt(e, (20.0 + 4.0 * lvl) * maxf(dmg_ad(), dmg_ap()), "syn")
+				e.kb = ((e.p as Vector2) - P.p).normalized() * 300.0
 
 func _projectiles(dt: float) -> void:
 	for b in PR:
@@ -608,7 +829,10 @@ func _projectiles(dt: float) -> void:
 					hurt(q, b.dmg)
 				b.t = 0.0
 				break
-			hurt(e, b.dmg)
+			if b.get("atk", false):
+				_onhit(e, b.dmg)
+			else:
+				hurt(e, b.dmg, "sq" if b.get("sq", false) else "w")
 			if b.get("slow", false):
 				e.slow = maxf(e.slow, 1.5)
 			if b.get("frost", false):
@@ -630,7 +854,7 @@ func _projectiles(dt: float) -> void:
 func add_bot(k: String) -> void:
 	if SQ.size() >= int(ST.sqcap):
 		return
-	SQ.append({"k": k, "star": 1, "p": P.p + Vector2.from_angle(rng.randf() * TAU) * 40.0, "cd": rng.randf(), "st": "", "tg": null, "home": Vector2.ZERO, "rt": 0.0, "fa": 0.0})
+	SQ.append({"k": k, "star": 1, "p": P.p + Vector2.from_angle(rng.randf() * TAU) * 40.0, "cd": rng.randf(), "tg": null, "home": Vector2.ZERO, "rt": 0.0, "fa": 0.0})
 	FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 80.0, "c": Color(D.BOTS[k].col)})
 	_merge()
 	_calc_syn()
@@ -645,17 +869,20 @@ func _merge() -> void:
 				if L.size() >= 3:
 					for i in 3:
 						SQ.erase(L[i])
-					SQ.append({"k": k, "star": s + 1, "p": L[0].p, "cd": 0.0, "st": "", "tg": null, "home": Vector2.ZERO, "rt": 0.0, "fa": 0.0})
+					SQ.append({"k": k, "star": s + 1, "p": L[0].p, "cd": 0.0, "tg": null, "home": Vector2.ZERO, "rt": 0.0, "fa": 0.0})
 					FX.append({"k": "ring", "p": L[0].p, "t": 0.7, "r": 120.0, "c": Color("#ffe14a")})
 					msg("합체! " + (D.BOTS[k].up if s + 1 == 2 else "★3 " + D.BOTS[k].up))
+					if LU.has("q_heal"):
+						heal(P.mh * 0.2)
 					again = true
 
 func _squad(dt: float) -> void:
 	var n := SQ.size()
 	var m := sq_mul()
+	var cdk: float = 1.0 / ST.sqaspd
 	for i in n:
 		var b: Dictionary = SQ[i]
-		var star_m: float = [1.0, 2.6, 6.0][int(b.star) - 1]
+		var star_m: float = [1.0, 2.6, 6.0][int(b.star) - 1] * (1.5 if LU.has("k_fuse") and b.star > 1 else 1.0)
 		var ring := 62.0 if i < 8 else 104.0
 		var cnt := mini(n, 8) if i < 8 else n - 8
 		var a := T * 0.7 + (i % 8) * TAU / maxf(cnt, 1)
@@ -679,33 +906,32 @@ func _squad(dt: float) -> void:
 							var r = 80.0 * area() * (1.0 + 0.3 * (b.star - 1))
 							FX.append({"k": "ring", "p": b.p, "t": 0.35, "r": r, "c": Color("#ff5a6a")})
 							for q in near(b.p, r):
-								hurt(q, 35.0 * star_m * m)
+								hurt(q, 35.0 * star_m * m, "sq")
 							b.rt = 5.0
 							b.tg = null
 							continue
 						elif b.cd <= 0.0:
-							b.cd = 0.5
-							hurt(b.tg, 10.0 * star_m * m)
+							b.cd = 0.5 * cdk
+							hurt(b.tg, 10.0 * star_m * m, "sq")
 							FX.append({"k": "slash", "p": b.tg.p, "t": 0.15, "a": ((b.tg.p as Vector2) - (b.p as Vector2)).angle()})
-				var sp := 380.0 if b.tg != null else 300.0
-				b.p = (b.p as Vector2).move_toward(go, sp * dt)
+				b.p = (b.p as Vector2).move_toward(go, (380.0 if b.tg != null else 300.0) * dt)
 				continue
 			"gun", "frost":
 				if b.cd <= 0.0:
 					var tg = nearest(b.p, 380.0)
 					if tg != null:
-						b.cd = 0.7 if b.k == "gun" else 1.0
+						b.cd = (0.7 if b.k == "gun" else 1.0) * cdk
 						var dv: Vector2 = ((tg.p as Vector2) - (b.p as Vector2)).normalized()
 						b.fa = dv.angle()
-						_shoot(b.p, dv * 640.0, (8.0 if b.k == "gun" else 6.0) * star_m * m, {"col": Color(D.BOTS[b.k].col), "frost": b.k == "frost", "life": 0.8})
+						_shoot(b.p, dv * 640.0, (8.0 if b.k == "gun" else 6.0) * star_m * m, {"col": Color(D.BOTS[b.k].col), "frost": b.k == "frost", "life": 0.8, "sq": true})
 			"heal":
-				P.hp = minf(P.mh, P.hp + 1.2 * star_m * dt)
+				heal(1.2 * star_m * dt)
 			"shield":
 				for e in near(b.p, 40.0):
 					e.kb = ((e.p as Vector2) - P.p).normalized() * 200.0
 					if T - float(e.hl.get("shd", -9.0)) > 0.5:
 						e.hl.shd = T
-						hurt(e, 6.0 * star_m * m)
+						hurt(e, 6.0 * star_m * m, "sq")
 			"flame":
 				var tg = nearest(b.p, 120.0)
 				if tg != null:
@@ -713,7 +939,7 @@ func _squad(dt: float) -> void:
 					for e in near(b.p, 120.0):
 						var dv: Vector2 = (e.p as Vector2) - (b.p as Vector2)
 						if absf(angle_difference(dv.angle(), b.fa)) < 0.5:
-							hurt(e, 14.0 * star_m * m * dt, "burn", false)
+							hurt(e, 14.0 * star_m * m * dt, "burn")
 							e.burn = maxf(e.burn, 1.5)
 					if rng.randf() < dt * 20.0:
 						FX.append({"k": "flame", "p": b.p, "a": b.fa + rng.randf_range(-0.4, 0.4), "t": 0.3})
@@ -733,12 +959,23 @@ func _squad(dt: float) -> void:
 			var tg = nearest(u.p, 320.0)
 			if tg != null:
 				u.cd = 0.4
-				_shoot(u.p, ((tg.p as Vector2) - (u.p as Vector2)).normalized() * 700.0, 7.0 * u.m, {"col": Color("#ffd76a"), "life": 0.6})
+				_shoot(u.p, ((tg.p as Vector2) - (u.p as Vector2)).normalized() * 700.0, 7.0 * u.m, {"col": Color("#ffd76a"), "life": 0.6, "sq": true})
 	TU = TU.filter(func(u): return u.t > 0.0)
 
 # ═════════ 캐릭터 패시브 · 줍는 것 ═════════
 func _passives(dt: float) -> void:
 	var moving := mv.length() > 0.1
+	P.rush = maxf(0.0, P.rush - dt)
+	P.kbuf = maxf(0.0, P.kbuf - dt)
+	P.hitspd = maxf(0.0, P.hitspd - dt)
+	if LU.has("k_surge"):
+		surge_t -= dt
+		if surge_t <= 0.0:
+			surge_t = 10.0
+	if LU.has("k_regen"):
+		heal(P.mh * 0.01 * dt)
+	if LU.has("s_mrg") and moving:
+		heal(1.0 * dt)
 	match P.ch:
 		"snipe":
 			if moving:
@@ -753,13 +990,13 @@ func _passives(dt: float) -> void:
 					P.trail_t = 0.07
 					TR.append({"p": P.p, "t": 2.2 if CA.has("r_long") else 1.2})
 				if CA.has("r_regen"):
-					P.hp = minf(P.mh, P.hp + 1.5 * dt)
+					heal(1.5 * dt)
 			else:
 				P.keep = maxf(0.0, P.keep - dt)
 		"miner":
 			mine_t -= dt
 			if mine_t <= 0.0:
-				mine_t = 13.0 if CA.has("m_more") else 20.0
+				mine_t = 30.0 if CA.has("m_more") else 44.0
 				if PK.filter(func(q): return q.k == "mine").size() < 3:
 					PK.append({"k": "mine", "p": P.p + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(300, 600), "t": 0.0, "prog": 0.0, "jack": rng.randf() < 0.12})
 					msg("광산이 솟았어요!")
@@ -773,18 +1010,16 @@ func _passives(dt: float) -> void:
 		P.dbl -= dt
 		if P.dbl < 0.0:
 			_whirl()
-	# 잔상 피해
 	for tr in TR:
 		tr.t -= dt
 	TR = TR.filter(func(q): return q.t > 0.0)
 	if P.ch == "runner" and TR.size() > 0:
-		var dps := (6.0 + lvl * 0.8) * (1.6 if CA.has("r_trail") else 1.0) * dmg_mul()
+		var dps := (6.0 + lvl * 0.8) * (1.6 if CA.has("r_trail") else 1.0) * dmg_ad()
 		for i in range(0, TR.size(), 3):
 			for e in near(TR[i].p, 22.0):
 				if T - float(e.hl.get("tr", -9.0)) > 0.3:
 					e.hl.tr = T
-					hurt(e, dps * 0.3, "burn", false)
-	# 줍는 것
+					hurt(e, dps * 0.3, "burn")
 	P.on_mine = null
 	for q in PK:
 		q.t += dt
@@ -793,61 +1028,51 @@ func _passives(dt: float) -> void:
 			"mine":
 				if d < 46.0:
 					P.on_mine = q
-					var need_t := 4.5 if CA.has("m_quick") else 6.0
-					q.prog += dt / need_t
-					if CA.has("m_regen"):
-						P.hp = minf(P.mh, P.hp + 3.0 * dt)
+					q.prog += dt / (4.5 if CA.has("m_quick") else 6.0)
 					if q.prog >= 1.0:
 						q.done = true
 						_mine_reward(q)
 				else:
 					q.prog = maxf(0.0, q.prog - dt * 0.15)
 			"pack":
-				var rr := 160.0 if CA.has("d_mag") else 30.0
-				if d < rr:
+				if d < (160.0 if CA.has("d_mag") else 30.0):
 					q.p = (q.p as Vector2).move_toward(P.p, 500.0 * dt)
 				if d < 26.0:
 					q.done = true
 					var k := 1.6 if CA.has("d_big") else 1.0
-					P.mh += 6.0 * k
-					P.hp = minf(P.mh, P.hp + P.mh * 0.25 * k)
-					P.pkatk += 0.05 * k
-					if CA.has("d_sq"):
-						ST.sqatk += 0.04
+					add_stat("hp", 8.0 * k)
+					heal(P.mh * 0.25 * k)
 					if CA.has("d_wave"):
 						FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 200.0, "c": Color("#8be28b")})
 						for e in near(P.p, 200.0):
-							hurt(e, 40.0 * dmg_mul())
+							hurt(e, 40.0 * dmg_ap())
 					FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 60.0, "c": Color("#8be28b")})
-					TXT.append({"p": P.p + Vector2(0, -30), "s": "+체력 +공격", "t": 0.9, "c": Color("#8be28b")})
+					TXT.append({"p": P.p + Vector2(0, -30), "s": "+최대 체력 · 피해 ↑", "t": 0.9, "c": Color("#8be28b")})
 			"orb":
 				if d < 120.0:
 					q.p = (q.p as Vector2).move_toward(P.p, 420.0 * dt)
 				if d < 20.0:
 					q.done = true
-					P.hp = minf(P.mh, P.hp + 8.0)
+					heal(8.0)
 			"chest":
 				if d < 30.0:
 					q.done = true
 					_open_cards("보물 상자!", int(q.min))
 	PK = PK.filter(func(q): return not q.has("done"))
-	if P.on_mine != null and P.ch == "miner":
-		pass
 
 func _mine_reward(q: Dictionary) -> void:
 	if CA.has("m_blast"):
 		FX.append({"k": "ring", "p": q.p, "t": 0.5, "r": 180.0, "c": Color("#f2a64e")})
 		for e in near(q.p, 180.0):
-			hurt(e, (50.0 + 8.0 * lvl) * dmg_mul())
-	var times := 2 if CA.has("m_two") else 1
-	for i in times:
-		if rng.randf() < 0.3:
-			P.hp = minf(P.mh, P.hp + P.mh * 0.4)
+			hurt(e, (50.0 + 8.0 * lvl) * dmg_ap())
+	if CA.has("m_ap"):
+		add_stat("ap", 0.05 / eff("ap"))
+	for i in (2 if CA.has("m_two") else 1):
+		if rng.randf() < 0.55:
+			heal(P.mh * 0.4)
 			TXT.append({"p": P.p + Vector2(0, -30), "s": "체력 회복!", "t": 1.0, "c": Color("#8be28b")})
 		else:
-			var mn := 0
-			if q.jack:
-				mn = 2
+			var mn := 2 if q.jack else 0
 			if CA.has("m_jack") and rng.randf() < 0.25:
 				mn += 1
 			_open_cards("광산 보상!", mini(mn, 2))
@@ -869,30 +1094,39 @@ func _roll_rar(mn: int = 0) -> int:
 		i += 1
 	return maxi(i, mn)
 
+# 효율 좋은 증강은 나올 확률 0.7배
+func _wt(base: float, k: String) -> float:
+	return base * (0.7 if eff(k) > 1.0 else 1.0)
+
 func _pool() -> Array:
 	var o: Array = []
 	var wn := W.size()
+	var wm := 1.4 if LU.has("m_more") else 1.0
 	for id in D.WEAPONS:
 		var w: Dictionary = D.WEAPONS[id]
 		if w.has("only") and w.only != P.ch:
 			continue
 		if W.has(id):
 			if W[id] < 5:
-				o.append({"ty": "w", "id": id, "w": 3.0})
+				o.append({"ty": "w", "id": id, "w": _wt(3.0, "weapon") * wm})
 		elif wn < 6:
-			o.append({"ty": "w", "id": id, "w": 2.5})
+			o.append({"ty": "w", "id": id, "w": _wt(2.2, "weapon") * wm})
 	var sn := SL.size()
 	for id in D.STATS:
 		if SL.has(id):
 			if SL[id] < 5:
-				o.append({"ty": "s", "id": id, "w": 2.0})
-		elif sn < 6:
-			o.append({"ty": "s", "id": id, "w": 1.8})
+				o.append({"ty": "s", "id": id, "w": _wt(2.0, D.STATS[id].k)})
+		elif sn < 8:
+			o.append({"ty": "s", "id": id, "w": _wt(1.6, D.STATS[id].k)})
+	for id in D.ONHIT:
+		if int(OH.get(id, 0)) < 3:
+			o.append({"ty": "o", "id": id, "w": _wt(1.6, "onhit")})
 	if SQ.size() < int(ST.sqcap):
+		var bm := 1.4 if LU.has("q_more") else 1.0
 		for id in D.BOTS:
-			o.append({"ty": "b", "id": id, "w": 2.2})
+			o.append({"ty": "b", "id": id, "w": 1.8 * bm})
 	for a in D.CHAR_AUG[P.ch]:
-		if not CA.has(a[0]):
+		if int(CA.get(a[0], 0)) < int(a[3]):
 			o.append({"ty": "c", "id": a[0], "n": a[1], "d": a[2], "w": 2.0})
 	return o
 
@@ -900,65 +1134,69 @@ func _open_cards(title: String, mn: int = 0) -> void:
 	var pool := _pool()
 	cards = []
 	for k in 3:
-		var r := _roll_rar(mn)
-		if r == 3:
-			var L: Array = D.LEGEND.filter(func(a): return not CA.has(a[0]) and not cards.any(func(c): return c.get("id", "") == a[0]))
-			if not L.is_empty():
-				var a: Array = L[rng.randi() % L.size()]
-				cards.append({"ty": "L", "id": a[0], "n": a[1], "d": a[2], "r": 3})
-				continue
-			r = 2
-		var tot := 0.0
-		var avail: Array = pool.filter(func(q): return not cards.any(func(c): return c.ty == q.ty and c.id == q.id))
-		if avail.is_empty():
-			cards.append({"ty": "heal", "id": "heal", "n": "응급 수리", "d": "체력 50% 회복", "r": 0})
-			continue
-		for q in avail:
-			tot += q.w
-		var x := rng.randf() * tot
-		var pick: Dictionary = avail[0]
-		for q in avail:
-			x -= q.w
-			if x <= 0.0:
-				pick = q
-				break
-		var c := pick.duplicate()
-		c.r = r if pick.ty != "c" else maxi(1, r)
-		cards.append(c)
+		cards.append(_one_card(pool, mn))
 	card_title = title
 	card_t = 0.0
+
+func _one_card(pool: Array, mn: int = 0) -> Dictionary:
+	var r := _roll_rar(mn)
+	if r == 3:
+		var L: Array = D.LEGEND.filter(func(a): return not CA.has(a[0]) and not cards.any(func(c): return c.get("id", "") == a[0]))
+		if not L.is_empty():
+			var a: Array = L[rng.randi() % L.size()]
+			return {"ty": "L", "id": a[0], "n": a[1], "d": a[2], "r": 3}
+		r = 2
+	var avail: Array = pool.filter(func(q): return not cards.any(func(c): return c.ty == q.ty and c.id == q.id))
+	if avail.is_empty():
+		return {"ty": "heal", "id": "heal", "n": "응급 수리", "d": "체력 50% 회복", "r": 0}
+	var tot := 0.0
+	for q in avail:
+		tot += q.w
+	var x := rng.randf() * tot
+	var pick: Dictionary = avail[0]
+	for q in avail:
+		x -= q.w
+		if x <= 0.0:
+			pick = q
+			break
+	var c := pick.duplicate()
+	c.r = r if pick.ty != "c" else maxi(1, r)
+	return c
 
 func reroll(i: int) -> void:
 	if rerolls <= 0 or i < 0 or i >= cards.size():
 		return
 	rerolls -= 1
-	var keep := cards.duplicate()
-	var title := card_title
+	var pool := _pool()
 	var old: Dictionary = cards[i]
-	for t in 8:
-		_open_cards(title)
-		var nc: Dictionary = cards[0]
-		if not keep.any(func(c): return c.ty == nc.ty and c.get("id", "") == nc.get("id", "")):
+	var nc := old
+	for t in 10:
+		nc = _one_card(pool)
+		if not (nc.ty == old.ty and nc.get("id", "") == old.get("id", "")):
 			break
-	var nc: Dictionary = cards[0]
-	cards = keep
 	cards[i] = nc
 	card_t = 0.34
-	FX.append({"k": "ring", "p": P.p, "t": 0.3, "r": 40.0, "c": Color("#ffd76a")})
 
 func card_text(c: Dictionary) -> Array:
 	var r: int = c.r
 	var add: int = [1, 2, 3, 3][r]
+	var star := " ★" if c.ty in ["s", "o", "w"] and eff(_ck(c)) > 1.0 else ""
 	match c.ty:
 		"w":
 			var w: Dictionary = D.WEAPONS[c.id]
 			var cur: int = W.get(c.id, 0)
 			var nl: int = mini(5, cur + add)
-			return ["무기", w.n, (w.d if cur == 0 else "레벨 " + str(cur) + " → " + str(nl)) + (" (Lv " + str(nl) + "로 시작)" if cur == 0 and nl > 1 else ""), w.tag]
+			return ["무기 · 마법", w.n + star, (w.d if cur == 0 else "레벨 " + str(cur) + " → " + str(nl)) + (" (Lv " + str(nl) + "로 시작)" if cur == 0 and nl > 1 else ""), w.tag]
 		"s":
 			var s: Dictionary = D.STATS[c.id]
 			var cur: int = SL.get(c.id, 0)
-			return ["능력", s.n, s.d + (" ×" + str(add) if add > 1 else "") + " · Lv " + str(mini(5, cur + add)), ""]
+			var e := "  (효율 ×1.5)" if eff(s.k) > 1.0 else ""
+			return ["능력", s.n + star, s.d + (" ×" + str(add) if add > 1 else "") + e + " · Lv " + str(mini(5, cur + add)), ""]
+		"o":
+			var o: Dictionary = D.ONHIT[c.id]
+			var cur: int = OH.get(c.id, 0)
+			var nl: int = mini(3, cur + mini(add, 2))
+			return ["평타 강화", o.n + star, o.d + " · Lv " + str(nl) + "/3" + ("  (효율 ×1.5)" if eff("onhit") > 1.0 else ""), o.tag]
 		"b":
 			var b: Dictionary = D.BOTS[c.id]
 			return ["로봇 동료", b.n + (" ×" + str(add) if add > 1 else ""), b.d + " · 3대 모이면 " + b.up, b.tag]
@@ -968,13 +1206,21 @@ func card_text(c: Dictionary) -> Array:
 			return ["전설", c.n, c.d, ""]
 	return ["", c.n, c.d, ""]
 
+func _ck(c: Dictionary) -> String:
+	match c.ty:
+		"w": return "weapon"
+		"s": return D.STATS[c.id].k
+		"o": return "onhit"
+	return ""
+
 func pick_card(i: int) -> void:
 	if i < 0 or i >= cards.size():
 		return
 	var c: Dictionary = cards[i]
 	var add: int = [1, 2, 3, 3][int(c.r)]
 	var info := card_text(c)
-	taken.append([info[1], int(c.r)])
+	taken.append([info[1].replace(" ★", ""), int(c.r), c.ty, c.get("id", "")])
+	add_gold(int(D.RAR[int(c.r)].gold))
 	match c.ty:
 		"w":
 			W[c.id] = mini(5, int(W.get(c.id, 0)) + add)
@@ -982,39 +1228,28 @@ func pick_card(i: int) -> void:
 			var old: int = SL.get(c.id, 0)
 			var nl: int = mini(5, old + add)
 			SL[c.id] = nl
-			var dl := nl - old
-			var v: float = D.STATS[c.id].v * dl
-			match c.id:
-				"atk": ST.atk += v
-				"cd": ST.cdm = maxf(0.4, ST.cdm - v)
-				"spd": ST.spd += v
-				"hp":
-					P.mh += v
-					P.hp += v
-				"armor": ST.armor += v
-				"regen": ST.regen += v
-				"area": ST.area += v
-				"proj": ST.proj = int(floor(nl * 0.5))
-				"xp": ST.xpm += v
-				"crit": ST.crit += v
-				"sqatk": ST.sqatk += v
-				"sqcap": ST.sqcap = int(ST.sqcap) + int(v)
+			var s: Dictionary = D.STATS[c.id]
+			if c.id == "sqcap":
+				ST.sqcap = int(ST.sqcap) + 2 * (nl - old)
+			else:
+				add_stat(s.k, s.v * (nl - old))
+		"o":
+			OH[c.id] = mini(3, int(OH.get(c.id, 0)) + mini(add, 2))
 		"b":
 			for k in add:
 				add_bot(c.id)
 		"c":
-			CA[c.id] = true
+			CA[c.id] = int(CA.get(c.id, 0)) + 1
 			match c.id:
-				"s_crit": ST.crit += 0.12
-				"s_critd": ST.critd += 0.6
-				"r_spd": ST.spd += 0.12
-				"r_hp", "d_hp":
-					var hv := 30.0 if c.id == "r_hp" else 35.0
-					P.mh += hv
-					P.hp += hv
-				"d_regen": ST.regen += 1.0
+				"g_fast": add_stat("rage", 1.0)
+				"s_crit": add_stat("crit", 0.12 / eff("crit"))
+				"s_critd": add_stat("critd", 0.6 / eff("critd"))
+				"r_spd": add_stat("spd", 0.12 / eff("spd"))
+				"r_hp": add_stat("hp", 30.0 / eff("hp"))
+				"d_hp": add_stat("hp", 35.0 / eff("hp"))
+				"d_regen": add_stat("regen", 1.0 / eff("regen"))
 		"L":
-			CA[c.id] = true
+			CA[c.id] = 1
 			match c.id:
 				"L_army":
 					var ks := D.BOTS.keys()
@@ -1025,11 +1260,8 @@ func pick_card(i: int) -> void:
 					for w in W:
 						W[w] = mini(5, int(W[w]) + 1)
 				"L_gamble":
-					ST.proj = int(ST.proj) * 2 + 2
-					ST.spd *= 0.75
-				"L_berserk":
-					ST.aspd *= 1.4
-					ST.dmg_in *= 1.25
+					ST.extra_shot = int(ST.extra_shot) + 2
+					ST.spd *= 0.8
 				"L_giant":
 					P.mh += 100.0
 					P.hp += 100.0
@@ -1037,17 +1269,46 @@ func pick_card(i: int) -> void:
 				"L_star":
 					for b in SQ:
 						b.star = mini(3, int(b.star) + 1)
+				"L_gold":
+					ST.goldm += 0.3
 		"heal":
-			P.hp = minf(P.mh, P.hp + P.mh * 0.5)
+			heal(P.mh * 0.5)
 	_calc_syn()
 	cards = []
 	FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 90.0, "c": Color(D.RAR[int(c.r)].c)})
+
+# ═════════ 상점 ═════════
+func item_ok(id: String) -> bool:
+	var it: Dictionary = D.ITEMS[id]
+	if it.has("only") and it.only != P.ch:
+		return false
+	var lv: int = INV.get(id, 0)
+	if lv >= int(it.get("max", 3)):
+		return false
+	if lv == 0 and INV.size() >= 6:
+		return false
+	return true
+
+func item_price(id: String) -> int:
+	return D.ITEM_PRICE[mini(2, int(INV.get(id, 0)))]
+
+func buy(id: String) -> void:
+	if not item_ok(id) or gold < item_price(id):
+		return
+	gold -= item_price(id)
+	INV[id] = int(INV.get(id, 0)) + 1
+	var it: Dictionary = D.ITEMS[id]
+	if it.k == "reflect":
+		ST.reflect += it.v
+	else:
+		add_stat(it.k, it.v)
+	FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 70.0, "c": Color(it.col)})
 
 # ═════════ 진행 ═════════
 func _physics_process(dt: float) -> void:
 	if ext:
 		return
-	if scene != "game" or paused or won or P.hp <= 0 or not cards.is_empty():
+	if scene != "game" or paused or shop_open or won or P.hp <= 0 or not cards.is_empty():
 		if not cards.is_empty():
 			card_t += dt
 		return
@@ -1062,21 +1323,20 @@ func step(dt: float) -> void:
 	_grid_build()
 	_input_move()
 	var sp := max_speed()
-	if P.on_mine != null and P.ch == "miner":
-		sp *= 1.0
 	P.spd_now = sp if mv.length() > 0.1 else 0.0
 	P.p += mv * sp * dt
-	if mv.length() > 0.1:
+	if mv.length() > 0.1 and P.ch != "snipe":
 		face = mv.normalized()
-	P.hp = minf(P.mh, P.hp + (ST.regen + (1.5 if syn.get("light", 0) >= 3 else 0.0)) * dt)
+	heal((ST.regen + (1.5 if syn_n("light") >= 3 else 0.0)) * dt)
 	P.hurt_t = maxf(0.0, P.hurt_t - dt)
 	_director(dt)
 	_passives(dt)
+	_basic(dt)
 	_weapons(dt)
 	_squad(dt)
 	_enemies(dt)
 	_projectiles(dt)
-	if syn.get("bolt", 0) >= 5:
+	if syn_n("bolt") >= 5:
 		bolt_t -= dt
 		if bolt_t <= 0.0:
 			bolt_t = 8.0
@@ -1084,14 +1344,14 @@ func step(dt: float) -> void:
 			L.shuffle()
 			for i in mini(10, L.size()):
 				FX.append({"k": "strike", "p": L[i].p, "t": 0.35})
-				hurt(L[i], 40.0 * dmg_mul() * (1.0 + T / 300.0), "syn", false)
+				hurt(L[i], 40.0 * dmg_ap() * (1.0 + T / 300.0), "syn")
 	if CA.has("L_nova"):
 		nova_t -= dt
 		if nova_t <= 0.0:
 			nova_t = 15.0
 			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 700.0, "c": Color("#ffcc33")})
 			for e in near(P.p, 700.0):
-				hurt(e, 60.0 * dmg_mul() * (1.0 + T / 300.0), "syn", false)
+				hurt(e, 60.0 * maxf(dmg_ad(), dmg_ap()) * (1.0 + T / 300.0), "syn")
 	E = E.filter(func(e): return e.hp > 0)
 	for f in FX:
 		f.t -= dt
@@ -1111,6 +1371,7 @@ func _end(win: bool) -> void:
 		P.hp = 0.0
 	end_t = 0.0
 	scene = "end"
+	shop_open = false
 	var R: Dictionary = REC.get(P.ch, {})
 	R.runs = int(R.get("runs", 0)) + 1
 	R.best = maxf(float(R.get("best", 0.0)), T)
@@ -1126,10 +1387,19 @@ func _load_rec() -> void:
 		var v = f.get_var()
 		if v is Dictionary:
 			REC = v
+			if REC.get("lumi") is Dictionary and _lumi_valid(REC.lumi):
+				LS = REC.lumi.duplicate()
+
+func _lumi_valid(L: Dictionary) -> bool:
+	for k in ["main", "key", "a", "b", "sub", "s"]:
+		if not L.has(k):
+			return false
+	return not lumi_find(L.key).is_empty() and not lumi_find(L.s).is_empty()
 
 func _save_rec() -> void:
 	if selftest:
 		return
+	REC.lumi = LS.duplicate()
 	var f := FileAccess.open(SAVE_P, FileAccess.WRITE)
 	if f != null:
 		f.store_var(REC)
@@ -1158,7 +1428,6 @@ func _input_move() -> void:
 			v = w.normalized()
 	mv = v.limit_length(1.0)
 
-# 자동 조종: 적을 피하면서 광산 · 힐팩 · 상자로 이동
 func _auto_dir() -> Vector2:
 	var rep := Vector2.ZERO
 	for e in near(P.p, 240.0):
@@ -1182,17 +1451,27 @@ func _auto_dir() -> Vector2:
 	var att := Vector2.ZERO
 	if tgt != null:
 		var dv: Vector2 = (tgt.p as Vector2) - P.p
-		if tgt.k == "mine" and dv.length() < 30.0:
-			att = Vector2.ZERO
-		else:
-			att = dv.normalized() * 0.03
+		att = Vector2.ZERO if (tgt.k == "mine" and dv.length() < 30.0) else dv.normalized() * 0.03
 	var drift := Vector2.from_angle(T * 0.35) * 0.012
-	if P.ch == "snipe" and rep.length() < 0.006:
+	if P.ch == "guard" and P.hp > P.mh * 0.4:
+		var ne = nearest(P.p, 320.0)
+		if ne != null and (ne.p as Vector2).distance_to(P.p) > 50.0:
+			return (((ne.p as Vector2) - P.p).normalized() * 0.05 + rep * 0.6).normalized()
+	if P.ch == "snipe" and rep.length() < 0.008:
 		return Vector2.ZERO
-	var v := rep * 2.2 + att + drift
 	if tgt != null and tgt.k == "mine" and (tgt.p as Vector2).distance_to(P.p) < 30.0 and rep.length() < 0.02:
 		return Vector2.ZERO
+	var v := rep * 2.2 + att + drift
 	return v.normalized() if v.length() > 0.001 else Vector2.ZERO
+
+# 자동 조종용 상점 쇼핑 (효율 좋은 것 먼저)
+func auto_shop() -> void:
+	var L: Array = D.ITEMS.keys().filter(func(k): return item_ok(k))
+	L.sort_custom(func(a, b): return eff(D.ITEMS[a].k) > eff(D.ITEMS[b].k))
+	for id in L:
+		if gold >= item_price(id):
+			buy(id)
+			return
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
@@ -1200,11 +1479,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if scene == "game" and not cards.is_empty() and k >= KEY_1 and k <= KEY_3:
 			pick_card(k - KEY_1)
 			return
+		if scene == "game" and cards.is_empty() and (k == KEY_B or k == KEY_TAB):
+			shop_open = not shop_open
+			return
 		if scene == "game" and (k == KEY_ESCAPE or k == KEY_P):
-			paused = not paused
+			if shop_open:
+				shop_open = false
+			else:
+				paused = not paused
 			return
 		if scene == "lobby" and (k == KEY_ENTER or k == KEY_SPACE):
-			start(sel_char)
+			_press({"main": "play", "lumi": "to_char", "char": "go"}[lpage])
 			return
 		if scene == "end" and (k == KEY_ENTER or k == KEY_SPACE):
 			start(P.ch)
@@ -1217,54 +1502,94 @@ func _unhandled_input(ev: InputEvent) -> void:
 			mouse_hold = false
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
-			if _hit_btn(_vp(ev.position)) != "":
+			if _hit_btn(ev.position) != "":
 				ui_p = ev.position
-			elif scene == "game" and not joy_on:
+			elif scene == "game" and not joy_on and cards.is_empty() and not shop_open:
 				joy_on = true
 				joy_id = ev.index
-				joy_o = _vp(ev.position)
+				joy_o = ev.position
 				joy_p = joy_o
 		elif ev.index == joy_id:
 			joy_on = false
 			joy_id = -1
 	if ev is InputEventScreenDrag and joy_on and ev.index == joy_id:
-		joy_p = _vp(ev.position)
+		joy_p = ev.position
 	if ui_p != null:
-		var id := _hit_btn(_vp(ui_p))
+		var id := _hit_btn(ui_p)
 		if id != "":
 			_press(id)
-		elif scene == "game" and cards.is_empty() and not paused and ev is InputEventMouseButton:
+		elif scene == "game" and cards.is_empty() and not paused and not shop_open and ev is InputEventMouseButton:
 			mouse_hold = true
 
-func _vp(p: Vector2) -> Vector2:
-	# 입력 좌표는 이미 가상 화면 좌표예요
-	return p
-
 func _hit_btn(p: Vector2) -> String:
-	for b in btns:
-		if (b[0] as Rect2).has_point(p):
-			return b[1]
+	for i in range(btns.size() - 1, -1, -1):
+		if (btns[i][0] as Rect2).has_point(p):
+			return btns[i][1]
 	return ""
 
 func _press(id: String) -> void:
 	if id.begins_with("ch_"):
 		sel_char = id.substr(3)
+	elif id == "play":
+		lpage = "lumi"
+	elif id == "to_char":
+		lpage = "char"
+	elif id == "to_lumi":
+		lpage = "lumi"
+	elif id == "to_main":
+		lpage = "main"
 	elif id == "go":
+		_save_rec()
 		start(sel_char)
+	elif id.begins_with("lm_"):
+		_lumi_press(id.substr(3))
 	elif id.begins_with("card_"):
 		pick_card(int(id.substr(5)))
 	elif id.begins_with("reroll_"):
 		reroll(int(id.substr(7)))
+	elif id == "shop":
+		shop_open = true
+	elif id == "shop_x":
+		shop_open = false
+	elif id.begins_with("buy_"):
+		buy(id.substr(4))
 	elif id == "pause":
 		paused = true
 	elif id == "resume":
 		paused = false
 	elif id == "quit" or id == "lobby":
 		scene = "lobby"
+		lpage = "main"
 		paused = false
+		shop_open = false
 		cards = []
 	elif id == "retry":
 		start(P.ch)
+
+# 루미 고르기: main_<트리> · key_<id> · a_<id> · b_<id> · sub_<트리> · s_<id>
+func _lumi_press(s: String) -> void:
+	var i := s.find("_")
+	var k := s.substr(0, i)
+	var v := s.substr(i + 1)
+	match k:
+		"main":
+			if v != LS.main:
+				LS.main = v
+				var L: Dictionary = D.LUMI[v]
+				LS.key = L.key[0][0]
+				LS.a = L.r1[0][0]
+				LS.b = L.r2[0][0]
+				if LS.sub == v:
+					LS.sub = D.LUMI_ORDER[(D.LUMI_ORDER.find(v) + 1) % 5]
+					LS.s = D.LUMI[LS.sub].r1[0][0]
+		"key": LS.key = v
+		"a": LS.a = v
+		"b": LS.b = v
+		"sub":
+			if v != LS.main:
+				LS.sub = v
+				LS.s = D.LUMI[v].r1[0][0]
+		"s": LS.s = v
 
 func _process(_dt: float) -> void:
 	queue_redraw()
@@ -1287,6 +1612,8 @@ func _draw() -> void:
 		_hud(vs)
 	if not cards.is_empty():
 		_cards_ui(vs)
+	elif shop_open:
+		_shop_ui(vs)
 	elif paused:
 		_pause_ui(vs)
 	if scene == "end":
@@ -1295,10 +1622,13 @@ func _draw() -> void:
 const FONT_B := preload("res://fonts/NotoSansKR-Bold.otf")
 const FONT_K := preload("res://fonts/NotoSansKR-Black.otf")
 const FONT_M := preload("res://fonts/NotoSansKR-Medium.otf")
+
 func F() -> Font:
 	return FONT_B
+
 func FT() -> Font:
 	return FONT_K
+
 func FM() -> Font:
 	return FONT_M
 
@@ -1322,6 +1652,7 @@ func button(r: Rect2, id: String, label: String, main := false, sz := 20) -> voi
 	txc(label, r.get_center().x, r.get_center().y + sz * 0.36, sz, Color("#2a1a02") if main else Color.WHITE)
 
 # ── 로봇 그림 (위에서 본 모습 · 앞쪽 +x) ──
+
 func bot_art(p: Vector2, k: String, fa: float, s: float, col: Color, star: int = 1) -> void:
 	draw_set_transform_matrix(bx * Transform2D(fa, Vector2(s, s), 0.0, p))
 	var K := Color("#0e1420")
@@ -1491,7 +1822,7 @@ func _world(vs: Vector2) -> void:
 	if P.ch == "snipe" and P.focus > 0.05:
 		draw_arc(P.p, 30, -PI / 2.0, -PI / 2.0 + TAU * P.focus, 30, Color("#ffe14a") if P.focus >= 0.99 else Color("#bff7fb"), 3.0)
 	if P.ch == "guard":
-		var need_r := 4 if CA.has("g_fast") else 5
+		var need_r: int = ST.rage_need
 		for i in need_r:
 			draw_circle(P.p + Vector2(-((need_r - 1) * 7) / 2.0 + i * 7, 30), 2.5, Color("#ff7a3a") if i < P.rage else Color(1, 1, 1, 0.2))
 	bot_art(P.p, P.ch, face.angle(), 1.5, Color("#ffffff") if P.hurt_t > 0.0 else Color(C.col))
@@ -1539,6 +1870,9 @@ func _world(vs: Vector2) -> void:
 					draw_arc(f.p, f.r * (0.4 + 0.6 * q) - i * 12.0, q * 8.0 + i, q * 8.0 + i + 4.0, 32, Color(0.6, 0.8, 1.0, 0.8 * (1.0 - q)), 6.0)
 			"slash":
 				draw_arc(f.p, 16, f.a - 1.0, f.a + 1.0, 10, Color(1, 1, 1, f.t / 0.15), 3.0)
+			"swing":
+				var q: float = f.t / 0.18
+				draw_arc(f.p, f.r * 0.85, f.a - 1.1, f.a + 1.1, 16, Color(0.75, 0.88, 1.0, q), 10.0 * q + 2.0)
 			"flame":
 				var q: float = 1.0 - f.t / 0.3
 				draw_circle(f.p + Vector2.from_angle(f.a) * (20.0 + q * 90.0), 6.0 + q * 10.0, Color(1.0, 0.5 + 0.3 * (1.0 - q), 0.15, 0.6 * (1.0 - q)))
@@ -1548,76 +1882,6 @@ func _world(vs: Vector2) -> void:
 				draw_circle(f.p, 30.0 * (1.0 - a) + 10.0, Color(1.0, 0.9, 0.3, 0.5 * a))
 	for q in TXT:
 		txc(q.s, q.p.x, q.p.y, 16, Color(q.c, minf(1.0, q.t * 2.0)))
-
-func _hud(vs: Vector2) -> void:
-	# 경험치 바
-	draw_rect(Rect2(0, 0, vs.x, 12), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(0, 0, vs.x * clampf(xp / need(), 0.0, 1.0), 12), Color("#5ad8ff"))
-	tx("Lv " + str(lvl), Vector2(20, 38), 20, Color("#e6f6ff"))
-	var tl := maxf(0.0, T)
-	txc("%d:%02d" % [int(tl / 60.0), int(tl) % 60], vs.x / 2.0, 46, 30, Color.WHITE, FT())
-	txc("20:00 생존", vs.x / 2.0, 68, 13, Color(1, 1, 1, 0.45))
-	tx("처치 " + str(kills), Vector2(vs.x - 220, 38), 18, Color("#ffd0c0"), HORIZONTAL_ALIGNMENT_RIGHT, 140)
-	button(Rect2(vs.x - 66, 20, 46, 40), "pause", "Ⅱ", false, 18)
-	# 체력
-	var hw := 260.0
-	var hp_r := Rect2(20, 52, hw, 14)
-	draw_rect(hp_r, Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(hp_r.position, Vector2(hw * clampf(P.hp / P.mh, 0.0, 1.0), 14)), Color("#4cd06a"))
-	tx(str(int(maxf(0.0, P.hp))) + " / " + str(int(P.mh)), Vector2(26, 64), 12, Color.WHITE)
-	# 캐릭터 패시브 표시
-	var C: Dictionary = D.CHARS[P.ch]
-	var pt := ""
-	match P.ch:
-		"guard": pt = "분쇄 " + str(P.rage) + " / " + str(4 if CA.has("g_fast") else 5)
-		"snipe": pt = "집중 " + str(int(P.focus * 100.0)) + "%"
-		"runner": pt = "질주 보너스 +" + str(int(_run_bonus() * 90.0)) + "%"
-		"miner": pt = "광산 " + str(PK.filter(func(q): return q.k == "mine").size()) + "개"
-		"medic": pt = "힐팩 공격 +" + str(int(P.pkatk * 100.0)) + "%"
-	tx(C.n + " · " + pt, Vector2(20, 88), 14, Color(C.col))
-	# 무기 · 능력
-	var y := 110.0
-	for w in W:
-		tx(D.WEAPONS[w].n + " Lv" + str(W[w]), Vector2(20, y), 13, Color(D.WEAPONS[w].col))
-		y += 18.0
-	# 군단
-	if not SQ.is_empty():
-		var bx := Rect2(16, vs.y - 64, 20 + 58 * 9, 48)
-		box(bx, Color(0.03, 0.05, 0.08, 0.7), Color(1, 1, 1, 0.12), 1.0, 10.0)
-		tx("군단 " + str(SQ.size()) + "/" + str(ST.sqcap), Vector2(26, vs.y - 70), 13, Color("#9fb0c0"))
-		var x := 40.0
-		for k in D.BOTS:
-			var n := 0
-			for b in SQ:
-				if b.k == k:
-					n += int(pow(3, int(b.star) - 1))
-			if n == 0:
-				continue
-			bot_art(Vector2(x, vs.y - 40), k, -PI / 2.0, 0.9, Color(D.BOTS[k].col))
-			tx("×" + str(n), Vector2(x + 14, vs.y - 34), 14, Color.WHITE)
-			x += 58.0
-	# 시너지
-	var sy := 100.0
-	var shown := false
-	for k in D.TAGS:
-		var n: int = syn.get(k, 0)
-		if n <= 0:
-			continue
-		if not shown:
-			box(Rect2(vs.x - 236, 84, 220, 24 + 22 * syn.keys().filter(func(q): return syn[q] > 0).size()), Color(0.03, 0.05, 0.08, 0.7), Color(1, 1, 1, 0.12), 1.0, 10.0)
-			shown = true
-		var on := n >= 3
-		tx(D.TAGS[k].n, Vector2(vs.x - 224, sy + 12), 14, Color(D.TAGS[k].c) if on else Color("#c8d0d8"))
-		for i in 5:
-			draw_circle(Vector2(vs.x - 120 + i * 16, sy + 7), 5, (Color(D.TAGS[k].c) if on else Color("#9fb0c0")) if i < n else Color(1, 1, 1, 0.15))
-		sy += 22.0
-	if msg_t > 0.0:
-		var a := minf(1.0, msg_t * 2.0)
-		txc(msg_s, vs.x / 2.0, 110, 20, Color(1.0, 0.9, 0.6, a))
-	if joy_on:
-		draw_circle(joy_o, 60, Color(1, 1, 1, 0.08))
-		draw_arc(joy_o, 60, 0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
-		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
 
 func _cards_ui(vs: Vector2) -> void:
 	var q := clampf(card_t * 3.0, 0.0, 1.0)
@@ -1653,6 +1917,10 @@ func _cards_ui(vs: Vector2) -> void:
 			"b": bot_art(ic, c.id, -PI / 2.0, 2.6, Color(D.BOTS[c.id].col))
 			"w": _wicon(ic, c.id, icol)
 			"s": _sicon(ic, icol)
+			"o":
+				draw_arc(ic, 34, 0, TAU, 32, icol, 6.0)
+				draw_arc(ic, 18, 0, TAU, 24, icol, 4.0)
+				draw_circle(ic, 6, icol)
 			"c": bot_art(ic, P.ch, -PI / 2.0, 2.3, Color(D.CHARS[P.ch].col))
 			"L":
 				var st := PackedVector2Array()
@@ -1688,6 +1956,8 @@ func _cards_ui(vs: Vector2) -> void:
 			draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -2), tip + Vector2(5, -6), tip + Vector2(2, 5)]), Color("#ffd76a"))
 	if rerolls > 0:
 		txc("↻ 카드 바꾸기 · 남은 횟수 " + str(rerolls), vs.x / 2.0, y0 + ch + 92, 15, Color(1, 1, 1, 0.55), FM())
+
+# 롤 증강처럼 등급별 테두리 (실버 · 골드 · 프리즘 · 전설)
 
 # 롤 증강처럼 등급별 테두리 (실버 · 골드 · 프리즘 · 전설)
 const FRAME := [["#eef1f5", "#8a94a2", "#dfe4ea", "#6a7482"], ["#fff1b0", "#c9962e", "#ffe08a", "#8a5a14"], [], ["#7ff0ff", "#1a6aa8", "#ffcc66", "#ff5a3a"]]
@@ -1788,17 +2058,6 @@ func _wicon(c: Vector2, id: String, col: Color) -> void:
 func _sicon(c: Vector2, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -44), c + Vector2(34, -4), c + Vector2(12, -4), c + Vector2(12, 40), c + Vector2(-12, 40), c + Vector2(-12, -4), c + Vector2(-34, -4)]), col)
 
-func _pause_ui(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.6))
-	txc("일시정지", vs.x / 2.0, vs.y * 0.3, 42, Color.WHITE, FT())
-	var y := vs.y * 0.38
-	for t in taken:
-		pass
-	button(Rect2(vs.x / 2.0 - 120, y, 240, 54), "resume", "계속하기", true)
-	button(Rect2(vs.x / 2.0 - 120, y + 70, 240, 54), "quit", "로비로 나가기")
-	var s := "고른 증강 " + str(taken.size()) + "개 · 동료 " + str(SQ.size()) + "대 · 처치 " + str(kills)
-	txc(s, vs.x / 2.0, y + 170, 16, Color(1, 1, 1, 0.7))
-
 func _end_ui(vs: Vector2) -> void:
 	end_t += get_process_delta_time()
 	var a := clampf(end_t * 2.0, 0.0, 1.0)
@@ -1835,47 +2094,6 @@ func _end_ui(vs: Vector2) -> void:
 	button(Rect2(vs.x / 2.0 - 250, vs.y * 0.78, 240, 56), "retry", "다시 하기", true)
 	button(Rect2(vs.x / 2.0 + 10, vs.y * 0.78, 240, 56), "lobby", "로비")
 
-func _lobby(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color("#05070d"))
-	var t := Time.get_ticks_msec() / 1000.0
-	for i in 140:
-		var x := fmod(i * 97.0 + t * (4.0 + i % 5), vs.x)
-		var y := fmod(i * 211.0, vs.y)
-		draw_circle(Vector2(x, y), 1.0 + (i % 3) * 0.5, Color(1, 1, 1, 0.25 + 0.45 * absf(sin(t * 1.5 + i))))
-	txc("Soroma Games", vs.x / 2.0, 70, 16, Color("#9fb0c0"))
-	txc("KROMA", vs.x / 2.0, 140, 80, Color("#e6f6ff"), FT())
-	var pts := PackedVector2Array()
-	for k in 61:
-		var x := vs.x / 2.0 - 240.0 + k * 8.0
-		pts.append(Vector2(x, 162 + sin(x * 0.03 + t * 3.0) * 6.0))
-	draw_polyline(pts, Color("#5ab0ff"), 3.0)
-	txc("부대를 키워 밀려오는 파도를 버텨라", vs.x / 2.0, 196, 19, Color("#ffd76a"))
-	# 캐릭터 고르기
-	var n := D.CHAR_ORDER.size()
-	var cw := minf(220.0, (vs.x - 60.0) / n - 12.0)
-	var ch := 290.0
-	var x0 := vs.x / 2.0 - (cw * n + 12.0 * (n - 1)) / 2.0
-	for i in n:
-		var id: String = D.CHAR_ORDER[i]
-		var C: Dictionary = D.CHARS[id]
-		var on := id == sel_char
-		var r := Rect2(x0 + i * (cw + 12.0), 230, cw, ch)
-		btns.append([r, "ch_" + id])
-		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
-		txc(C.role, r.get_center().x, r.position.y + 28, 14, Color(C.col))
-		bot_art(r.position + Vector2(cw / 2.0, 92), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 3.0 if on else 2.6, Color(C.col))
-		txc(C.n, r.get_center().x, r.position.y + 160, 25, Color.WHITE, FT())
-		draw_multiline_string(FM(), Vector2(r.position.x + 10, r.position.y + 186), C.p, HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
-		txc("시작 무기 · " + D.WEAPONS[C.w].n, r.get_center().x, r.end.y - 34, 13, Color("#9fb0c0"))
-		var R: Dictionary = REC.get(id, {})
-		if R.has("best"):
-			txc("최고 %d:%02d" % [int(float(R.best) / 60.0), int(R.best) % 60], r.get_center().x, r.end.y - 14, 12, Color("#ffd76a"))
-	var C: Dictionary = D.CHARS[sel_char]
-	txc(C.n + " · " + C.tip, vs.x / 2.0, 556, 16, Color(C.col))
-	button(Rect2(vs.x / 2.0 - 150, 580, 300, 64), "go", "출격", true, 28)
-	txc("WASD · 방향키 · 마우스 누르고 있기로 이동  ·  공격은 자동" if not touch_ui else "화면을 누르고 끌어서 이동 · 공격은 자동", vs.x / 2.0, 672, 14, Color(1, 1, 1, 0.45))
-
-# ═════════ 자동 점검 (--selftest) ═════════
 func _shot(name: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1883,20 +2101,347 @@ func _shot(name: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	get_viewport().get_texture().get_image().save_png(dir + "/" + name + ".png")
 
+
+# ── 증강 작은 아이콘 (화면 정보 · 일시정지) ──
+func _aug_icon(p: Vector2, s: float, t: Array) -> void:
+	var rc := Color(D.RAR[int(t[1])].c)
+	var r := Rect2(p - Vector2(s, s) / 2.0, Vector2(s, s))
+	box(r, Color("#101a20"), rc, 2.0, 6.0)
+	var g: String = {"w": "W", "s": "▲", "o": "◎", "b": "◆", "c": "●", "L": "★", "heal": "+"}.get(t[2], "?")
+	var col := rc
+	if t[2] == "w" and D.WEAPONS.has(t[3]):
+		col = Color(D.WEAPONS[t[3]].col)
+	elif t[2] == "b" and D.BOTS.has(t[3]):
+		col = Color(D.BOTS[t[3]].col)
+	txc(g, r.get_center().x, r.get_center().y + s * 0.2, int(s * 0.5), col, FT())
+
+func _stat_lines() -> Array:
+	var C: Dictionary = D.CHARS[P.ch]
+	var L: Array = []
+	L.append(["공격력", "+" + str(int(round((dmg_ad() - 1.0) * 100.0))) + "%", Color("#ff9a4a"), "ad"])
+	L.append(["마법력", "+" + str(int(round((dmg_ap() - 1.0) * 100.0))) + "%", Color("#b07aff"), "ap"])
+	L.append(["공격 속도", "+" + str(int(round((aspd_mul() - 1.0) * 100.0))) + "%", Color("#ffd76a"), "aspd"])
+	L.append(["치명타", str(int(round(ST.crit * 100.0))) + "% · ×" + String.num(ST.critd, 2), Color("#ff5a6a"), "crit"])
+	L.append(["이동 속도", "+" + str(int(round((max_speed() / float(C.sp) - 1.0) * 100.0))) + "%", Color("#5ad8ff"), "spd"])
+	L.append(["최대 체력", str(int(P.mh)) + " (+" + str(int(round((P.mh / float(C.hp) - 1.0) * 100.0))) + "%)", Color("#4cd06a"), "hp"])
+	L.append(["방어 · 회피", str(int(ST.armor)) + " · " + str(int(round(ST.dodge * 100.0))) + "%", Color("#c8ccd8"), "armor"])
+	if ST.reflect > 0.0 or ST.ls > 0.0:
+		L.append(["반사 · 흡혈", str(int(round(ST.reflect * 100.0))) + "% · " + str(int(round(ST.ls * 100.0))) + "%", Color("#a8d060"), ""])
+	return L
+
+func _hud(vs: Vector2) -> void:
+	var C: Dictionary = D.CHARS[P.ch]
+	# 경험치 · 시간
+	draw_rect(Rect2(0, 0, vs.x, 10), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(0, 0, vs.x * clampf(xp / need(), 0.0, 1.0), 10), Color("#5ad8ff"))
+	txc("%d:%02d" % [int(T / 60.0), int(T) % 60], vs.x / 2.0, 46, 30, Color.WHITE, FT())
+	txc("20:00 생존 · Lv " + str(lvl), vs.x / 2.0, 68, 13, Color(1, 1, 1, 0.55))
+	# 오른쪽 위: 처치 · 돈 · 상점 · 일시정지
+	button(Rect2(vs.x - 60, 20, 44, 40), "pause", "Ⅱ", false, 18)
+	var sb := Rect2(vs.x - 196, 20, 128, 40)
+	btns.append([sb, "shop"])
+	box(sb, Color("#2a2010"), Color("#ffd76a"), 2.0, 10.0)
+	txc("상점  " + str(gold), sb.get_center().x, sb.get_center().y + 7, 18, Color("#ffd76a"), FT())
+	if not touch_ui:
+		txc("B", sb.position.x + 10, sb.position.y + 14, 10, Color(1, 1, 1, 0.4))
+	tx("처치 " + str(kills), Vector2(vs.x - 330, 46), 16, Color("#ffd0c0"))
+	# 왼쪽: 캐릭터 · 패시브 · 능력치 창
+	var pt := ""
+	match P.ch:
+		"guard": pt = "분쇄 " + str(P.rage) + " / " + str(ST.rage_need)
+		"snipe": pt = "집중 " + str(int(P.focus * 100.0)) + "%"
+		"runner": pt = "질주 +" + str(int(_run_bonus() * 100.0)) + "%"
+		"miner": pt = "광산 " + str(PK.filter(func(q): return q.k == "mine").size()) + "개"
+		"medic": pt = "체력 → 피해 +" + str(int(_medic() * 100.0)) + "%"
+	var lines := _stat_lines()
+	var ph := 46.0 + lines.size() * 21.0
+	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.72), Color(1, 1, 1, 0.1), 1.0, 10.0)
+	tx(C.n + " · " + pt, Vector2(26, 46), 15, Color(C.col))
+	var y := 70.0
+	var ef: Array = C.eff
+	for L in lines:
+		tx(L[0] + (" ★" if ef.has(L[3]) else ""), Vector2(26, y), 13, Color(1, 1, 1, 0.75))
+		tx(L[1], Vector2(130, y), 14, L[2], HORIZONTAL_ALIGNMENT_RIGHT, 108)
+		y += 21.0
+	# 먹은 증강 아이콘 줄 (마우스를 올리면 설명)
+	var ax := 16.0
+	var ay := 22.0 + ph + 12.0
+	var mp := get_viewport().get_mouse_position()
+	hov_aug = -1
+	var per_row := 8
+	for i in taken.size():
+		var p := Vector2(ax + 15 + (i % per_row) * 29, ay + 15 + int(i / per_row) * 29)
+		_aug_icon(p, 26.0, taken[i])
+		if Rect2(p - Vector2(13, 13), Vector2(26, 26)).has_point(mp):
+			hov_aug = i
+	if hov_aug >= 0:
+		var t: Array = taken[hov_aug]
+		var r := Rect2(mp + Vector2(14, 10), Vector2(220, 46))
+		box(r, Color("#0c141a"), Color(D.RAR[int(t[1])].c), 2.0, 8.0)
+		tx(t[0], r.position + Vector2(10, 20), 15, Color.WHITE)
+		tx(D.RAR[int(t[1])].n, r.position + Vector2(10, 38), 12, Color(D.RAR[int(t[1])].c))
+	# 아래 가운데: 큰 체력 바 + 아이템 6칸
+	var hw := minf(420.0, vs.x * 0.36)
+	var hr := Rect2(vs.x / 2.0 - hw / 2.0, vs.y - 96, hw, 22)
+	box(hr.grow(3.0), Color(0, 0, 0, 0.65), Color(1, 1, 1, 0.15), 1.0, 8.0)
+	var hp_r := clampf(P.hp / P.mh, 0.0, 1.0)
+	draw_rect(Rect2(hr.position, Vector2(hw * hp_r, 22)), Color("#e8504a") if hp_r < 0.3 else Color("#4cd06a"))
+	txc(str(int(maxf(0.0, P.hp))) + " / " + str(int(P.mh)), hr.get_center().x, hr.get_center().y + 7, 16, Color.WHITE, FT())
+	var iw := 40.0
+	var ix := vs.x / 2.0 - (6 * iw + 5 * 6) / 2.0
+	var keys := INV.keys()
+	for i in 6:
+		var r := Rect2(ix + i * (iw + 6), vs.y - 64, iw, iw)
+		box(r, Color(0.05, 0.07, 0.1, 0.8), Color(1, 1, 1, 0.15), 1.0, 6.0)
+		if i < keys.size():
+			var it: Dictionary = D.ITEMS[keys[i]]
+			draw_circle(r.get_center(), 12, Color(it.col))
+			for k in int(INV[keys[i]]):
+				draw_circle(r.position + Vector2(8 + k * 8, iw - 6), 2.5, Color("#ffd76a"))
+	# 군단
+	if not SQ.is_empty():
+		var bxr := Rect2(16, vs.y - 64, 20 + 52 * 9, 48)
+		box(bxr, Color(0.03, 0.05, 0.08, 0.7), Color(1, 1, 1, 0.12), 1.0, 10.0)
+		tx("군단 " + str(SQ.size()) + "/" + str(ST.sqcap), Vector2(26, vs.y - 70), 13, Color("#9fb0c0"))
+		var x := 40.0
+		for k in D.BOTS:
+			var n := 0
+			for b in SQ:
+				if b.k == k:
+					n += int(pow(3, int(b.star) - 1))
+			if n == 0:
+				continue
+			bot_art(Vector2(x, vs.y - 40), k, -PI / 2.0, 0.9, Color(D.BOTS[k].col))
+			tx("×" + str(n), Vector2(x + 14, vs.y - 34), 13, Color.WHITE)
+			x += 52.0
+	# 시너지
+	var sy := 84.0
+	var shown := false
+	var on_n := syn.keys().filter(func(q): return syn[q] > 0).size()
+	for k in D.TAGS:
+		var n: int = syn_n(k) if syn.get(k, 0) > 0 else 0
+		if n <= 0:
+			continue
+		if not shown:
+			box(Rect2(vs.x - 236, 72, 220, 22 + 22 * on_n), Color(0.03, 0.05, 0.08, 0.7), Color(1, 1, 1, 0.12), 1.0, 10.0)
+			shown = true
+		var on := n >= 3
+		tx(D.TAGS[k].n, Vector2(vs.x - 224, sy + 12), 14, Color(D.TAGS[k].c) if on else Color("#c8d0d8"))
+		for i in 5:
+			draw_circle(Vector2(vs.x - 120 + i * 16, sy + 7), 5, (Color(D.TAGS[k].c) if on else Color("#9fb0c0")) if i < n else Color(1, 1, 1, 0.15))
+		sy += 22.0
+	if msg_t > 0.0:
+		txc(msg_s, vs.x / 2.0, 104, 19, Color(1.0, 0.9, 0.6, minf(1.0, msg_t * 2.0)))
+	if joy_on:
+		draw_circle(joy_o, 60, Color(1, 1, 1, 0.08))
+		draw_arc(joy_o, 60, 0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
+		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
+
+func _shop_ui(vs: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.82))
+	txc("상점", vs.x / 2.0, 70, 38, Color("#ffe9a0"), FT())
+	txc("증강을 고를 때마다 돈이 들어와요 · 같은 아이템을 또 사면 강화 (최대 3단계) · 6칸", vs.x / 2.0, 98, 15, Color(1, 1, 1, 0.6), FM())
+	txc("보유  " + str(gold), vs.x / 2.0, 130, 24, Color("#ffd76a"), FT())
+	var ids: Array = D.ITEMS.keys().filter(func(k): return not D.ITEMS[k].has("only") or D.ITEMS[k].only == P.ch)
+	var cols := 4 if vs.x > 900 else 3
+	var cw := minf(250.0, (vs.x - 60.0) / cols - 12.0)
+	var ch := 92.0
+	var x0 := vs.x / 2.0 - (cols * (cw + 12.0) - 12.0) / 2.0
+	for i in ids.size():
+		var id: String = ids[i]
+		var it: Dictionary = D.ITEMS[id]
+		var r := Rect2(x0 + (i % cols) * (cw + 12.0), 150 + int(i / cols) * (ch + 10.0), cw, ch)
+		var lv: int = INV.get(id, 0)
+		var mx: int = it.get("max", 3)
+		var ok := item_ok(id) and gold >= item_price(id)
+		var e := eff(it.k) > 1.0
+		box(r, Color("#121a22"), Color("#ffd76a") if e else Color(1, 1, 1, 0.14), 2.0 if e else 1.0, 10.0)
+		draw_circle(r.position + Vector2(30, 34), 18, Color(it.col))
+		tx(it.n + (" ★" if e else ""), r.position + Vector2(58, 30), 16, Color.WHITE)
+		tx(it.d + (" ×1.5" if e and it.k != "rage" else ""), r.position + Vector2(58, 52), 13, Color(1, 1, 1, 0.7))
+		for k in mx:
+			draw_circle(r.position + Vector2(22 + k * 12, 66), 4, Color("#ffd76a") if k < lv else Color(1, 1, 1, 0.18))
+		if lv < mx:
+			var b := Rect2(r.end.x - 96, r.end.y - 34, 86, 26)
+			if ok:
+				btns.append([b, "buy_" + id])
+			box(b, Color("#d9b04e") if ok else Color(1, 1, 1, 0.06), Color(0, 0, 0, 0), 0.0, 6.0)
+			txc(("강화 " if lv > 0 else "구매 ") + str(item_price(id)), b.get_center().x, b.get_center().y + 5, 13, Color("#2a1a02") if ok else Color(1, 1, 1, 0.4))
+		else:
+			txc("최대", r.end.x - 53, r.end.y - 16, 13, Color("#ffd76a"))
+	if INV.size() >= 6:
+		txc("6칸이 다 찼어요 · 가진 아이템만 강화할 수 있어요", vs.x / 2.0, vs.y - 84, 14, Color("#ff9a6a"))
+	button(Rect2(vs.x / 2.0 - 110, vs.y - 70, 220, 50), "shop_x", "닫기 (계속하기)", true, 18)
+
+func _pause_ui(vs: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.7))
+	txc("일시정지", vs.x / 2.0, 90, 42, Color.WHITE, FT())
+	txc("고른 증강 " + str(taken.size()) + "개", vs.x / 2.0, 126, 17, Color(1, 1, 1, 0.7), FM())
+	var cols := 3
+	var cw := minf(300.0, (vs.x - 80.0) / cols)
+	var x0 := vs.x / 2.0 - cols * cw / 2.0
+	var cnt := {}
+	var order: Array = []
+	for t in taken:
+		var k: String = t[0]
+		if not cnt.has(k):
+			order.append(t)
+		cnt[k] = int(cnt.get(k, 0)) + 1
+	for i in mini(order.size(), 30):
+		var t: Array = order[i]
+		var p := Vector2(x0 + (i % cols) * cw, 150 + int(i / cols) * 30)
+		_aug_icon(p + Vector2(12, 10), 22.0, t)
+		tx(t[0] + (" ×" + str(cnt[t[0]]) if cnt[t[0]] > 1 else ""), p + Vector2(30, 16), 14, Color(D.RAR[int(t[1])].c))
+	button(Rect2(vs.x / 2.0 - 250, vs.y - 90, 240, 54), "resume", "계속하기", true)
+	button(Rect2(vs.x / 2.0 + 10, vs.y - 90, 240, 54), "quit", "로비로 나가기")
+
+# ═════════ 로비: 메인 → 루미 → 로봇 → 출격 ═════════
+func _lobby(vs: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vs), Color("#05070d"))
+	var t := Time.get_ticks_msec() / 1000.0
+	for i in 140:
+		var x := fmod(i * 97.0 + t * (4.0 + i % 5), vs.x)
+		var y := fmod(i * 211.0, vs.y)
+		draw_circle(Vector2(x, y), 1.0 + (i % 3) * 0.5, Color(1, 1, 1, 0.25 + 0.45 * absf(sin(t * 1.5 + i))))
+	match lpage:
+		"main": _lobby_main(vs, t)
+		"lumi": _lobby_lumi(vs)
+		"char": _lobby_char(vs, t)
+
+func _lobby_main(vs: Vector2, t: float) -> void:
+	txc("Soroma Games", vs.x / 2.0, vs.y * 0.24, 18, Color("#9fb0c0"))
+	txc("KROMA", vs.x / 2.0, vs.y * 0.24 + 96, 110, Color("#e6f6ff"), FT())
+	var pts := PackedVector2Array()
+	for k in 81:
+		var x := vs.x / 2.0 - 320.0 + k * 8.0
+		pts.append(Vector2(x, vs.y * 0.24 + 128 + sin(x * 0.03 + t * 3.0) * 7.0))
+	draw_polyline(pts, Color("#5ab0ff"), 3.0)
+	txc("부대를 키워 밀려오는 파도를 버텨라", vs.x / 2.0, vs.y * 0.24 + 172, 22, Color("#ffd76a"), F())
+	button(Rect2(vs.x / 2.0 - 160, vs.y * 0.66, 320, 70), "play", "플레이", true, 30)
+	var M: Dictionary = D.LUMI[LS.main]
+	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0, vs.y * 0.66 + 100, 15, Color(M.c))
+
+func _lumi_card(r: Rect2, e: Array, on: bool, col: Color, id: String, big := false) -> void:
+	btns.append([r, id])
+	box(r, Color("#16202c") if on else Color("#0e141c"), col if on else Color(1, 1, 1, 0.12), 2.5 if on else 1.0, 10.0)
+	if on:
+		draw_circle(r.position + Vector2(16, 16), 6, col)
+	txc(e[1], r.get_center().x, r.position.y + (30 if big else 24), 17 if big else 15, Color.WHITE if on else Color(1, 1, 1, 0.8), F())
+	draw_multiline_string(FM(), Vector2(r.position.x + 10, r.position.y + (54 if big else 44)), e[2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 20, 12, 3, Color(1, 1, 1, 0.7 if on else 0.5))
+
+func _lobby_lumi(vs: Vector2) -> void:
+	txc("루미 고르기", vs.x / 2.0, 52, 34, Color("#ffe9a0"), FT())
+	txc("메인 루미에서 핵심 1개 + 줄마다 1개 · 다른 루미에서 보조 1개 = 4칸", vs.x / 2.0, 80, 15, Color(1, 1, 1, 0.6), FM())
+	var M: Dictionary = D.LUMI[LS.main]
+	var mc := Color(M.c)
+	# 메인 루미 탭
+	var tw := minf(170.0, (vs.x - 60.0) / 5.0 - 8.0)
+	var x0 := vs.x / 2.0 - (tw * 5 + 32) / 2.0
+	for i in 5:
+		var id: String = D.LUMI_ORDER[i]
+		var L: Dictionary = D.LUMI[id]
+		var r := Rect2(x0 + i * (tw + 8), 96, tw, 52)
+		var on: bool = id == LS.main
+		btns.append([r, "lm_main_" + id])
+		box(r, Color(L.c).darkened(0.7) if on else Color("#0e141c"), Color(L.c) if on else Color(1, 1, 1, 0.1), 2.5 if on else 1.0, 10.0)
+		txc(L.n, r.get_center().x, r.position.y + 24, 16, Color(L.c) if on else Color(1, 1, 1, 0.7), F())
+		txc(L.d, r.get_center().x, r.position.y + 42, 11, Color(1, 1, 1, 0.5))
+	# 핵심 · 줄1 · 줄2
+	var cw := minf(250.0, (vs.x * 0.62 - 40.0) / 3.0 - 10.0)
+	var lx := 24.0 if vs.x < 1100 else vs.x / 2.0 - (cw * 3 + 20) / 2.0 - 150.0
+	tx("핵심", Vector2(lx, 176), 15, mc)
+	for i in 3:
+		var e: Array = M.key[i]
+		_lumi_card(Rect2(lx + i * (cw + 10), 184, cw, 96), e, LS.key == e[0], mc, "lm_key_" + e[0], true)
+	tx("줄 1", Vector2(lx, 304), 15, mc)
+	for i in 3:
+		var e: Array = M.r1[i]
+		_lumi_card(Rect2(lx + i * (cw + 10), 312, cw, 74), e, LS.a == e[0], mc, "lm_a_" + e[0])
+	tx("줄 2", Vector2(lx, 410), 15, mc)
+	for i in 3:
+		var e: Array = M.r2[i]
+		_lumi_card(Rect2(lx + i * (cw + 10), 418, cw, 74), e, LS.b == e[0], mc, "lm_b_" + e[0])
+	# 보조 루미
+	var sx := lx + 3 * (cw + 10) + 20
+	var sw := minf(280.0, vs.x - sx - 20.0)
+	tx("보조 (다른 루미에서 1개)", Vector2(sx, 176), 15, Color(1, 1, 1, 0.8))
+	var others: Array = D.LUMI_ORDER.filter(func(k): return k != LS.main)
+	var ow := (sw - 18.0) / 4.0
+	for i in others.size():
+		var id: String = others[i]
+		var r := Rect2(sx + i * (ow + 6), 184, ow, 34)
+		var on: bool = id == LS.sub
+		btns.append([r, "lm_sub_" + id])
+		box(r, Color(D.LUMI[id].c).darkened(0.7) if on else Color("#0e141c"), Color(D.LUMI[id].c) if on else Color(1, 1, 1, 0.1), 2.0 if on else 1.0, 8.0)
+		txc(D.LUMI[id].n.replace(" 루미", ""), r.get_center().x, r.get_center().y + 5, 13, Color(D.LUMI[id].c) if on else Color(1, 1, 1, 0.6))
+	var S: Dictionary = D.LUMI[LS.sub]
+	var subs: Array = S.r1 + S.r2
+	for i in subs.size():
+		var e: Array = subs[i]
+		_lumi_card(Rect2(sx, 228 + i * 44, sw, 40), [e[0], e[1] + " · " + e[2], ""], LS.s == e[0], Color(S.c), "lm_s_" + e[0])
+	# 장착 요약
+	var sumy := vs.y - 92
+	var names := [lumi_find(LS.key)[2][1], lumi_find(LS.a)[2][1], lumi_find(LS.b)[2][1], lumi_find(LS.s)[2][1]]
+	txc("장착: " + " · ".join(names), vs.x / 2.0, sumy - 10, 16, mc, F())
+	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 56), "to_main", "뒤로")
+	button(Rect2(vs.x / 2.0 - 40, sumy, 300, 56), "to_char", "다음: 로봇 고르기", true, 20)
+
+func _lobby_char(vs: Vector2, t: float) -> void:
+	txc("로봇 고르기", vs.x / 2.0, 60, 34, Color("#ffe9a0"), FT())
+	var n := D.CHAR_ORDER.size()
+	var cw := minf(220.0, (vs.x - 60.0) / n - 12.0)
+	var ch := 330.0
+	var x0 := vs.x / 2.0 - (cw * n + 12.0 * (n - 1)) / 2.0
+	for i in n:
+		var id: String = D.CHAR_ORDER[i]
+		var C: Dictionary = D.CHARS[id]
+		var on := id == sel_char
+		var r := Rect2(x0 + i * (cw + 12.0), 96, cw, ch)
+		btns.append([r, "ch_" + id])
+		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
+		txc(C.role, r.get_center().x, r.position.y + 28, 14, Color(C.col), F())
+		bot_art(r.position + Vector2(cw / 2.0, 90), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 3.0 if on else 2.6, Color(C.col))
+		txc(C.n, r.get_center().x, r.position.y + 156, 25, Color.WHITE, FT())
+		draw_multiline_string(FM(), Vector2(r.position.x + 10, r.position.y + 182), C.p, HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
+		var effn := {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "평타 강화", "weapon": "무기", "rage": "분쇄"}
+		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
+		draw_multiline_string(F(), Vector2(r.position.x + 10, r.end.y - 62), "효율 ★ " + " · ".join(el), HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 12, 2, Color("#ffd76a"))
+		txc("평타 · " + C.atk.n + ("  /  " + D.WEAPONS[C.w].n if C.w != "" else ""), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
+	var C: Dictionary = D.CHARS[sel_char]
+	txc(C.n + " · " + C.tip, vs.x / 2.0, 456, 16, Color(C.col), F())
+	var M: Dictionary = D.LUMI[LS.main]
+	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1], vs.x / 2.0, 482, 14, Color(M.c))
+	button(Rect2(vs.x / 2.0 - 260, 510, 200, 60), "to_lumi", "루미 바꾸기")
+	button(Rect2(vs.x / 2.0 - 40, 510, 300, 60), "go", "출격", true, 28)
+	txc("효율 ★ 능력은 효과 1.5배 · 대신 증강으로 나올 확률이 조금 낮아요", vs.x / 2.0, 600, 13, Color(1, 1, 1, 0.45))
+	txc("WASD · 방향키 · 마우스로 이동 · 공격은 자동 · B 상점" if not touch_ui else "화면을 누르고 끌어서 이동 · 공격은 자동", vs.x / 2.0, 624, 13, Color(1, 1, 1, 0.45))
+
+# ═════════ 자동 점검 (--selftest) ═════════
 func _selftest() -> void:
 	await get_tree().process_frame
 	await _shot("00_lobby")
+	lpage = "lumi"
+	await _shot("00b_lumi")
+	lpage = "char"
+	await _shot("00c_char")
+	var trees: Array = D.LUMI_ORDER
+	var ci := 0
 	for ch in D.CHAR_ORDER:
+		# 루미를 돌려가며 모든 루미 효과를 써 봐요
+		var mt: String = trees[ci % 5]
+		var M: Dictionary = D.LUMI[mt]
+		LS = {"main": mt, "key": M.key[ci % 3][0], "a": M.r1[ci % 3][0], "b": M.r2[(ci + 1) % 3][0], "sub": trees[(ci + 1) % 5], "s": D.LUMI[trees[(ci + 1) % 5]].r2[ci % 3][0]}
+		ci += 1
 		auto = true
 		start(ch)
 		rng.seed = 7
-		var steps := 0
-		# 모든 증강을 한 번씩 써 보기 (오류 찾기)
 		for id in D.WEAPONS:
 			if not D.WEAPONS[id].has("only") or D.WEAPONS[id].only == ch:
 				W[id] = 3
+		for id in D.ONHIT:
+			OH[id] = 2
+		ST.sqcap = 30
 		for id in D.BOTS:
-			ST.sqcap = 30
 			add_bot(id)
 		for a in D.CHAR_AUG[ch]:
 			cards = [{"ty": "c", "id": a[0], "n": a[1], "d": a[2], "r": 1}]
@@ -1907,7 +2452,11 @@ func _selftest() -> void:
 		for id in D.STATS:
 			cards = [{"ty": "s", "id": id, "r": 2}]
 			pick_card(0)
+		gold = 3000
+		for id in D.ITEMS:
+			buy(id)
 		T = 280.0
+		var steps := 0
 		while T < 330.0 and P.hp > 0 and steps < 3000:
 			if not cards.is_empty():
 				pick_card(0)
@@ -1917,16 +2466,21 @@ func _selftest() -> void:
 				pick_card(rng.randi() % 3)
 			step(1.0 / 30.0)
 			steps += 1
-		print("SELFTEST ", ch, " T=", int(T), " E=", E.size(), " Lv=", lvl, " kills=", kills, " squad=", SQ.size(), " hp=", int(P.hp))
+		print("SELFTEST ", ch, " T=", int(T), " E=", E.size(), " Lv=", lvl, " kills=", kills, " squad=", SQ.size(), " hp=", int(P.hp), " gold=", gold)
 		await _shot("01_game_" + ch)
 		_open_cards("레벨 업!")
 		reroll(1)
 		card_t = 2.0
 		await _shot("02_cards_" + ch)
 		cards = []
+		shop_open = true
+		await _shot("03_shop_" + ch)
+		shop_open = false
+		paused = true
+		await _shot("04_pause_" + ch)
+		paused = false
 	_end(true)
-	await _shot("03_end")
-	paused = false
+	await _shot("05_end")
 	scene = "lobby"
 	print("SELFTEST_DONE")
 	get_tree().quit()
