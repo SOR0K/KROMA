@@ -2686,7 +2686,7 @@ func _selftest() -> void:
 		await _shot("00b_lumi_" + tid)
 	LS = keep_ls
 	lpage = "skin"
-	for sid in ["", "m1", "m2", "m8", "mx1", "mx2", "k7"]:
+	for sid in ["", "m1", "m2", "m8", "mx1", "mx2", "k7", "k11", "k9", "k10", "k1", "k4", "k8"]:
 		skin_id = sid
 		await _shot("00s_skin_" + (sid if sid != "" else "base"))
 	lpage = "char"
@@ -3250,6 +3250,122 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 				draw_circle(pk, 5.0, Color("#ff8a1a"))
 				draw_rect(Rect2(pk + Vector2(-1, -7), Vector2(2, 3)), Color("#3a6a2a"))
 				draw_circle(pk, 2.0, Color(a, 0.8))
+		"k11":
+			# 은하 사령관: 뒤에 도는 은하 소용돌이 · 어깨 견장 · 공전하는 별
+			if not front:
+				for arm in 2:
+					var pts := PackedVector2Array()
+					for k in 14:
+						var q := k / 13.0
+						pts.append(Vector2.from_angle(t * 0.9 + arm * PI + q * 3.2) * (6.0 + q * 22.0))
+					draw_polyline(pts, Color(a, 0.45), 3.0, true)
+				for k in 6:
+					draw_circle(Vector2.from_angle(k * 1.7 + t * 0.4) * (12.0 + k * 2.5), 0.9, Color(1, 1, 1, 0.8))
+			else:
+				for sd in [-1.0, 1.0]:
+					draw_rect(Rect2(-6, 6 * sd - 2.0, 8, 4), Color("#ffd76a"))
+					draw_line(Vector2(-6, 6 * sd + 2.0 * sd), Vector2(2, 6 * sd + 2.0 * sd), Color("#ffd76a", 0.7), 1.0)
+				var c := Vector2.from_angle(t * 1.6) * 24.0
+				var st := PackedVector2Array()
+				for k in 10:
+					st.append(c + Vector2.from_angle(t * 3.0 + k * TAU / 10.0) * (5.0 if k % 2 == 0 else 2.2))
+				draw_colored_polygon(st, Color("#f4ecff"))
+		"k9":
+			# 혜성: 뒤로 길게 끌리는 꼬리 · 얼음빛 머리
+			if not front:
+				for k in 3:
+					var sp := 1.0 - k * 0.28
+					var wv := sin(t * 6.0 + k) * 2.0
+					draw_colored_polygon(PackedVector2Array([Vector2(-2, -8 * sp), Vector2(-40 * sp - 8, wv), Vector2(-2, 8 * sp)]), Color(b if k == 0 else a, 0.22 + k * 0.12))
+				for k in 4:
+					var q := fmod(t * 1.5 + k * 0.25, 1.0)
+					draw_circle(Vector2(-10 - q * 34.0, sin(k * 3.0) * 6.0 * q), 1.6 * (1.0 - q) + 0.4, Color(1, 1, 1, 0.8 * (1.0 - q)))
+			else:
+				draw_circle(Vector2(8, 0), 4.5, Color(a, 0.45 + 0.2 * sin(t * 8.0)))
+				draw_circle(Vector2(8, 0), 2.2, Color.WHITE)
+		"k10":
+			# 장미 기사: 가시 덩굴 고리 · 공전하는 꽃잎 · 가슴의 장미
+			if not front:
+				draw_arc(Vector2.ZERO, 19.0, 0, TAU, 36, Color("#2a5a2a", 0.9), 2.2, true)
+				for k in 10:
+					var d := Vector2.from_angle(k * TAU / 10.0 + t * 0.3)
+					draw_colored_polygon(PackedVector2Array([d * 19.0 + d.orthogonal() * 1.6, d * 23.0, d * 19.0 - d.orthogonal() * 1.6]), Color("#3a7a3a"))
+			else:
+				for k in 4:
+					var oa := t * 1.4 + k * TAU / 4.0
+					var c := Vector2.from_angle(oa) * (25.0 + sin(t * 3.0 + k) * 2.0)
+					var d := Vector2.from_angle(oa * 2.0)
+					draw_colored_polygon(PackedVector2Array([c - d * 4.0, c + d.orthogonal() * 2.4, c + d * 4.0, c - d.orthogonal() * 2.4]), Color(a, 0.85))
+				for k in 5:
+					draw_circle(Vector2(-2, 0) + Vector2.from_angle(k * TAU / 5.0 + t) * 2.4, 2.4, Color("#d81a3a"))
+				draw_circle(Vector2(-2, 0), 1.6, Color("#ff8aa0"))
+		"k1":
+			# 오로라: 뒤에서 일렁이는 초록·보라 빛 띠
+			if not front:
+				for band in 3:
+					var pts := PackedVector2Array()
+					var bc: Color = Color("#7affd4") if band != 1 else Color("#c08cff")
+					for k in 18:
+						var ang := PI * 0.45 + k * (PI * 1.1 / 17.0)
+						pts.append(Vector2.from_angle(ang) * (19.0 + band * 4.5 + sin(t * 2.5 + k * 0.7 + band * 1.3) * 2.5))
+					draw_polyline(pts, Color(bc, 0.35), 5.0, true)
+					draw_polyline(pts, Color(bc, 0.8), 1.5, true)
+			else:
+				for k in 3:
+					var q := fmod(t * 0.6 + k * 0.33, 1.0)
+					draw_circle(Vector2.from_angle(k * 2.1 + t * 0.5) * 22.0 + Vector2(0, -q * 8.0), 1.5, Color(1, 1, 1, 0.9 * (1.0 - q)))
+		"k4":
+			# 번개 군단: 몸을 감싸고 지직거리는 번개 줄기
+			if front:
+				var seed_t := int(t * 12.0)
+				var rr := RandomNumberGenerator.new()
+				for arc in 3:
+					rr.seed = seed_t * 7 + arc
+					var a0 := rr.randf() * TAU
+					var pts := PackedVector2Array()
+					for k in 6:
+						pts.append(Vector2.from_angle(a0 + k * 0.32) * (17.0 + rr.randf_range(-4.0, 5.0)))
+					draw_polyline(pts, Color(a, 0.5), 3.5)
+					draw_polyline(pts, Color.WHITE, 1.2)
+				draw_circle(Vector2(6, 0), 2.6, Color(a))
+			else:
+				draw_circle(Vector2.ZERO, 18.0, Color(a, 0.08 + 0.08 * absf(sin(t * 9.0))))
+		"k7":
+			# 황금 제국: 머리 위 왕관 · 공전하는 금화 · 금빛 광채
+			if not front:
+				for k in 8:
+					var ra := -t * 0.5 + k * TAU / 8.0
+					draw_colored_polygon(PackedVector2Array([Vector2.from_angle(ra - 0.08) * 14.0, Vector2.from_angle(ra) * 27.0, Vector2.from_angle(ra + 0.08) * 14.0]), Color(a, 0.3))
+			else:
+				for k in 3:
+					var c := Vector2.from_angle(t * 1.8 + k * TAU / 3.0) * 23.0
+					var sq := absf(cos(t * 4.0 + k))
+					draw_set_transform_matrix(M * Transform2D(0.0, Vector2(maxf(0.25, sq), 1.0), 0.0, c))
+					draw_circle(Vector2.ZERO, 4.0, Color("#ffcc33"))
+					draw_circle(Vector2.ZERO, 2.4, Color("#fff1a8"))
+				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(s, s), 0.0, p))
+				draw_colored_polygon(PackedVector2Array([Vector2(-8, -9), Vector2(-8, -16), Vector2(-4, -12), Vector2(0, -18), Vector2(4, -12), Vector2(8, -16), Vector2(8, -9)]), Color("#ffcc33"))
+				draw_circle(Vector2(0, -18), 1.4, Color("#ff4a6a"))
+				draw_rect(Rect2(-8, -10, 16, 2), Color("#c9a23a"))
+		"k8":
+			# 네온 사이버: 도는 육각 그리드 · 네온 바이저 · 글리치 조각
+			if not front:
+				var hp := PackedVector2Array()
+				for k in 7:
+					hp.append(Vector2.from_angle(t * 0.7 + k * TAU / 6.0) * 21.0)
+				draw_polyline(hp, Color(sk.pc[0], 0.7), 2.0, true)
+				var hp2 := PackedVector2Array()
+				for k in 7:
+					hp2.append(Vector2.from_angle(-t * 1.1 + k * TAU / 6.0 + 0.5) * 16.0)
+				draw_polyline(hp2, Color(a, 0.55), 1.5, true)
+			else:
+				draw_line(Vector2(5, -5), Vector2(5, 5), Color(sk.pc[0]), 2.5)
+				var rr := RandomNumberGenerator.new()
+				rr.seed = int(t * 8.0)
+				for k in 3:
+					var c := Vector2(rr.randf_range(-24, 24), rr.randf_range(-24, 24))
+					if c.length() > 14.0:
+						draw_rect(Rect2(c, Vector2(rr.randf_range(3, 8), 2)), Color(a if k % 2 == 0 else Color(sk.pc[0]), 0.8))
 		_:
 			# kro: 빛 고리 + 공전하는 빛 알갱이
 			if front:
@@ -3287,7 +3403,7 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 	for k in 3:
 		var q := fmod(t * 0.9 + k / 3.0, 1.0)
 		var dir := Vector2.from_angle(fa + (k - 1) * 0.35)
-		var X := bc + dir * (50.0 + q * 150.0)
+		var X := bc + dir * (48.0 + q * 92.0)
 		if sk.is_empty():
 			draw_line(X, X - dir * 12.0, Color(D.CHARS[sel_char].col), 3.0)
 			draw_circle(X, 3.5, Color.WHITE)
