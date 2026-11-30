@@ -81,6 +81,8 @@ var bx := Transform2D.IDENTITY
 
 # ── 기록 · 루미 ──
 var REC := {}
+var inf_gold := false
+var set_open := false
 var LS := {"main": "atk", "key": "k_combo", "a": "a_ad", "b": "a_cd", "sub": "hp", "s": "h_hp"}
 const SAVE_P := "user://kroma.save"
 
@@ -108,7 +110,7 @@ func start(ch: String) -> void:
 	scene = "game"
 	T = 0.0
 	P = {"p": Vector2.ZERO, "hp": C.hp, "mh": C.hp, "base_hp": C.hp, "ch": ch, "rage": 0, "focus": 0.0, "keep": 0.0, "trail_t": 0.0, "on_mine": null, "spd_now": 0.0, "hurt_t": 0.0, "dbl": -1.0,
-		"acd": 0.0, "acnt": 0, "combo_id": -1, "combo": 0, "rush": 0.0, "kbuf": 0.0, "hitspd": 0.0, "apstk": 0.0}
+		"acd": 0.0, "acnt": 0, "combo_id": -1, "combo": 0, "rush": 0.0, "kbuf": 0.0, "hitspd": 0.0, "apstk": 0.0, "stk": 0.0, "ign_cd": 0.0, "burst": 0.0, "burst_cd": 0.0, "was_mv": false}
 	ST = {"ad": 1.0, "ap": 1.0, "aspd": 1.0, "crit": 0.05, "critd": 1.5, "spd": 1.0, "armor": C.armor, "dodge": 0.0, "regen": 0.0, "cdm": 1.0, "area": 1.0,
 		"ls": 0.0, "reflect": 0.0, "xpm": 1.0, "sqatk": 1.0, "sqcap": 12, "sqaspd": 1.0, "dmg_in": 1.0, "rage_need": 5, "heal": 1.0, "extra_shot": 0, "goldm": 1.0, "rng": 1.0}
 	W = {}
@@ -125,7 +127,7 @@ func start(ch: String) -> void:
 	lvl = 1
 	xp = 0.0
 	kills = 0
-	gold = 0
+	gold = 99999 if inf_gold else 0
 	pend = 0
 	cards = []
 	taken = []
@@ -273,13 +275,15 @@ func dmg_ap() -> float:
 func _run_bonus() -> float:
 	if P.ch != "runner":
 		return 0.0
-	var sp: float = P.spd_now if P.keep <= 0.0 else maxf(P.spd_now, max_speed())
-	return maxf(0.0, sp / 150.0 - 1.0) * (1.5 if CA.has("r_eff") else 1.0)
+	return P.stk * 0.025
+
+func run_max() -> int:
+	return 35 if CA.has("r_limit") else 20
 
 func aspd_mul() -> float:
 	var m: float = ST.aspd
 	if P.ch == "runner":
-		m += _run_bonus() * 0.9
+		m += P.stk * 0.03
 	if P.rush > 0.0:
 		m += 0.35
 	if P.kbuf > 0.0:
@@ -288,6 +292,8 @@ func aspd_mul() -> float:
 		m += 0.2
 	if CA.has("L_berserk"):
 		m *= 1.4
+	if P.ch == "runner" and P.burst > 0.0:
+		m *= 2.0
 	return m
 
 func cd_mul() -> float:
@@ -408,6 +414,8 @@ func heal(v: float) -> void:
 
 func _kill(e: Dictionary) -> void:
 	kills += 1
+	if P.ch == "runner" and LU.has("k_gale"):
+		P.stk = minf(float(run_max()), P.stk + 1.0)
 	var g: float = e.xp * ST.xpm * (1.0 + 0.05 * SQ.filter(func(b): return b.k == "collect").size())
 	xp += g
 	while xp >= need():
@@ -435,7 +443,7 @@ func _kill(e: Dictionary) -> void:
 func add_gold(v: int) -> void:
 	var g := int(v * ST.goldm)
 	gold += g
-	TXT.append({"p": P.p + Vector2(0, -44), "s": "+" + str(g) + " 💰", "t": 1.0, "c": Color("#ffd76a")})
+	TXT.append({"p": P.p + Vector2(0, -44), "s": "+" + str(g) + " G", "t": 1.0, "c": Color("#ffd76a")})
 
 func hurt_player(d: float) -> void:
 	if won or P.hp <= 0:
@@ -477,7 +485,7 @@ func hurt_player(d: float) -> void:
 			revives = 1
 			P.hp = P.mh * 0.5
 			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 220.0, "c": Color("#fff1a8")})
-			msg("✦ 빛 시너지로 부활!")
+			msg("빛 시너지로 부활!")
 		else:
 			_end(false)
 
@@ -983,16 +991,31 @@ func _passives(dt: float) -> void:
 			else:
 				P.focus = minf(1.0, P.focus + dt / 2.5 * (2.0 if CA.has("s_fast") else 1.0))
 		"runner":
+			var smx := float(run_max())
+			P.ign_cd = maxf(0.0, P.ign_cd - dt)
+			P.burst = maxf(0.0, P.burst - dt)
+			P.burst_cd = maxf(0.0, P.burst_cd - dt)
 			if moving:
-				P.keep = 2.0 if CA.has("r_keep") else 0.0
+				if not P.was_mv and CA.has("r_ign") and P.ign_cd <= 0.0:
+					P.stk = maxf(P.stk, 10.0)
+					P.ign_cd = 4.0
+				P.stk = minf(smx, P.stk + dt * 3.0 * ST.spd)
+				P.keep = 3.0 if CA.has("r_keep") else 0.0
 				P.trail_t -= dt
 				if P.trail_t <= 0.0:
 					P.trail_t = 0.07
 					TR.append({"p": P.p, "t": 2.2 if CA.has("r_long") else 1.2})
 				if CA.has("r_regen"):
 					heal(1.5 * dt)
-			else:
+			elif P.keep > 0.0:
 				P.keep = maxf(0.0, P.keep - dt)
+			else:
+				P.stk = maxf(0.0, P.stk - dt * 3.0)
+			P.was_mv = moving
+			if CA.has("r_burst") and P.stk >= smx and P.burst_cd <= 0.0:
+				P.burst = 5.0
+				P.burst_cd = 20.0
+				msg("폭주! 5초 동안 공속 ×2")
 		"miner":
 			mine_t -= dt
 			if mine_t <= 0.0:
@@ -1127,7 +1150,7 @@ func _pool() -> Array:
 			o.append({"ty": "b", "id": id, "w": 1.8 * bm})
 	for a in D.CHAR_AUG[P.ch]:
 		if int(CA.get(a[0], 0)) < int(a[3]):
-			o.append({"ty": "c", "id": a[0], "n": a[1], "d": a[2], "w": 2.0})
+			o.append({"ty": "c", "id": a[0], "n": a[1], "d": a[2], "w": 2.0, "fr": (int(a[4]) if a.size() > 4 else -1)})
 	return o
 
 func _open_cards(title: String, mn: int = 0) -> void:
@@ -1160,7 +1183,7 @@ func _one_card(pool: Array, mn: int = 0) -> Dictionary:
 			pick = q
 			break
 	var c := pick.duplicate()
-	c.r = r if pick.ty != "c" else maxi(1, r)
+	c.r = r if pick.ty != "c" else (int(pick.fr) if int(pick.get("fr", -1)) >= 0 else maxi(1, r))
 	return c
 
 func reroll(i: int) -> void:
@@ -1295,7 +1318,8 @@ func item_price(id: String) -> int:
 func buy(id: String) -> void:
 	if not item_ok(id) or gold < item_price(id):
 		return
-	gold -= item_price(id)
+	if not inf_gold:
+		gold -= item_price(id)
 	INV[id] = int(INV.get(id, 0)) + 1
 	var it: Dictionary = D.ITEMS[id]
 	if it.k == "reflect":
@@ -1387,6 +1411,7 @@ func _load_rec() -> void:
 		var v = f.get_var()
 		if v is Dictionary:
 			REC = v
+			inf_gold = bool(REC.get("inf_gold", false))
 			if REC.get("lumi") is Dictionary and _lumi_valid(REC.lumi):
 				LS = REC.lumi.duplicate()
 
@@ -1528,7 +1553,17 @@ func _hit_btn(p: Vector2) -> String:
 	return ""
 
 func _press(id: String) -> void:
-	if id.begins_with("ch_"):
+	if set_open and id != "inf_gold" and id != "set_x":
+		return
+	if id == "set_open":
+		set_open = true
+	elif id == "set_x":
+		set_open = false
+	elif id == "inf_gold":
+		inf_gold = not inf_gold
+		REC.inf_gold = inf_gold
+		_save_rec()
+	elif id.begins_with("ch_"):
 		sel_char = id.substr(3)
 	elif id == "play":
 		lpage = "lumi"
@@ -1608,7 +1643,7 @@ func _draw() -> void:
 	_world(vs)
 	bx = get_canvas_transform().affine_inverse()
 	draw_set_transform_matrix(bx)
-	if not cine:
+	if not cine and scene != "end":
 		_hud(vs)
 	if not cards.is_empty():
 		_cards_ui(vs)
@@ -1637,6 +1672,33 @@ func tx(s: String, p: Vector2, sz: int, c: Color, al := HORIZONTAL_ALIGNMENT_LEF
 
 func txc(s: String, cx: float, y: float, sz: int, c: Color, f: Font = null) -> void:
 	draw_string(f if f != null else F(), Vector2(cx - 1000.0, y), s, HORIZONTAL_ALIGNMENT_CENTER, 2000.0, sz, c)
+
+# 띄어쓰기에서만 줄을 바꿔요 (한글 단어가 중간에 잘리지 않게) · 가운데 정렬
+func wtxt(f: Font, x: float, y: float, s: String, w: float, sz: int, maxl: int, c: Color) -> float:
+	var toks: Array = []
+	for t in s.split(" "):
+		if (t == "·" or t == "/") and not toks.is_empty():
+			toks[toks.size() - 1] += " " + t
+		elif t != "":
+			toks.append(t)
+	var lines: Array = []
+	var cur := ""
+	for t in toks:
+		var nx: String = t if cur == "" else cur + " " + t
+		if cur != "" and f.get_string_size(nx, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > w:
+			lines.append(cur)
+			cur = t
+		else:
+			cur = nx
+	if cur != "":
+		lines.append(cur)
+	if lines.size() > maxl:
+		lines = lines.slice(0, maxl)
+		lines[maxl - 1] += "…"
+	var lh := sz * 1.38
+	for i in lines.size():
+		draw_string(f, Vector2(x, y + i * lh), lines[i], HORIZONTAL_ALIGNMENT_CENTER, w, sz, c)
+	return lines.size() * lh
 
 func box(r: Rect2, bg: Color, bd: Color = Color(0, 0, 0, 0), w := 2.0, rad := 12.0) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1885,9 +1947,9 @@ func _world(vs: Vector2) -> void:
 
 func _cards_ui(vs: Vector2) -> void:
 	var q := clampf(card_t * 3.0, 0.0, 1.0)
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.74 * q))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.86 * q))
 	txc(card_title, vs.x / 2.0, vs.y * 0.14, 40, Color("#ffe9a0"), FT())
-	txc("증강을 하나 골라요" + ("" if touch_ui else "  (1 · 2 · 3)"), vs.x / 2.0, vs.y * 0.14 + 34, 17, Color(1, 1, 1, 0.6), FM())
+	txc("증강을 하나 골라요" + ("" if touch_ui else "  (1 · 2 · 3)") + ("  ·  카드 바꾸기 " + str(rerolls) + "회 남음" if rerolls > 0 else ""), vs.x / 2.0, vs.y * 0.14 + 34, 17, Color(1, 1, 1, 0.65), FM())
 	var n := cards.size()
 	var cw := minf(270.0, (vs.x - 60.0) / n - 22.0)
 	var ch := minf(400.0, vs.y * 0.56)
@@ -1935,7 +1997,7 @@ func _cards_ui(vs: Vector2) -> void:
 		txc(info[1], r.get_center().x, ny, 25 if info[1].length() < 9 else 21, Color.WHITE, FT())
 		var chips: Array = []
 		if info[3] != "":
-			chips.append([D.TAGS[info[3]].n.substr(2), Color(D.TAGS[info[3]].c)])
+			chips.append([D.TAGS[info[3]].n, Color(D.TAGS[info[3]].c)])
 		chips.append([info[0], rc])
 		var cwid := 74.0
 		var cx := r.get_center().x - (chips.size() * (cwid + 8.0) - 8.0) / 2.0
@@ -1944,7 +2006,7 @@ func _cards_ui(vs: Vector2) -> void:
 			box(cr, Color(1, 1, 1, 0.07), Color(chp[1], 0.9), 1.5, 6.0)
 			txc(chp[0], cr.get_center().x, cr.get_center().y + 5, 13, chp[1], F())
 			cx += cwid + 8.0
-		draw_multiline_string(FM(), Vector2(r.position.x + 30, ny + 70), info[2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 15, 4, Color(0.88, 0.92, 0.95, 0.9))
+		wtxt(FM(), r.position.x + 30, ny + 70, info[2], r.size.x - 60, 15, 4, Color(0.88, 0.92, 0.95, 0.9))
 		txc(D.RAR[tier].n, r.get_center().x, r.end.y - 30, 14, rc, F())
 		# 카드 바꾸기
 		if rerolls > 0:
@@ -1955,7 +2017,7 @@ func _cards_ui(vs: Vector2) -> void:
 			var tip := rb.get_center() + Vector2.from_angle(0.5) * 10.0
 			draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -2), tip + Vector2(5, -6), tip + Vector2(2, 5)]), Color("#ffd76a"))
 	if rerolls > 0:
-		txc("↻ 카드 바꾸기 · 남은 횟수 " + str(rerolls), vs.x / 2.0, y0 + ch + 92, 15, Color(1, 1, 1, 0.55), FM())
+		pass
 
 # 롤 증강처럼 등급별 테두리 (실버 · 골드 · 프리즘 · 전설)
 
@@ -2061,7 +2123,7 @@ func _sicon(c: Vector2, col: Color) -> void:
 func _end_ui(vs: Vector2) -> void:
 	end_t += get_process_delta_time()
 	var a := clampf(end_t * 2.0, 0.0, 1.0)
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.8 * a))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.95 * a))
 	if won:
 		txc("생존 성공!", vs.x / 2.0, vs.y * 0.24, 66, Color(1.0, 0.91, 0.6, a), FT())
 	else:
@@ -2145,18 +2207,26 @@ func _hud(vs: Vector2) -> void:
 	if not touch_ui:
 		txc("B", sb.position.x + 10, sb.position.y + 14, 10, Color(1, 1, 1, 0.4))
 	tx("처치 " + str(kills), Vector2(vs.x - 330, 46), 16, Color("#ffd0c0"))
+	if inf_gold:
+		tx("테스트 · 무한 골드", Vector2(vs.x - 330, 66), 12, Color("#ff8a6a"))
 	# 왼쪽: 캐릭터 · 패시브 · 능력치 창
 	var pt := ""
 	match P.ch:
 		"guard": pt = "분쇄 " + str(P.rage) + " / " + str(ST.rage_need)
 		"snipe": pt = "집중 " + str(int(P.focus * 100.0)) + "%"
-		"runner": pt = "질주 +" + str(int(_run_bonus() * 100.0)) + "%"
+		"runner": pt = "질주 " + str(int(P.stk)) + "/" + str(run_max()) + ("  폭주!" if P.burst > 0.0 else "")
 		"miner": pt = "광산 " + str(PK.filter(func(q): return q.k == "mine").size()) + "개"
 		"medic": pt = "체력 → 피해 +" + str(int(_medic() * 100.0)) + "%"
 	var lines := _stat_lines()
 	var ph := 46.0 + lines.size() * 21.0
 	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.72), Color(1, 1, 1, 0.1), 1.0, 10.0)
 	tx(C.n + " · " + pt, Vector2(26, 46), 15, Color(C.col))
+	if LS.has("key"):
+		lumi_glyph(Vector2(232, 40), LS.key, 11.0, Color(D.LUMI[LS.main].c))
+	if P.ch == "runner":
+		var fr: float = P.stk / float(run_max())
+		draw_rect(Rect2(26, 52, 190, 4), Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(26, 52, 190 * fr, 4), Color("#ff6a3a") if P.burst > 0.0 else Color(C.col))
 	var y := 70.0
 	var ef: Array = C.eff
 	for L in lines:
@@ -2180,7 +2250,7 @@ func _hud(vs: Vector2) -> void:
 		box(r, Color("#0c141a"), Color(D.RAR[int(t[1])].c), 2.0, 8.0)
 		tx(t[0], r.position + Vector2(10, 20), 15, Color.WHITE)
 		tx(D.RAR[int(t[1])].n, r.position + Vector2(10, 38), 12, Color(D.RAR[int(t[1])].c))
-	# 아래 가운데: 큰 체력 바 + 아이템 6칸
+	# 아래 가운데: 큰 체력 바 · 오른쪽 아래: 아이템 6칸
 	var hw := minf(420.0, vs.x * 0.36)
 	var hr := Rect2(vs.x / 2.0 - hw / 2.0, vs.y - 96, hw, 22)
 	box(hr.grow(3.0), Color(0, 0, 0, 0.65), Color(1, 1, 1, 0.15), 1.0, 8.0)
@@ -2188,7 +2258,7 @@ func _hud(vs: Vector2) -> void:
 	draw_rect(Rect2(hr.position, Vector2(hw * hp_r, 22)), Color("#e8504a") if hp_r < 0.3 else Color("#4cd06a"))
 	txc(str(int(maxf(0.0, P.hp))) + " / " + str(int(P.mh)), hr.get_center().x, hr.get_center().y + 7, 16, Color.WHITE, FT())
 	var iw := 40.0
-	var ix := vs.x / 2.0 - (6 * iw + 5 * 6) / 2.0
+	var ix := vs.x - (6 * iw + 5 * 6) - 16.0
 	var keys := INV.keys()
 	for i in 6:
 		var r := Rect2(ix + i * (iw + 6), vs.y - 64, iw, iw)
@@ -2200,7 +2270,11 @@ func _hud(vs: Vector2) -> void:
 				draw_circle(r.position + Vector2(8 + k * 8, iw - 6), 2.5, Color("#ffd76a"))
 	# 군단
 	if not SQ.is_empty():
-		var bxr := Rect2(16, vs.y - 64, 20 + 52 * 9, 48)
+		var ntp := 0
+		for k in D.BOTS:
+			if SQ.any(func(b): return b.k == k):
+				ntp += 1
+		var bxr := Rect2(16, vs.y - 64, 16 + 62 * ntp, 48)
 		box(bxr, Color(0.03, 0.05, 0.08, 0.7), Color(1, 1, 1, 0.12), 1.0, 10.0)
 		tx("군단 " + str(SQ.size()) + "/" + str(ST.sqcap), Vector2(26, vs.y - 70), 13, Color("#9fb0c0"))
 		var x := 40.0
@@ -2212,8 +2286,8 @@ func _hud(vs: Vector2) -> void:
 			if n == 0:
 				continue
 			bot_art(Vector2(x, vs.y - 40), k, -PI / 2.0, 0.9, Color(D.BOTS[k].col))
-			tx("×" + str(n), Vector2(x + 14, vs.y - 34), 13, Color.WHITE)
-			x += 52.0
+			tx("×" + str(n), Vector2(x + 17, vs.y - 34), 13, Color.WHITE)
+			x += 62.0
 	# 시너지
 	var sy := 84.0
 	var shown := false
@@ -2238,7 +2312,7 @@ func _hud(vs: Vector2) -> void:
 		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
 
 func _shop_ui(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.82))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.94))
 	txc("상점", vs.x / 2.0, 70, 38, Color("#ffe9a0"), FT())
 	txc("증강을 고를 때마다 돈이 들어와요 · 같은 아이템을 또 사면 강화 (최대 3단계) · 6칸", vs.x / 2.0, 98, 15, Color(1, 1, 1, 0.6), FM())
 	txc("보유  " + str(gold), vs.x / 2.0, 130, 24, Color("#ffd76a"), FT())
@@ -2274,7 +2348,7 @@ func _shop_ui(vs: Vector2) -> void:
 	button(Rect2(vs.x / 2.0 - 110, vs.y - 70, 220, 50), "shop_x", "닫기 (계속하기)", true, 18)
 
 func _pause_ui(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.92))
 	txc("일시정지", vs.x / 2.0, 90, 42, Color.WHITE, FT())
 	txc("고른 증강 " + str(taken.size()) + "개", vs.x / 2.0, 126, 17, Color(1, 1, 1, 0.7), FM())
 	var cols := 3
@@ -2319,15 +2393,42 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 	txc("부대를 키워 밀려오는 파도를 버텨라", vs.x / 2.0, vs.y * 0.24 + 172, 22, Color("#ffd76a"), F())
 	button(Rect2(vs.x / 2.0 - 160, vs.y * 0.66, 320, 70), "play", "플레이", true, 30)
 	var M: Dictionary = D.LUMI[LS.main]
-	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0, vs.y * 0.66 + 100, 15, Color(M.c))
+	lumi_glyph(Vector2(vs.x / 2.0 - 118, vs.y * 0.66 + 95), LS.key, 13.0, Color(M.c))
+	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0 + 10, vs.y * 0.66 + 100, 15, Color(M.c))
+	button(Rect2(vs.x - 140, 20, 120, 44), "set_open", "설정")
+	if inf_gold:
+		txc("테스트 모드 · 무한 골드 켜짐", vs.x / 2.0, vs.y - 24, 14, Color("#ff8a6a"))
+	if set_open:
+		draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.85))
+		var pr := Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 130, 460, 260)
+		box(pr, Color("#101822"), Color(1, 1, 1, 0.18), 1.5, 16.0)
+		txc("설정", pr.get_center().x, pr.position.y + 46, 28, Color("#ffe9a0"), FT())
+		var tr := Rect2(pr.position.x + 30, pr.position.y + 76, 400, 64)
+		btns.append([tr, "inf_gold"])
+		box(tr, Color("#16202c"), Color("#ffd76a") if inf_gold else Color(1, 1, 1, 0.15), 2.0, 12.0)
+		tx("테스트: 무한 골드", tr.position + Vector2(20, 30), 18, Color.WHITE)
+		tx("상점에서 돈이 줄지 않아요", tr.position + Vector2(20, 50), 12, Color(1, 1, 1, 0.55))
+		var sw := Rect2(tr.end.x - 86, tr.position.y + 17, 66, 30)
+		box(sw, Color("#4a8a3a") if inf_gold else Color("#2a3440"), Color(0, 0, 0, 0), 0.0, 15.0)
+		draw_circle(Vector2(sw.end.x - 15 if inf_gold else sw.position.x + 15, sw.get_center().y), 12, Color.WHITE)
+		txc("켜짐" if inf_gold else "꺼짐", sw.position.x - 30, sw.get_center().y + 6, 14, Color("#ffd76a") if inf_gold else Color(1, 1, 1, 0.5))
+		button(Rect2(pr.get_center().x - 90, pr.end.y - 84, 180, 50), "set_x", "닫기", true, 18)
 
 func _lumi_card(r: Rect2, e: Array, on: bool, col: Color, id: String, big := false) -> void:
 	btns.append([r, id])
 	box(r, Color("#16202c") if on else Color("#0e141c"), col if on else Color(1, 1, 1, 0.12), 2.5 if on else 1.0, 10.0)
+	if big:
+		lumi_glyph(r.position + Vector2(36, 40), e[0], 24.0, col if on else col.darkened(0.4))
+		var tx0 := r.position.x + 66
+		txc(e[1], tx0 + (r.size.x - 72) / 2.0, r.position.y + 30, 17, Color.WHITE if on else Color(1, 1, 1, 0.8), F())
+		wtxt(FM(), tx0, r.position.y + 52, e[2], r.size.x - 74, 12, 3, Color(1, 1, 1, 0.75 if on else 0.55))
+		if on:
+			draw_arc(r.position + Vector2(36, 40), 28, 0, TAU, 40, Color(col, 0.5), 2.0, true)
+		return
 	if on:
-		draw_circle(r.position + Vector2(16, 16), 6, col)
-	txc(e[1], r.get_center().x, r.position.y + (30 if big else 24), 17 if big else 15, Color.WHITE if on else Color(1, 1, 1, 0.8), F())
-	draw_multiline_string(FM(), Vector2(r.position.x + 10, r.position.y + (54 if big else 44)), e[2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 20, 12, 3, Color(1, 1, 1, 0.7 if on else 0.5))
+		draw_circle(r.position + Vector2(14, 14), 5, col)
+	txc(e[1], r.get_center().x, r.position.y + 24, 15, Color.WHITE if on else Color(1, 1, 1, 0.8), F())
+	wtxt(FM(), r.position.x + 10, r.position.y + 46, e[2], r.size.x - 20, 12, 2, Color(1, 1, 1, 0.7 if on else 0.5))
 
 func _lobby_lumi(vs: Vector2) -> void:
 	txc("루미 고르기", vs.x / 2.0, 52, 34, Color("#ffe9a0"), FT())
@@ -2335,41 +2436,43 @@ func _lobby_lumi(vs: Vector2) -> void:
 	var M: Dictionary = D.LUMI[LS.main]
 	var mc := Color(M.c)
 	# 메인 루미 탭
-	var tw := minf(170.0, (vs.x - 60.0) / 5.0 - 8.0)
+	var tw := minf(196.0, (vs.x - 60.0) / 5.0 - 8.0)
 	var x0 := vs.x / 2.0 - (tw * 5 + 32) / 2.0
 	for i in 5:
 		var id: String = D.LUMI_ORDER[i]
 		var L: Dictionary = D.LUMI[id]
-		var r := Rect2(x0 + i * (tw + 8), 96, tw, 52)
+		var r := Rect2(x0 + i * (tw + 8), 94, tw, 62)
 		var on: bool = id == LS.main
 		btns.append([r, "lm_main_" + id])
 		box(r, Color(L.c).darkened(0.7) if on else Color("#0e141c"), Color(L.c) if on else Color(1, 1, 1, 0.1), 2.5 if on else 1.0, 10.0)
-		txc(L.n, r.get_center().x, r.position.y + 24, 16, Color(L.c) if on else Color(1, 1, 1, 0.7), F())
-		txc(L.d, r.get_center().x, r.position.y + 42, 11, Color(1, 1, 1, 0.5))
+		lumi_glyph(r.position + Vector2(31, 31), id, 21.0, Color(L.c) if on else Color(L.c).darkened(0.35))
+		var tcx := r.position.x + 58 + (tw - 64) / 2.0
+		txc(L.n, tcx, r.position.y + 28, 16, Color(L.c) if on else Color(1, 1, 1, 0.75), F())
+		txc(L.d, tcx, r.position.y + 47, 12, Color(1, 1, 1, 0.55), FM())
 	# 핵심 · 줄1 · 줄2
 	var cw := minf(250.0, (vs.x * 0.62 - 40.0) / 3.0 - 10.0)
 	var lx := 24.0 if vs.x < 1100 else vs.x / 2.0 - (cw * 3 + 20) / 2.0 - 150.0
-	tx("핵심", Vector2(lx, 176), 15, mc)
+	tx("핵심", Vector2(lx, 184), 15, mc)
 	for i in 3:
 		var e: Array = M.key[i]
-		_lumi_card(Rect2(lx + i * (cw + 10), 184, cw, 96), e, LS.key == e[0], mc, "lm_key_" + e[0], true)
-	tx("줄 1", Vector2(lx, 304), 15, mc)
+		_lumi_card(Rect2(lx + i * (cw + 10), 192, cw, 104), e, LS.key == e[0], mc, "lm_key_" + e[0], true)
+	tx("줄 1", Vector2(lx, 318), 15, mc)
 	for i in 3:
 		var e: Array = M.r1[i]
-		_lumi_card(Rect2(lx + i * (cw + 10), 312, cw, 74), e, LS.a == e[0], mc, "lm_a_" + e[0])
-	tx("줄 2", Vector2(lx, 410), 15, mc)
+		_lumi_card(Rect2(lx + i * (cw + 10), 326, cw, 72), e, LS.a == e[0], mc, "lm_a_" + e[0])
+	tx("줄 2", Vector2(lx, 420), 15, mc)
 	for i in 3:
 		var e: Array = M.r2[i]
-		_lumi_card(Rect2(lx + i * (cw + 10), 418, cw, 74), e, LS.b == e[0], mc, "lm_b_" + e[0])
+		_lumi_card(Rect2(lx + i * (cw + 10), 428, cw, 72), e, LS.b == e[0], mc, "lm_b_" + e[0])
 	# 보조 루미
 	var sx := lx + 3 * (cw + 10) + 20
 	var sw := minf(280.0, vs.x - sx - 20.0)
-	tx("보조 (다른 루미에서 1개)", Vector2(sx, 176), 15, Color(1, 1, 1, 0.8))
+	tx("보조 (다른 루미에서 1개)", Vector2(sx, 184), 15, Color(1, 1, 1, 0.8))
 	var others: Array = D.LUMI_ORDER.filter(func(k): return k != LS.main)
 	var ow := (sw - 18.0) / 4.0
 	for i in others.size():
 		var id: String = others[i]
-		var r := Rect2(sx + i * (ow + 6), 184, ow, 34)
+		var r := Rect2(sx + i * (ow + 6), 192, ow, 34)
 		var on: bool = id == LS.sub
 		btns.append([r, "lm_sub_" + id])
 		box(r, Color(D.LUMI[id].c).darkened(0.7) if on else Color("#0e141c"), Color(D.LUMI[id].c) if on else Color(1, 1, 1, 0.1), 2.0 if on else 1.0, 8.0)
@@ -2378,7 +2481,7 @@ func _lobby_lumi(vs: Vector2) -> void:
 	var subs: Array = S.r1 + S.r2
 	for i in subs.size():
 		var e: Array = subs[i]
-		_lumi_card(Rect2(sx, 228 + i * 44, sw, 40), [e[0], e[1] + " · " + e[2], ""], LS.s == e[0], Color(S.c), "lm_s_" + e[0])
+		_lumi_card(Rect2(sx, 236 + i * 44, sw, 40), [e[0], e[1] + " · " + e[2], ""], LS.s == e[0], Color(S.c), "lm_s_" + e[0])
 	# 장착 요약
 	var sumy := vs.y - 92
 	var names := [lumi_find(LS.key)[2][1], lumi_find(LS.a)[2][1], lumi_find(LS.b)[2][1], lumi_find(LS.s)[2][1]]
@@ -2402,15 +2505,19 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		txc(C.role, r.get_center().x, r.position.y + 28, 14, Color(C.col), F())
 		bot_art(r.position + Vector2(cw / 2.0, 90), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 3.0 if on else 2.6, Color(C.col))
 		txc(C.n, r.get_center().x, r.position.y + 156, 25, Color.WHITE, FT())
-		draw_multiline_string(FM(), Vector2(r.position.x + 10, r.position.y + 182), C.p, HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
+		wtxt(FM(), r.position.x + 10, r.position.y + 182, C.p, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
 		var effn := {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "평타 강화", "weapon": "무기", "rage": "분쇄"}
 		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
-		draw_multiline_string(F(), Vector2(r.position.x + 10, r.end.y - 62), "효율 ★ " + " · ".join(el), HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 12, 2, Color("#ffd76a"))
+		wtxt(F(), r.position.x + 10, r.end.y - 62, "효율 ★ " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
 		txc("평타 · " + C.atk.n + ("  /  " + D.WEAPONS[C.w].n if C.w != "" else ""), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
 	var C: Dictionary = D.CHARS[sel_char]
 	txc(C.n + " · " + C.tip, vs.x / 2.0, 456, 16, Color(C.col), F())
 	var M: Dictionary = D.LUMI[LS.main]
-	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1], vs.x / 2.0, 482, 14, Color(M.c))
+	var ltxt: String = M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1]
+	var lw: float = F().get_string_size(ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 477), LS.main, 12.0, Color(M.c))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 477), LS.key, 12.0, Color(M.c))
+	txc(ltxt, vs.x / 2.0 + 10, 482, 14, Color(M.c))
 	button(Rect2(vs.x / 2.0 - 260, 510, 200, 60), "to_lumi", "루미 바꾸기")
 	button(Rect2(vs.x / 2.0 - 40, 510, 300, 60), "go", "출격", true, 28)
 	txc("효율 ★ 능력은 효과 1.5배 · 대신 증강으로 나올 확률이 조금 낮아요", vs.x / 2.0, 600, 13, Color(1, 1, 1, 0.45))
@@ -2420,8 +2527,18 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 func _selftest() -> void:
 	await get_tree().process_frame
 	await _shot("00_lobby")
+	set_open = true
+	await _shot("00a_settings")
+	set_open = false
 	lpage = "lumi"
 	await _shot("00b_lumi")
+	var keep_ls: Dictionary = LS.duplicate()
+	for tid in D.LUMI_ORDER:
+		LS.main = tid
+		LS.key = D.LUMI[tid].key[1][0]
+		LS.sub = "atk" if tid != "atk" else "hp"
+		await _shot("00b_lumi_" + tid)
+	LS = keep_ls
 	lpage = "char"
 	await _shot("00c_char")
 	var trees: Array = D.LUMI_ORDER
@@ -2480,7 +2597,124 @@ func _selftest() -> void:
 		await _shot("04_pause_" + ch)
 		paused = false
 	_end(true)
+	end_t = 2.0
 	await _shot("05_end")
 	scene = "lobby"
 	print("SELFTEST_DONE")
 	get_tree().quit()
+
+# ═════════ 루미 문양 (원형 테두리 + 문양) ═════════
+func _pg(c: Vector2, u: float, pts: Array, col: Color) -> void:
+	var a := PackedVector2Array()
+	for q in pts:
+		a.append(c + (q as Vector2) * u)
+	draw_colored_polygon(a, col)
+
+func _ln(c: Vector2, u: float, a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	draw_line(c + a * u, c + b * u, col, w)
+
+func _bolt(c: Vector2, u: float, col: Color) -> void:
+	_pg(c, u, [Vector2(0.15, -1.0), Vector2(-0.55, 0.12), Vector2(-0.05, 0.12), Vector2(-0.2, 1.0), Vector2(0.55, -0.15), Vector2(0.05, -0.15)], col)
+
+func _heart(c: Vector2, u: float, col: Color) -> void:
+	draw_circle(c + Vector2(-0.32, -0.2) * u, 0.38 * u, col)
+	draw_circle(c + Vector2(0.32, -0.2) * u, 0.38 * u, col)
+	_pg(c, u, [Vector2(-0.68, -0.08), Vector2(0.68, -0.08), Vector2(0, 0.75)], col)
+
+func _diamond(c: Vector2, u: float, col: Color) -> void:
+	_pg(c, u, [Vector2(0, -0.9), Vector2(0.55, 0), Vector2(0, 0.9), Vector2(-0.55, 0)], col)
+
+func _shield(c: Vector2, u: float, col: Color) -> void:
+	_pg(c, u, [Vector2(-0.75, -0.8), Vector2(0.75, -0.8), Vector2(0.7, 0.1), Vector2(0, 0.95), Vector2(-0.7, 0.1)], col)
+
+func _head(c: Vector2, u: float, col: Color, bg: Color) -> void:
+	draw_rect(Rect2(c + Vector2(-0.42, -0.36) * u, Vector2(0.84, 0.72) * u), col)
+	draw_rect(Rect2(c + Vector2(-0.26, -0.12) * u, Vector2(0.52, 0.18) * u), bg)
+	_ln(c, u, Vector2(0, -0.36), Vector2(0, -0.6), col, maxf(1.5, u * 0.1))
+
+func lumi_glyph(c: Vector2, id: String, r: float, col: Color, ring := true) -> void:
+	var bg := col.darkened(0.78)
+	if ring:
+		draw_circle(c, r, bg)
+		draw_arc(c, r, 0, TAU, 40, col, maxf(1.5, r * 0.09), true)
+		draw_arc(c, r * 0.84, 0, TAU, 40, Color(col, 0.3), 1.0, true)
+	var u := r * 0.58
+	var w := maxf(1.5, r * 0.11)
+	match id:
+		"atk":
+			_pg(c + Vector2(-0.35, 0) * u, u, [Vector2(-0.5, -0.75), Vector2(0.5, 0), Vector2(-0.5, 0.75), Vector2(-0.2, 0)], Color(col, 0.55))
+			_pg(c + Vector2(0.25, 0) * u, u, [Vector2(-0.5, -0.75), Vector2(0.5, 0), Vector2(-0.5, 0.75), Vector2(-0.2, 0)], col)
+		"mag":
+			_diamond(c, u * 0.95, col)
+			for k in 3:
+				draw_circle(c + Vector2.from_angle(TAU * k / 3.0 - 0.5) * u * 1.05, u * 0.14, Color(col, 0.8))
+		"hp":
+			_shield(c, u, col)
+			_heart(c + Vector2(0, -0.02) * u, u * 0.55, bg)
+		"spd":
+			_bolt(c + Vector2(0.15, 0) * u, u, col)
+			for k in 3:
+				_ln(c, u, Vector2(-1.05, -0.4 + k * 0.4), Vector2(-0.55, -0.4 + k * 0.4), Color(col, 0.5), w)
+		"sq":
+			_head(c + Vector2(-0.45, 0.25) * u, u * 0.75, Color(col, 0.6), bg)
+			_head(c + Vector2(0.45, 0.25) * u, u * 0.75, Color(col, 0.6), bg)
+			_head(c + Vector2(0, -0.15) * u, u * 0.9, col, bg)
+		# ── 핵심 루미 ──
+		"k_combo":
+			for k in 3:
+				_pg(c + Vector2(-0.55 + k * 0.5, 0) * u, u * 0.55, [Vector2(-0.6, -0.35), Vector2(0.6, 0), Vector2(-0.6, 0.35)], Color(col, 0.5 + k * 0.25))
+		"k_critrush":
+			var st := []
+			for k in 16:
+				st.append(Vector2.from_angle(TAU * k / 16.0 - PI / 2.0) * (0.95 if k % 2 == 0 else 0.4))
+			_pg(c, u, st, col)
+		"k_zap":
+			draw_arc(c, u * 0.9, 0, TAU, 32, Color(col, 0.6), w, true)
+			_bolt(c, u * 0.8, col)
+		"k_surge":
+			_diamond(c + Vector2(0, 0.15) * u, u * 0.8, col)
+			_pg(c, u, [Vector2(0, -1.05), Vector2(0.35, -0.65), Vector2(-0.35, -0.65)], col)
+		"k_reson":
+			draw_arc(c + Vector2(-0.3, 0) * u, u * 0.55, 0, TAU, 28, col, w, true)
+			draw_arc(c + Vector2(0.3, 0) * u, u * 0.55, 0, TAU, 28, Color(col, 0.65), w, true)
+		"k_arsenal":
+			_ln(c, u, Vector2(-0.75, 0.75), Vector2(0.75, -0.75), col, w * 1.3)
+			_ln(c, u, Vector2(0.75, 0.75), Vector2(-0.75, -0.75), col, w * 1.3)
+			_ln(c, u, Vector2(-0.6, 0.2), Vector2(-0.2, 0.6), col, w)
+			_ln(c, u, Vector2(0.6, 0.2), Vector2(0.2, 0.6), col, w)
+		"k_giant":
+			_heart(c + Vector2(0, 0.05) * u, u * 1.25, col)
+		"k_unyield":
+			_shield(c, u, col)
+			draw_rect(Rect2(c + Vector2(-0.09, -0.55) * u, Vector2(0.18, 0.6) * u), bg)
+			draw_circle(c + Vector2(0, 0.35) * u, u * 0.11, bg)
+		"k_regen":
+			draw_arc(c, u * 0.92, -2.4, 2.2, 28, Color(col, 0.7), w, true)
+			draw_rect(Rect2(c + Vector2(-0.14, -0.5) * u, Vector2(0.28, 1.0) * u), col)
+			draw_rect(Rect2(c + Vector2(-0.5, -0.14) * u, Vector2(1.0, 0.28) * u), col)
+		"k_gale":
+			for k in 3:
+				draw_arc(c + Vector2(-0.2, -0.55 + k * 0.55) * u, u * 0.45, -PI * 0.9, PI * 0.2, 16, Color(col, 1.0 - k * 0.25), w, true)
+		"k_shadow":
+			draw_circle(c + Vector2(-0.35, 0.1) * u, u * 0.5, Color(col, 0.35))
+			draw_circle(c + Vector2(0.25, -0.05) * u, u * 0.55, col)
+		"k_dash":
+			draw_arc(c + Vector2(0.4, 0) * u, u * 0.6, -1.2, 1.2, 16, Color(col, 0.6), w, true)
+			_pg(c, u, [Vector2(-0.9, -0.2), Vector2(0.1, -0.2), Vector2(0.1, -0.55), Vector2(0.75, 0), Vector2(0.1, 0.55), Vector2(0.1, 0.2), Vector2(-0.9, 0.2)], col)
+		"k_cmd":
+			_pg(c, u, [Vector2(-0.8, 0.5), Vector2(-0.8, -0.45), Vector2(-0.4, -0.05), Vector2(0, -0.7), Vector2(0.4, -0.05), Vector2(0.8, -0.45), Vector2(0.8, 0.5)], col)
+		"k_bond":
+			var pts := [Vector2(0, -0.7), Vector2(0.65, 0.45), Vector2(-0.65, 0.45)]
+			for k in 3:
+				_ln(c, u, pts[k], pts[(k + 1) % 3], Color(col, 0.6), w)
+			for q in pts:
+				draw_circle(c + (q as Vector2) * u, u * 0.26, col)
+		"k_fuse":
+			for k in 3:
+				draw_circle(c + Vector2.from_angle(TAU * k / 3.0 - PI / 2.0) * u * 0.75, u * 0.2, Color(col, 0.55))
+			var st2 := []
+			for k in 10:
+				st2.append(Vector2.from_angle(TAU * k / 10.0 - PI / 2.0) * (0.5 if k % 2 == 0 else 0.22))
+			_pg(c, u, st2, col)
+		_:
+			draw_circle(c, u * 0.4, col)
