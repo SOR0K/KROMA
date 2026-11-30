@@ -81,6 +81,8 @@ var bx := Transform2D.IDENTITY
 
 # ── 기록 · 루미 ──
 var REC := {}
+var lumi_hov := ""
+var lumi_info := ""
 var inf_gold := false
 var set_open := false
 var LS := {"main": "atk", "key": "k_combo", "a": "a_ad", "b": "a_cd", "sub": "hp", "s": "h_hp"}
@@ -1629,6 +1631,7 @@ func _lumi_press(s: String) -> void:
 	var i := s.find("_")
 	var k := s.substr(0, i)
 	var v := s.substr(i + 1)
+	lumi_info = v
 	match k:
 		"main":
 			if v != LS.main:
@@ -2455,63 +2458,139 @@ func _lumi_card(r: Rect2, e: Array, on: bool, col: Color, id: String, big := fal
 	wtxt(FM(), r.position.x + 10, r.position.y + 46, e[2], r.size.x - 20, 12, 2, Color(1, 1, 1, 0.7 if on else 0.5))
 
 func _lobby_lumi(vs: Vector2) -> void:
-	txc("루미 고르기", vs.x / 2.0, 52, 34, Color("#ffe9a0"), FT())
-	txc("메인 루미에서 핵심 1개 + 줄마다 1개 · 다른 루미에서 보조 1개 = 4칸", vs.x / 2.0, 80, 15, Color(1, 1, 1, 0.6), FM())
+	var mp := get_viewport().get_mouse_position()
+	lumi_hov = ""
 	var M: Dictionary = D.LUMI[LS.main]
 	var mc := Color(M.c)
-	# 메인 루미 탭
-	var tw := minf(196.0, (vs.x - 60.0) / 5.0 - 8.0)
-	var x0 := vs.x / 2.0 - (tw * 5 + 32) / 2.0
+	var t := Time.get_ticks_msec() * 0.001
+	txc("루미 고르기", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
+	txc("메인 루미: 핵심 1 + 줄마다 1   ·   보조 루미: 1   ·   " + ("문양에 손을 올리면 설명이 나와요" if not touch_ui else "문양을 누르면 아래에 설명이 나와요"), vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	# ── 왼쪽: 메인 루미 ──
+	var lx := vs.x * 0.27
+	var pw := minf(520.0, vs.x * 0.46)
+	var pr := Rect2(lx - pw / 2.0, 90, pw, 480)
+	box(pr, Color(mc.darkened(0.88), 0.85), Color(mc, 0.35), 1.5, 18.0)
+	# 메인 루미 5종 (위쪽 줄)
 	for i in 5:
 		var id: String = D.LUMI_ORDER[i]
-		var L: Dictionary = D.LUMI[id]
-		var r := Rect2(x0 + i * (tw + 8), 94, tw, 62)
+		var c := Vector2(lx + (i - 2) * 86.0, 132)
 		var on: bool = id == LS.main
-		btns.append([r, "lm_main_" + id])
-		box(r, Color(L.c).darkened(0.7) if on else Color("#0e141c"), Color(L.c) if on else Color(1, 1, 1, 0.1), 2.5 if on else 1.0, 10.0)
-		lumi_glyph(r.position + Vector2(31, 31), id, 21.0, Color(L.c) if on else Color(L.c).darkened(0.35))
-		var tcx := r.position.x + 58 + (tw - 64) / 2.0
-		txc(L.n, tcx, r.position.y + 28, 16, Color(L.c) if on else Color(1, 1, 1, 0.75), F())
-		txc(L.d, tcx, r.position.y + 47, 12, Color(1, 1, 1, 0.55), FM())
-	# 핵심 · 줄1 · 줄2
-	var cw := minf(250.0, (vs.x * 0.62 - 40.0) / 3.0 - 10.0)
-	var lx := 24.0 if vs.x < 1100 else vs.x / 2.0 - (cw * 3 + 20) / 2.0 - 150.0
-	tx("핵심", Vector2(lx, 184), 15, mc)
+		var col := Color(D.LUMI[id].c)
+		if on:
+			draw_circle(c, 33, Color(col, 0.18 + 0.08 * sin(t * 3.0)))
+		lumi_glyph(c, id, 26.0 if on else 22.0, col if on else col.darkened(0.45))
+		_lumi_hit(c, 26.0, "main_" + id, id, mp)
+	txc(M.n, lx, 192, 22, mc, FT())
+	txc(M.d, lx, 212, 13, Color(1, 1, 1, 0.55), FM())
+	# 핵심 (큰 문양)
 	for i in 3:
 		var e: Array = M.key[i]
-		_lumi_card(Rect2(lx + i * (cw + 10), 192, cw, 104), e, LS.key == e[0], mc, "lm_key_" + e[0], true)
-	tx("줄 1", Vector2(lx, 318), 15, mc)
-	for i in 3:
-		var e: Array = M.r1[i]
-		_lumi_card(Rect2(lx + i * (cw + 10), 326, cw, 72), e, LS.a == e[0], mc, "lm_a_" + e[0])
-	tx("줄 2", Vector2(lx, 420), 15, mc)
-	for i in 3:
-		var e: Array = M.r2[i]
-		_lumi_card(Rect2(lx + i * (cw + 10), 428, cw, 72), e, LS.b == e[0], mc, "lm_b_" + e[0])
-	# 보조 루미
-	var sx := lx + 3 * (cw + 10) + 20
-	var sw := minf(280.0, vs.x - sx - 20.0)
-	tx("보조 (다른 루미에서 1개)", Vector2(sx, 184), 15, Color(1, 1, 1, 0.8))
+		var c := Vector2(lx + (i - 1) * 150.0, 272)
+		var on: bool = LS.key == e[0]
+		if on:
+			draw_circle(c, 44, Color(mc, 0.16 + 0.06 * sin(t * 3.0)))
+			draw_arc(c, 44, 0, TAU, 48, Color(mc, 0.7), 2.0, true)
+		lumi_glyph(c, e[0], 36.0, mc if on else mc.darkened(0.5))
+		if not on:
+			draw_circle(c, 36.0, Color(0, 0, 0, 0.35))
+		txc(e[1], c.x, c.y + 60, 15, Color.WHITE if on else Color(1, 1, 1, 0.5), F())
+		_lumi_hit(c, 38.0, "key_" + e[0], e[0], mp)
+	draw_line(Vector2(pr.position.x + 40, 352), Vector2(pr.end.x - 40, 352), Color(mc, 0.25), 1.0)
+	# 줄 1 · 줄 2 (작은 문양)
+	var rows := [["r1", "a", 400.0], ["r2", "b", 494.0]]
+	for rw in rows:
+		var key: String = rw[1]
+		for i in 3:
+			var e: Array = M[rw[0]][i]
+			var c := Vector2(lx + (i - 1) * 130.0, rw[2])
+			var on: bool = LS[key] == e[0]
+			lumi_glyph(c, e[0], 24.0, mc if on else mc.darkened(0.55))
+			if not on:
+				draw_circle(c, 24.0, Color(0, 0, 0, 0.3))
+			else:
+				draw_arc(c, 29, 0, TAU, 40, Color(mc, 0.7), 2.0, true)
+			txc(e[1], c.x, c.y + 44, 13, Color.WHITE if on else Color(1, 1, 1, 0.45), F())
+			_lumi_hit(c, 26.0, key + "_" + e[0], e[0], mp)
+	# ── 오른쪽: 보조 루미 ──
+	var rx := vs.x * 0.73
+	var sw := minf(400.0, vs.x * 0.36)
+	var sr := Rect2(rx - sw / 2.0, 90, sw, 380)
+	var S: Dictionary = D.LUMI[LS.sub]
+	var sc := Color(S.c)
+	box(sr, Color(sc.darkened(0.88), 0.85), Color(sc, 0.3), 1.5, 18.0)
+	txc("보조 루미", rx, 122, 17, Color(1, 1, 1, 0.8), F())
 	var others: Array = D.LUMI_ORDER.filter(func(k): return k != LS.main)
-	var ow := (sw - 18.0) / 4.0
 	for i in others.size():
 		var id: String = others[i]
-		var r := Rect2(sx + i * (ow + 6), 192, ow, 34)
+		var c := Vector2(rx + (i - 1.5) * 70.0, 166)
 		var on: bool = id == LS.sub
-		btns.append([r, "lm_sub_" + id])
-		box(r, Color(D.LUMI[id].c).darkened(0.7) if on else Color("#0e141c"), Color(D.LUMI[id].c) if on else Color(1, 1, 1, 0.1), 2.0 if on else 1.0, 8.0)
-		txc(D.LUMI[id].n.replace(" 루미", ""), r.get_center().x, r.get_center().y + 5, 13, Color(D.LUMI[id].c) if on else Color(1, 1, 1, 0.6))
-	var S: Dictionary = D.LUMI[LS.sub]
+		var col := Color(D.LUMI[id].c)
+		lumi_glyph(c, id, 21.0 if on else 18.0, col if on else col.darkened(0.45))
+		_lumi_hit(c, 22.0, "sub_" + id, id, mp)
+	txc(S.n, rx, 216, 18, sc, FT())
 	var subs: Array = S.r1 + S.r2
 	for i in subs.size():
 		var e: Array = subs[i]
-		_lumi_card(Rect2(sx, 236 + i * 44, sw, 40), [e[0], e[1] + " · " + e[2], ""], LS.s == e[0], Color(S.c), "lm_s_" + e[0])
-	# 장착 요약
-	var sumy := vs.y - 92
-	var names := [lumi_find(LS.key)[2][1], lumi_find(LS.a)[2][1], lumi_find(LS.b)[2][1], lumi_find(LS.s)[2][1]]
-	txc("장착: " + " · ".join(names), vs.x / 2.0, sumy - 10, 16, mc, F())
-	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 56), "to_main", "뒤로")
-	button(Rect2(vs.x / 2.0 - 40, sumy, 300, 56), "to_char", "다음: 로봇 고르기", true, 20)
+		var c := Vector2(rx + (i % 3 - 1) * 110.0, 270 + int(i / 3) * 94)
+		var on: bool = LS.s == e[0]
+		lumi_glyph(c, e[0], 22.0, sc if on else sc.darkened(0.55))
+		if not on:
+			draw_circle(c, 22.0, Color(0, 0, 0, 0.3))
+		else:
+			draw_arc(c, 27, 0, TAU, 40, Color(sc, 0.7), 2.0, true)
+		txc(e[1], c.x, c.y + 40, 13, Color.WHITE if on else Color(1, 1, 1, 0.45), F())
+		_lumi_hit(c, 24.0, "s_" + e[0], e[0], mp)
+	# ── 장착 4칸 ──
+	var eq := [[LS.key, mc], [LS.a, mc], [LS.b, mc], [LS.s, sc]]
+	var ex0 := rx - 1.5 * 86.0
+	txc("장착한 루미", rx, 496, 14, Color(1, 1, 1, 0.6), FM())
+	for i in 4:
+		var c := Vector2(ex0 + i * 86.0, 530)
+		lumi_glyph(c, eq[i][0], 20.0 if i > 0 else 24.0, eq[i][1])
+		txc(lumi_find(eq[i][0])[2][1], c.x, c.y + 38, 12, Color(1, 1, 1, 0.75), F())
+		_lumi_hit(c, 22.0, "", eq[i][0], mp)
+	# ── 설명 (손 올린 문양 · 없으면 마지막으로 누른 것) ──
+	var show: String = lumi_hov if lumi_hov != "" else lumi_info
+	if show != "":
+		var f: Array = lumi_find(show)
+		var nm: String
+		var ds: String
+		var col: Color
+		if f.is_empty():
+			nm = D.LUMI[show].n
+			ds = D.LUMI[show].d
+			col = Color(D.LUMI[show].c)
+		else:
+			nm = f[2][1]
+			ds = f[2][2]
+			col = Color(D.LUMI[f[0]].c)
+			nm += "  ·  " + D.LUMI[f[0]].n + " " + {"key": "핵심", "r1": "줄 1", "r2": "줄 2"}[f[1]]
+		if lumi_hov != "" and not touch_ui:
+			var tw := maxf(F().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, minf(300.0, FM().get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)) + 28.0
+			var lines := ceilf(FM().get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x / (tw - 28.0) + 0.2)
+			var r := Rect2(mp + Vector2(18, 14), Vector2(tw, 44 + lines * 20.0))
+			if r.end.x > vs.x - 8:
+				r.position.x = mp.x - tw - 14
+			if r.end.y > vs.y - 8:
+				r.position.y = mp.y - r.size.y - 10
+			box(r, Color("#0b1118", 0.97), col, 2.0, 10.0)
+			tx(nm, r.position + Vector2(14, 25), 16, col)
+			wtxt(FM(), r.position.x + 14, r.position.y + 48, ds, tw - 28.0, 14, 4, Color(1, 1, 1, 0.85))
+		else:
+			var r := Rect2(vs.x / 2.0 - 330, 578, 660, 44)
+			box(r, Color("#0b1118", 0.9), Color(col, 0.6), 1.5, 10.0)
+			txc(nm + "   —   " + ds, vs.x / 2.0, r.position.y + 28, 14, Color(1, 1, 1, 0.9), F())
+	var sumy := vs.y - 70
+	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 54), "to_main", "뒤로")
+	button(Rect2(vs.x / 2.0 - 40, sumy, 300, 54), "to_char", "다음: 로봇 고르기", true, 20)
+
+# 문양 하나: 누르는 칸 + 손 올림 확인
+func _lumi_hit(c: Vector2, r: float, press: String, info: String, mp: Vector2) -> void:
+	var rr := Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0))
+	if press != "":
+		btns.append([rr, "lm_" + press])
+	if c.distance_to(mp) < r + 2.0:
+		lumi_hov = info
 
 func _lobby_char(vs: Vector2, t: float) -> void:
 	txc("로봇 고르기", vs.x / 2.0, 60, 34, Color("#ffe9a0"), FT())
@@ -2563,12 +2642,14 @@ func _selftest() -> void:
 	await _shot("00a_settings")
 	set_open = false
 	lpage = "lumi"
+	get_viewport().warp_mouse(Vector2(1280 * 0.27 + 150.0, 272))
 	await _shot("00b_lumi")
 	var keep_ls: Dictionary = LS.duplicate()
 	for tid in D.LUMI_ORDER:
 		LS.main = tid
 		LS.key = D.LUMI[tid].key[1][0]
 		LS.sub = "atk" if tid != "atk" else "hp"
+		lumi_info = LS.key
 		await _shot("00b_lumi_" + tid)
 	LS = keep_ls
 	lpage = "char"
@@ -2664,6 +2745,11 @@ func _head(c: Vector2, u: float, col: Color, bg: Color) -> void:
 	draw_rect(Rect2(c + Vector2(-0.26, -0.12) * u, Vector2(0.52, 0.18) * u), bg)
 	_ln(c, u, Vector2(0, -0.36), Vector2(0, -0.6), col, maxf(1.5, u * 0.1))
 
+func _g_sword(c: Vector2, u: float, col: Color, w: float) -> void:
+	_pg(c, u, [Vector2(0.75, -0.85), Vector2(0.85, -0.75), Vector2(-0.25, 0.35), Vector2(-0.35, 0.25)], col)
+	_ln(c, u, Vector2(-0.55, 0.05), Vector2(-0.05, 0.55), col, w * 1.3)
+	_ln(c, u, Vector2(-0.35, 0.35), Vector2(-0.8, 0.8), col, w * 1.3)
+
 func lumi_glyph(c: Vector2, id: String, r: float, col: Color, ring := true) -> void:
 	var bg := col.darkened(0.78)
 	if ring:
@@ -2748,6 +2834,110 @@ func lumi_glyph(c: Vector2, id: String, r: float, col: Color, ring := true) -> v
 			for k in 10:
 				st2.append(Vector2.from_angle(TAU * k / 10.0 - PI / 2.0) * (0.5 if k % 2 == 0 else 0.22))
 			_pg(c, u, st2, col)
+		# ── 줄 루미 (작은 문양) ──
+		"a_ad", "q_atk":
+			_g_sword(c, u, col, w)
+			if id == "q_atk":
+				_head(c + Vector2(0.5, 0.45) * u, u * 0.5, Color(col, 0.7), bg)
+		"a_as":
+			_pg(c + Vector2(-0.3, 0) * u, u * 0.8, [Vector2(-0.4, -0.7), Vector2(0.4, 0), Vector2(-0.4, 0.7)], Color(col, 0.55))
+			_pg(c + Vector2(0.3, 0) * u, u * 0.8, [Vector2(-0.4, -0.7), Vector2(0.4, 0), Vector2(-0.4, 0.7)], col)
+		"a_cr":
+			draw_arc(c, u * 0.65, 0, TAU, 28, col, w, true)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI / 2.0)
+				_ln(c, u, d * 0.35, d * 1.0, col, w)
+			draw_circle(c, u * 0.12, col)
+		"a_rng":
+			_ln(c, u, Vector2(-0.9, 0.6), Vector2(0.55, -0.4), col, w * 1.2)
+			_pg(c, u, [Vector2(0.95, -0.7), Vector2(0.35, -0.65), Vector2(0.65, -0.15)], col)
+			draw_arc(c + Vector2(-0.6, 0.4) * u, u * 0.3, 0, TAU, 16, Color(col, 0.6), w, true)
+		"a_cd":
+			var st := []
+			for k in 12:
+				st.append(Vector2.from_angle(TAU * k / 12.0) * (0.85 if k % 2 == 0 else 0.35))
+			_pg(c, u, st, col)
+			draw_circle(c, u * 0.2, bg)
+		"a_kill":
+			_pg(c, u, [Vector2(-0.8, -0.5), Vector2(0.8, -0.5), Vector2(0.55, 0.0), Vector2(0.3, -0.25), Vector2(0.05, 0.75), Vector2(-0.2, -0.25), Vector2(-0.45, 0.0)], col)
+		"m_apL":
+			_diamond(c, u * 0.95, col)
+			_diamond(c, u * 0.45, Color(1, 1, 1, 0.35))
+		"m_cdL":
+			draw_arc(c, u * 0.8, 0, TAU, 28, col, w, true)
+			_ln(c, u, Vector2.ZERO, Vector2(0, -0.55), col, w)
+			_ln(c, u, Vector2.ZERO, Vector2(0.4, 0.15), col, w)
+		"m_arL":
+			draw_circle(c, u * 0.25, col)
+			draw_arc(c, u * 0.55, 0, TAU, 24, Color(col, 0.8), w, true)
+			draw_arc(c, u * 0.9, 0, TAU, 28, Color(col, 0.45), w, true)
+		"m_lvL":
+			_pg(c, u, [Vector2(0, -0.95), Vector2(0.6, -0.25), Vector2(0.22, -0.25), Vector2(0.22, 0.4), Vector2(-0.22, 0.4), Vector2(-0.22, -0.25), Vector2(-0.6, -0.25)], col)
+			draw_rect(Rect2(c + Vector2(-0.55, 0.55) * u, Vector2(1.1, 0.22) * u), Color(col, 0.6))
+		"m_stk":
+			draw_circle(c, u * 0.3, col)
+			for k in 4:
+				var d := Vector2.from_angle(k * PI / 2.0 + PI / 4.0)
+				_pg(c + d * u * 0.7, u * 0.3, [d * -0.6 + d.orthogonal() * 0.5, d * -0.6 - d.orthogonal() * 0.5, d * -1.6], Color(col, 0.7))
+		"m_more", "q_more":
+			draw_arc(c + Vector2(-0.15, -0.15) * u, u * 0.55, 0, TAU, 24, col, w * 1.2, true)
+			_ln(c, u, Vector2(0.25, 0.25), Vector2(0.85, 0.85), col, w * 1.6)
+		"h_hp":
+			_heart(c, u, col)
+		"h_ar":
+			_shield(c, u, col)
+			_shield(c, u * 0.55, Color(1, 1, 1, 0.25))
+		"h_rg", "h_heal":
+			draw_rect(Rect2(c + Vector2(-0.2, -0.75) * u, Vector2(0.4, 1.5) * u), col)
+			draw_rect(Rect2(c + Vector2(-0.75, -0.2) * u, Vector2(1.5, 0.4) * u), col)
+			if id == "h_heal":
+				_pg(c, u, [Vector2(0.75, -1.0), Vector2(1.05, -0.6), Vector2(0.45, -0.6)], Color(col, 0.8))
+		"h_ref":
+			draw_circle(c, u * 0.45, col)
+			for k in 8:
+				var d := Vector2.from_angle(TAU * k / 8.0)
+				_pg(c, u, [d * 0.95, d * 0.4 + d.orthogonal() * 0.18, d * 0.4 - d.orthogonal() * 0.18], col)
+		"h_ls":
+			_pg(c, u, [Vector2(0, -0.95), Vector2(0.5, 0.05), Vector2(0.35, 0.55), Vector2(0, 0.75), Vector2(-0.35, 0.55), Vector2(-0.5, 0.05)], Color("#e8504a") if col.r > 0.0 else col)
+			draw_circle(c + Vector2(0, 0.25) * u, u * 0.5, Color("#e8504a"))
+		"s_spdL":
+			for k in 2:
+				_pg(c + Vector2(0, (k - 0.5) * 0.6) * u, u * 0.8, [Vector2(-0.7, 0.35), Vector2(0, -0.35), Vector2(0.7, 0.35), Vector2(0.45, 0.35), Vector2(0, 0.0), Vector2(-0.45, 0.35)], Color(col, 0.55 + 0.45 * k))
+		"s_dgL":
+			draw_circle(c + Vector2(-0.3, 0.1) * u, u * 0.45, Color(col, 0.3))
+			draw_circle(c + Vector2(0.25, -0.05) * u, u * 0.45, col)
+			_ln(c, u, Vector2(-0.95, 0.6), Vector2(-0.5, 0.6), Color(col, 0.6), w)
+		"s_xpL":
+			_pg(c, u, [Vector2(0, -0.95), Vector2(0.25, -0.25), Vector2(0.95, 0), Vector2(0.25, 0.25), Vector2(0, 0.95), Vector2(-0.25, 0.25), Vector2(-0.95, 0), Vector2(-0.25, -0.25)], col)
+		"s_mrg":
+			_heart(c + Vector2(0.2, 0) * u, u * 0.8, col)
+			for k in 2:
+				_ln(c, u, Vector2(-1.0, -0.2 + k * 0.4), Vector2(-0.55, -0.2 + k * 0.4), Color(col, 0.5), w)
+		"s_stop":
+			_ln(c, u, Vector2(0, -0.8), Vector2(0, 0.7), col, w * 1.3)
+			draw_arc(c + Vector2(0, -0.85) * u, u * 0.18, 0, TAU, 12, col, w, true)
+			_ln(c, u, Vector2(-0.45, -0.35), Vector2(0.45, -0.35), col, w)
+			draw_arc(c + Vector2(0, 0.1) * u, u * 0.65, 0.3, PI - 0.3, 16, col, w * 1.3, true)
+		"s_hit":
+			_bolt(c + Vector2(-0.2, 0) * u, u * 0.9, col)
+			_pg(c, u, [Vector2(0.5, -0.4), Vector2(1.0, 0), Vector2(0.5, 0.4)], Color(col, 0.7))
+		"q_cap":
+			_head(c + Vector2(-0.25, 0.1) * u, u * 0.9, col, bg)
+			draw_rect(Rect2(c + Vector2(0.45, -0.75) * u, Vector2(0.14, 0.5) * u), col)
+			draw_rect(Rect2(c + Vector2(0.27, -0.57) * u, Vector2(0.5, 0.14) * u), col)
+		"q_spd":
+			draw_circle(c, u * 0.55, col)
+			for k in 8:
+				var d := Vector2.from_angle(TAU * k / 8.0)
+				draw_rect(Rect2(c + d * u * 0.72 - Vector2(0.13, 0.13) * u, Vector2(0.26, 0.26) * u), col)
+			draw_circle(c, u * 0.22, bg)
+		"q_heal":
+			_ln(c, u, Vector2(-0.6, 0.6), Vector2(0.35, -0.35), col, w * 1.6)
+			draw_arc(c + Vector2(0.45, -0.45) * u, u * 0.3, -2.4, 2.0, 16, col, w * 1.4, true)
+		"q_bomb":
+			draw_circle(c + Vector2(-0.1, 0.15) * u, u * 0.62, col)
+			_ln(c, u, Vector2(0.3, -0.3), Vector2(0.6, -0.65), col, w)
+			draw_circle(c + Vector2(0.68, -0.75) * u, u * 0.14, Color("#ffd76a"))
 		_:
 			draw_circle(c, u * 0.4, col)
 
