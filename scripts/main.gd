@@ -12,6 +12,7 @@ var cam: Camera2D
 var touch_ui := false
 var auto := false             # 자동 조종 (점검 · 미리보기 영상)
 var ext := false              # 바깥에서 한 칸씩 진행 (영상 만들기)
+var cine := false             # 영상용: 화면 정보(HUD) 숨기기
 var selftest := false
 
 # ── 판 상태 ──
@@ -1260,7 +1261,8 @@ func _draw() -> void:
 	_world(vs)
 	bx = get_canvas_transform().affine_inverse()
 	draw_set_transform_matrix(bx)
-	_hud(vs)
+	if not cine:
+		_hud(vs)
 	if not cards.is_empty():
 		_cards_ui(vs)
 	elif paused:
@@ -1656,16 +1658,24 @@ func _end_ui(vs: Vector2) -> void:
 	txc(s, vs.x / 2.0, vs.y * 0.24 + 44, 20, Color(1, 1, 1, a))
 	# 고른 증강
 	var y := vs.y * 0.24 + 80
+	var cnt := {}
+	var order: Array = []
+	for t in taken:
+		if not cnt.has(t[0]):
+			order.append(t[0])
+		cnt[t[0]] = int(cnt.get(t[0], 0)) + 1
 	var line := ""
 	var n := 0
-	for t in taken:
-		line += t[0] + "  "
+	for nm in order:
+		line += nm + (" ×" + str(cnt[nm]) if cnt[nm] > 1 else "") + "   "
 		n += 1
 		if n % 6 == 0:
 			txc(line, vs.x / 2.0, y, 14, Color(1, 1, 1, 0.7 * a))
 			y += 20
 			line = ""
-	if line != "":
+			if y > vs.y * 0.66:
+				break
+	if line != "" and y <= vs.y * 0.66:
 		txc(line, vs.x / 2.0, y, 14, Color(1, 1, 1, 0.7 * a))
 	var R: Dictionary = REC.get(P.ch, {})
 	txc("최고 기록 %d:%02d · 최다 처치 %d" % [int(float(R.get("best", 0.0)) / 60.0), int(R.get("best", 0.0)) % 60, int(R.get("kills", 0))], vs.x / 2.0, vs.y * 0.72, 16, Color("#ffd76a"))
