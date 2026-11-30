@@ -38,6 +38,7 @@ var TU: Array = []
 var FX: Array = []
 const HERO_S := 2.2
 var TXT: Array = []
+var detail_hold := false
 var cur_src := ""
 var DMG := {}
 var dmg_nums := true
@@ -640,7 +641,7 @@ func _basic(dt: float) -> void:
 	if P.acd > 0.0:
 		return
 	var rngv := atk_range()
-	var tg = nearest(P.p, rngv + (20.0 if A.k == "melee" else 0.0))
+	var tg = nearest(P.p, rngv + (10.0 if A.k == "melee" else 0.0))
 	if tg == null:
 		P.acd = 0.05
 		return
@@ -660,9 +661,12 @@ func _basic(dt: float) -> void:
 		dmg *= 1.0 + 0.1 * P.combo
 	if A.k == "melee":
 		FX.append({"k": "swing", "p": P.p, "a": dir.angle(), "t": 0.2, "r": rngv})
-		for e in near(P.p, rngv + 10.0):
+		_onhit(tg, dmg)
+		for e in near(P.p, rngv + 40.0):
+			if is_same(e, tg):
+				continue
 			var dv: Vector2 = (e.p as Vector2) - P.p
-			if absf(angle_difference(dv.angle(), dir.angle())) < 1.1:
+			if dv.length() <= rngv + float(e.r) and absf(angle_difference(dv.angle(), dir.angle())) < 1.3:
 				_onhit(e, dmg)
 	else:
 		var full: bool = P.ch == "snipe" and P.focus >= 0.99
@@ -1470,6 +1474,33 @@ func _load_rec() -> void:
 				skin_id = ""
 			if REC.get("lumi") is Dictionary and _lumi_valid(REC.lumi):
 				LS = REC.lumi.duplicate()
+			if REC.get("char") is String and D.CHARS.has(REC.char):
+				sel_char = REC.char
+	_lumi_for_char()
+
+# 로봇 루미: 추천을 쓰면 추천 조합 · 해제하면 그 로봇의 내 조합
+func lumi_rec_on(ch: String) -> bool:
+	var d = REC.get("lumi_rec", {})
+	return bool(d.get(ch, true)) if d is Dictionary else true
+
+func _lumi_for_char() -> void:
+	if lumi_rec_on(sel_char):
+		LS = (D.REC_LUMI[sel_char] as Dictionary).duplicate()
+		return
+	var c = REC.get("lumi_c", {})
+	if c is Dictionary and c.get(sel_char) is Dictionary and _lumi_valid(c[sel_char]):
+		LS = (c[sel_char] as Dictionary).duplicate()
+
+func _lumi_set_rec(ch: String, on: bool) -> void:
+	if not (REC.get("lumi_rec") is Dictionary):
+		REC.lumi_rec = {}
+	REC.lumi_rec[ch] = on
+
+func _lumi_keep_custom() -> void:
+	if not (REC.get("lumi_c") is Dictionary):
+		REC.lumi_c = {}
+	REC.lumi_c[sel_char] = LS.duplicate()
+	_save_rec()
 
 func _lumi_valid(L: Dictionary) -> bool:
 	for k in ["main", "key", "a", "b", "sub", "s"]:
@@ -1482,6 +1513,7 @@ func _save_rec() -> void:
 		return
 	REC.lumi = LS.duplicate()
 	REC.skin = skin_id
+	REC.char = sel_char
 	var f := FileAccess.open(SAVE_P, FileAccess.WRITE)
 	if f != null:
 		f.store_var(REC)
@@ -1571,7 +1603,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				paused = not paused
 			return
 		if scene == "lobby" and (k == KEY_ENTER or k == KEY_SPACE):
-			_press({"main": "play", "lumi": "to_char", "char": "go"}[lpage])
+			_press({"main": "play", "char": "to_lumi", "lumi": "go", "skin": "to_main"}[lpage])
 			return
 		if scene == "end" and (k == KEY_ENTER or k == KEY_SPACE):
 			start(P.ch)
@@ -1582,6 +1614,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			ui_p = ev.position
 		else:
 			mouse_hold = false
+			detail_hold = false
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
 			if _hit_btn(ev.position) != "":
@@ -1591,9 +1624,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 				joy_id = ev.index
 				joy_o = ev.position
 				joy_p = joy_o
-		elif ev.index == joy_id:
-			joy_on = false
-			joy_id = -1
+		else:
+			detail_hold = false
+			if ev.index == joy_id:
+				joy_on = false
+				joy_id = -1
 	if ev is InputEventScreenDrag and joy_on and ev.index == joy_id:
 		joy_p = ev.position
 	if ui_p != null:
@@ -1631,11 +1666,14 @@ func _press(id: String) -> void:
 			_do_update()
 	elif id.begins_with("ch_"):
 		sel_char = id.substr(3)
+		_lumi_for_char()
+		_save_rec()
 	elif id == "play":
-		lpage = "lumi"
+		lpage = "char"
 	elif id == "to_char":
 		lpage = "char"
 	elif id == "to_lumi":
+		_lumi_for_char()
 		lpage = "lumi"
 	elif id == "to_skin":
 		lpage = "skin"
@@ -1646,6 +1684,7 @@ func _press(id: String) -> void:
 		_save_rec()
 	elif id.begins_with("skch_"):
 		sel_char = id.substr(5)
+		_lumi_for_char()
 	elif id == "to_main":
 		lpage = "main"
 	elif id == "go":
@@ -1657,6 +1696,8 @@ func _press(id: String) -> void:
 		pick_card(int(id.substr(5)))
 	elif id.begins_with("reroll_"):
 		reroll(int(id.substr(7)))
+	elif id == "detail":
+		detail_hold = true
 	elif id == "shop":
 		shop_open = true
 	elif id == "shop_x":
@@ -1682,6 +1723,18 @@ func _lumi_press(s: String) -> void:
 	var k := s.substr(0, i)
 	var v := s.substr(i + 1)
 	lumi_info = v
+	if k == "rec":
+		var on := not lumi_rec_on(sel_char)
+		if not on and not (REC.get("lumi_c", {}) is Dictionary and REC.get("lumi_c", {}).has(sel_char)):
+			_lumi_set_rec(sel_char, false)
+			_lumi_keep_custom()
+		else:
+			_lumi_set_rec(sel_char, on)
+			_lumi_for_char()
+			_save_rec()
+		return
+	if lumi_rec_on(sel_char):
+		_lumi_set_rec(sel_char, false)
 	match k:
 		"main":
 			if v != LS.main:
@@ -1701,6 +1754,7 @@ func _lumi_press(s: String) -> void:
 				LS.sub = v
 				LS.s = D.LUMI[v].r1[0][0]
 		"s": LS.s = v
+	_lumi_keep_custom()
 
 func _process(_dt: float) -> void:
 	queue_redraw()
@@ -2312,8 +2366,6 @@ func _stat_lines() -> Array:
 func _hud(vs: Vector2) -> void:
 	var C: Dictionary = D.CHARS[P.ch]
 	# 경험치 · 시간
-	draw_rect(Rect2(0, 0, vs.x, 10), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(0, 0, vs.x * clampf(xp / need(), 0.0, 1.0), 10), Color("#5ad8ff"))
 	txc("%d:%02d" % [int(T / 60.0), int(T) % 60], vs.x / 2.0, 46, 30, Color.WHITE, FT())
 	txc("20:00 생존 · Lv " + str(lvl), vs.x / 2.0, 68, 13, Color(1, 1, 1, 0.55))
 	# 오른쪽 위: 처치 · 돈 · 상점 · 일시정지
@@ -2335,9 +2387,9 @@ func _hud(vs: Vector2) -> void:
 		"runner": pt = "질주 " + str(int(P.stk)) + "/" + str(run_max()) + ("  폭주!" if P.burst > 0.0 else "")
 		"miner": pt = "광산 " + str(PK.filter(func(q): return q.k == "mine").size()) + "개"
 		"medic": pt = "체력 → 피해 +" + str(int(_medic() * 100.0)) + "%"
-	var lines := _stat_lines()
-	var ph := 46.0 + lines.size() * 21.0
-	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.72), Color(1, 1, 1, 0.1), 1.0, 10.0)
+	var lines := _core_stats()
+	var ph := 62.0 + lines.size() * 22.0
+	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.78), Color(1, 1, 1, 0.1), 1.0, 10.0)
 	tx(C.n + " · " + pt, Vector2(26, 46), 15, Color(C.col))
 	if LS.has("key"):
 		lumi_glyph(Vector2(232, 40), LS.key, 11.0, Color(D.LUMI[LS.main].c))
@@ -2345,12 +2397,28 @@ func _hud(vs: Vector2) -> void:
 		var fr: float = P.stk / float(run_max())
 		draw_rect(Rect2(26, 52, 190, 4), Color(1, 1, 1, 0.12))
 		draw_rect(Rect2(26, 52, 190 * fr, 4), Color("#ff6a3a") if P.burst > 0.0 else Color(C.col))
-	var y := 70.0
-	var ef: Array = C.eff
+	var y := 76.0
 	for L in lines:
-		tx(L[0] + (" ★" if ef.has(L[3]) else ""), Vector2(26, y), 13, Color(1, 1, 1, 0.75))
-		tx(L[1], Vector2(130, y), 14, L[2], HORIZONTAL_ALIGNMENT_RIGHT, 108)
-		y += 21.0
+		_stat_icon(Vector2(34, y - 5), L[3], L[2])
+		tx(L[0], Vector2(48, y), 13, Color(1, 1, 1, 0.75))
+		tx(L[1], Vector2(120, y), 15, L[2], HORIZONTAL_ALIGNMENT_RIGHT, 118)
+		y += 22.0
+	# 상세 (누르고 있는 동안)
+	var db := Rect2(256, 22, 40, 40)
+	btns.append([db, "detail"])
+	box(db, Color("#16202c") if not detail_hold else Color("#2a3a4a"), Color(1, 1, 1, 0.25), 1.5, 8.0)
+	txc("+%", db.get_center().x, db.get_center().y + 6, 15, Color("#ffd76a"), FT())
+	if detail_hold:
+		var dl := _stat_lines()
+		var dh := 40.0 + dl.size() * 21.0
+		box(Rect2(256, 68, 250, dh), Color(0.03, 0.05, 0.08, 0.95), Color("#ffd76a", 0.5), 1.5, 10.0)
+		tx("상세 · 기본 대비 +%", Vector2(268, 92), 13, Color("#ffd76a"))
+		var yy := 114.0
+		var ef: Array = C.eff
+		for L in dl:
+			tx(L[0] + (" ★" if ef.has(L[3]) else ""), Vector2(268, yy), 13, Color(1, 1, 1, 0.75))
+			tx(L[1], Vector2(380, yy), 14, L[2], HORIZONTAL_ALIGNMENT_RIGHT, 114)
+			yy += 21.0
 	# 먹은 증강 아이콘 줄 (마우스를 올리면 설명)
 	var ax := 16.0
 	var ay := 22.0 + ph + 12.0
@@ -2375,6 +2443,10 @@ func _hud(vs: Vector2) -> void:
 	var hp_r := clampf(P.hp / P.mh, 0.0, 1.0)
 	draw_rect(Rect2(hr.position, Vector2(hw * hp_r, 22)), Color("#e8504a") if hp_r < 0.3 else Color("#4cd06a"))
 	txc(str(int(maxf(0.0, P.hp))) + " / " + str(int(P.mh)), hr.get_center().x, hr.get_center().y + 7, 16, Color.WHITE, FT())
+	var xr := Rect2(hr.position.x, hr.end.y + 6, hw, 7)
+	draw_rect(xr, Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(xr.position, Vector2(hw * clampf(xp / need(), 0.0, 1.0), 7)), Color("#5ad8ff"))
+	tx("Lv " + str(lvl), Vector2(hr.position.x - 52, hr.end.y + 4), 17, Color("#9ae8ff"), HORIZONTAL_ALIGNMENT_RIGHT, 44)
 	var iw := 40.0
 	var ix := vs.x - (6 * iw + 5 * 6) - 16.0
 	var keys := INV.keys()
@@ -2515,7 +2587,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 	button(Rect2(vs.x / 2.0 - 160, vs.y * 0.66, 320, 70), "play", "플레이", true, 30)
 	var M: Dictionary = D.LUMI[LS.main]
 	lumi_glyph(Vector2(vs.x / 2.0 - 118, vs.y * 0.66 + 95), LS.key, 13.0, Color(M.c))
-	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0 + 10, vs.y * 0.66 + 100, 15, Color(M.c))
+	txc(D.CHARS[sel_char].n + " · " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0 + 10, vs.y * 0.66 + 100, 15, Color(M.c))
 	button(Rect2(vs.x / 2.0 - 110, vs.y * 0.66 + 118, 220, 48), "to_skin", "스킨" + ("  ·  " + SKN().n if skin_id != "" else ""), false, 17)
 	button(Rect2(vs.x - 140, 20, 120, 44), "set_open", "설정")
 	_upd_ui(vs)
@@ -2553,7 +2625,17 @@ func _lobby_lumi(vs: Vector2) -> void:
 	var mc := Color(M.c)
 	var t := Time.get_ticks_msec() * 0.001
 	txc("루미 고르기", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
-	txc("메인 루미: 핵심 1 + 줄마다 1   ·   보조 루미: 1   ·   " + ("문양에 손을 올리면 설명이 나와요" if not touch_ui else "문양을 누르면 아래에 설명이 나와요"), vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	txc("메인 루미에서 핵심 1개와 줄마다 1개, 보조 루미에서 1개를 골라요  ·  " + ("문양에 마우스를 올리면 설명이 나와요" if not touch_ui else "문양을 누르면 아래에 설명이 나와요"), vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	# 추천 루미 상태
+	var CC: Dictionary = D.CHARS[sel_char]
+	var ron := lumi_rec_on(sel_char)
+	var rb := Rect2(vs.x - 250, 18, 232, 46)
+	bot_art(Vector2(40, 42), sel_char, -PI / 2.0, 1.3, Color(CC.col), 1, SKN())
+	tx(CC.n, Vector2(68, 38), 17, Color(CC.col))
+	tx("추천 루미 적용 중" if ron else "내 조합 사용 중", Vector2(68, 58), 13, Color("#8be28b") if ron else Color("#ffd76a"))
+	btns.append([rb, "lm_rec_x"])
+	box(rb, Color("#16202c"), Color("#8be28b") if ron else Color("#ffd76a"), 2.0, 12.0)
+	txc("추천 해제 · 내 조합으로" if ron else CC.n + " 추천 루미 쓰기", rb.get_center().x, rb.get_center().y + 6, 15, Color.WHITE, F())
 	# ── 왼쪽: 메인 루미 ──
 	var lx := vs.x * 0.27
 	var pw := minf(520.0, vs.x * 0.46)
@@ -2670,8 +2752,8 @@ func _lobby_lumi(vs: Vector2) -> void:
 			box(r, Color("#0b1118", 0.9), Color(col, 0.6), 1.5, 10.0)
 			txc(nm + "   —   " + ds, vs.x / 2.0, r.position.y + 28, 14, Color(1, 1, 1, 0.9), F())
 	var sumy := vs.y - 70
-	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 54), "to_main", "뒤로")
-	button(Rect2(vs.x / 2.0 - 40, sumy, 300, 54), "to_char", "다음: 로봇 고르기", true, 20)
+	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 54), "to_char", "뒤로: 로봇")
+	button(Rect2(vs.x / 2.0 - 40, sumy, 300, 54), "go", "출격", true, 26)
 
 # 문양 하나: 누르는 칸 + 손 올림 확인
 func _lumi_hit(c: Vector2, r: float, press: String, info: String, mp: Vector2) -> void:
@@ -2700,19 +2782,19 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		wtxt(FM(), r.position.x + 10, r.position.y + 182, C.p, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
 		var effn := {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "적중 강화", "weapon": "무기", "rage": "분쇄"}
 		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
-		wtxt(F(), r.position.x + 10, r.end.y - 62, "효율 ★ " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
-		txc(("고유 무기 · " + D.WEAPONS[C.w].n) if C.atk.k == "none" else ("평타 · " + C.atk.n + ("  /  " + D.WEAPONS[C.w].n if C.w != "" else "")), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
+		wtxt(F(), r.position.x + 10, r.end.y - 62, "★ 잘 맞는 능력 · " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
+		txc(("공격 · " + D.WEAPONS[C.w].n) if C.atk.k == "none" else ("공격 · " + C.atk.n + (" + " + D.WEAPONS[C.w].n if C.w != "" else "")), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
 	var C: Dictionary = D.CHARS[sel_char]
-	txc(C.n + " · " + C.tip, vs.x / 2.0, 456, 16, Color(C.col), F())
+	txc(C.n + " 팁  ·  " + C.tip, vs.x / 2.0, 456, 16, Color(C.col), F())
 	var M: Dictionary = D.LUMI[LS.main]
-	var ltxt: String = M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1]
+	var ltxt: String = ("추천 루미 · " if lumi_rec_on(sel_char) else "내 루미 · ") + M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1]
 	var lw: float = F().get_string_size(ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 477), LS.main, 12.0, Color(M.c))
 	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 477), LS.key, 12.0, Color(M.c))
 	txc(ltxt, vs.x / 2.0 + 10, 482, 14, Color(M.c))
-	button(Rect2(vs.x / 2.0 - 260, 510, 200, 60), "to_lumi", "루미 바꾸기")
-	button(Rect2(vs.x / 2.0 - 40, 510, 300, 60), "go", "출격", true, 28)
-	txc("효율 ★ 능력은 효과 1.5배 · 대신 증강으로 나올 확률이 조금 낮아요", vs.x / 2.0, 600, 13, Color(1, 1, 1, 0.45))
+	button(Rect2(vs.x / 2.0 - 260, 510, 200, 60), "to_main", "뒤로")
+	button(Rect2(vs.x / 2.0 - 40, 510, 300, 60), "to_lumi", "다음: 루미 고르기", true, 22)
+	txc("★ 잘 맞는 능력은 효과가 1.5배예요 · 대신 증강 카드로는 조금 덜 나와요", vs.x / 2.0, 600, 13, Color(1, 1, 1, 0.45))
 	txc("WASD · 방향키 · 마우스로 이동 · 공격은 자동 · B 상점" if not touch_ui else "화면을 누르고 끌어서 이동 · 공격은 자동", vs.x / 2.0, 624, 13, Color(1, 1, 1, 0.45))
 
 # ═════════ 자동 점검 (--selftest) ═════════
@@ -2801,6 +2883,9 @@ func _selftest() -> void:
 			steps += 1
 		print("SELFTEST ", ch, " T=", int(T), " E=", E.size(), " Lv=", lvl, " kills=", kills, " squad=", SQ.size(), " hp=", int(P.hp), " gold=", gold)
 		await _shot("01_game_" + ch)
+		detail_hold = true
+		await _shot("01b_detail_" + ch)
+		detail_hold = false
 		_open_cards("레벨 업!")
 		reroll(1)
 		card_t = 2.0
@@ -3988,3 +4073,54 @@ func hero_art(k: String, col: Color, K: Color, acc: Color, t: float) -> void:
 			draw_circle(Vector2.ZERO, 5.6, K)
 			draw_rect(Rect2(-1.6, -4.4, 3.2, 8.8), Color(acc, 0.6 + 0.4 * glow))
 			draw_rect(Rect2(-4.4, -1.6, 8.8, 3.2), Color(acc, 0.6 + 0.4 * glow))
+
+# ═════════ 롤처럼 실제 능력치 ═════════
+func main_atk() -> Array:
+	# [이름, 1타 피해, 초당 공격 횟수]
+	var A: Dictionary = D.CHARS[P.ch].atk
+	if A.k != "none":
+		return [A.n, A.dmg * (1.0 + lvl * 0.12) * dmg_ad(), aspd_mul() / A.cd]
+	var w: String = D.CHARS[P.ch].w
+	var L: int = int(W.get(w, 1))
+	match w:
+		"missile": return ["유도탄", (14.0 + 5.0 * L) * dmg_ad(), (aspd_mul() * 2.0) / ((1.2 - 0.1 * L) * cd_mul()) * (1 + L / 2)]
+		"pick": return ["곡괭이 파편", (8.0 + 3.0 * L) * dmg_ap(), 1.0 / ((0.9 - 0.06 * L) * cd_mul())]
+		"pulse": return ["빛의 고동", (22.0 + 7.0 * L) * dmg_ap(), 1.0 / ((1.3 - 0.1 * L) * cd_mul())]
+	return ["공격", 0.0, 0.0]
+
+func _core_stats() -> Array:
+	var C: Dictionary = D.CHARS[P.ch]
+	var M := main_atk()
+	var L: Array = []
+	L.append([M[0], _num(M[1]), Color("#ff9a4a"), "ad"])
+	L.append(["공격 속도", String.num(M[2], 2) + "회/초", Color("#ffd76a"), "aspd"])
+	L.append(["마법력", str(int(round(dmg_ap() * 100.0))), Color("#b07aff"), "ap"])
+	L.append(["체력", str(int(maxf(0.0, P.hp))) + " / " + str(int(P.mh)), Color("#4cd06a"), "hp"])
+	L.append(["방어 · 회피", str(int(ST.armor)) + " · " + str(int(round(ST.dodge * 100.0))) + "%", Color("#c8ccd8"), "armor"])
+	L.append(["치명타", str(int(round(ST.crit * 100.0))) + "%", Color("#ff5a6a"), "crit"])
+	L.append(["이동 속도", str(int(round(max_speed()))), Color("#5ad8ff"), "spd"])
+	return L
+
+func _stat_icon(c: Vector2, k: String, col: Color) -> void:
+	match k:
+		"ad":
+			draw_line(c + Vector2(-5, 5), c + Vector2(5, -5), col, 2.5)
+			draw_line(c + Vector2(-5, 1), c + Vector2(-1, 5), col, 2.0)
+		"aspd":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -5), c + Vector2(0, 0), c + Vector2(-6, 5)]), col)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(6, 0), c + Vector2(0, 5)]), col)
+		"ap":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(5, 0), c + Vector2(0, 6), c + Vector2(-5, 0)]), col)
+		"hp":
+			draw_circle(c + Vector2(-2.5, -1.5), 3.2, col)
+			draw_circle(c + Vector2(2.5, -1.5), 3.2, col)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-5.6, 0), c + Vector2(5.6, 0), c + Vector2(0, 6)]), col)
+		"armor":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -5), c + Vector2(5, -5), c + Vector2(5, 1), c + Vector2(0, 6), c + Vector2(-5, 1)]), col)
+		"crit":
+			draw_arc(c, 5.0, 0, TAU, 16, col, 1.6, true)
+			draw_circle(c, 1.8, col)
+		"spd":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(1, -6), c + Vector2(-4, 1), c + Vector2(0, 1), c + Vector2(-1, 6), c + Vector2(4, -1), c + Vector2(0, -1)]), col)
+		_:
+			draw_circle(c, 4.0, col)
