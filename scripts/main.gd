@@ -1911,10 +1911,7 @@ func _world(vs: Vector2) -> void:
 		var n: int = 1 + W.blade
 		for i in n:
 			var a := T * 3.2 + i * TAU / n
-			var bp = P.p + Vector2.from_angle(a) * 72.0 * area()
-			draw_set_transform_matrix(bx * Transform2D(a * 3.0, Vector2.ONE * area(), 0.0, bp))
-			draw_colored_polygon(PackedVector2Array([Vector2(16, 0), Vector2(0, -5), Vector2(-16, 0), Vector2(0, 5)]), Color(SKN().a) if skin_id != "" else Color("#dff0ff"))
-			draw_set_transform_matrix(bx)
+			_blade_draw(P.p, a, 72.0 * area(), area(), skin_id if P.ch == "guard" else "", T)
 	if W.has("sat"):
 		var n: int = 1 + W.sat / 2
 		for i in n:
@@ -1985,8 +1982,18 @@ func _world(vs: Vector2) -> void:
 				draw_line(f.a, f.b, Color(1, 1, 1, a), f.w * 0.6)
 			"whirl":
 				var q: float = 1.0 - f.t / 0.45
+				var wc := Color(0.6, 0.8, 1.0)
+				if skin_id != "" and P.ch == "guard":
+					wc = Color(SKN().a)
 				for i in 3:
-					draw_arc(f.p, f.r * (0.4 + 0.6 * q) - i * 12.0, q * 8.0 + i, q * 8.0 + i + 4.0, 32, Color(0.6, 0.8, 1.0, 0.8 * (1.0 - q)), 6.0)
+					draw_arc(f.p, f.r * (0.4 + 0.6 * q) - i * 12.0, q * 8.0 + i, q * 8.0 + i + 4.0, 32, Color(wc, 0.8 * (1.0 - q)), 6.0)
+				if skin_id != "" and P.ch == "guard":
+					for i in 6:
+						var ra: float = q * 8.0 + i * TAU / 6.0
+						var bp: Vector2 = f.p + Vector2.from_angle(ra) * f.r * (0.4 + 0.6 * q)
+						draw_set_transform_matrix(bx * Transform2D(ra + PI / 2.0, Vector2.ONE * (1.0 - q * 0.5), 0.0, bp))
+						_blade_art(skin_id, T, 1.0 - q)
+						draw_set_transform_matrix(bx)
 			"slash":
 				draw_arc(f.p, 16, f.a - 1.0, f.a + 1.0, 10, Color(1, 1, 1, f.t / 0.15), 3.0)
 			"swing":
@@ -2686,7 +2693,8 @@ func _selftest() -> void:
 		await _shot("00b_lumi_" + tid)
 	LS = keep_ls
 	lpage = "skin"
-	for sid in ["", "m1", "m2", "m8", "mx1", "mx2", "k7", "k11", "k9", "k10", "k1", "k4", "k8"]:
+	sel_char = "guard"
+	for sid in [""] + D.SKIN_ORDER:
 		skin_id = sid
 		await _shot("00s_skin_" + (sid if sid != "" else "base"))
 	lpage = "char"
@@ -3416,6 +3424,9 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 	bot_art(bc, sel_char, fa, 4.0, Color(D.CHARS[sel_char].col), 1, sk)
 	if not sk.is_empty():
 		skin_decor(bc, fa, 4.0, sk, skin_id, t, true)
+	if sel_char == "guard":
+		for i in 2:
+			_blade_draw(bc, t * 2.4 + i * PI, 128.0, 2.0, skin_id, t)
 	var nm: String = sk.n if not sk.is_empty() else "기본"
 	txc(nm, cx, 486, 28, Color.WHITE, FT())
 	if not sk.is_empty():
@@ -3609,4 +3620,145 @@ var box_t0 := 0.0
 var box_star := false
 var box_shown := 0
 
+# ═════════ 가디언 칼날 (스킨마다 다른 무기 · 휘두른 자국) ═════════
+func _blade_draw(c: Vector2, a: float, rad: float, sc: float, sid: String, t: float) -> void:
+	var sk: Dictionary = _skin_of(sid)
+	var tc: Color = Color(sk.a) if not sk.is_empty() else Color("#bfe0ff")
+	# 휘두른 자국
+	for k in 3:
+		draw_arc(c, rad, a - 0.75 + k * 0.2, a, 12, Color(tc, 0.07 + k * 0.06), (10.0 - k * 2.5) * sc, true)
+	var bp := c + Vector2.from_angle(a) * rad
+	var spin := a * 3.0
+	if sid in ["m1", "m7", "m6", "k7", "k8", "k1", "mx2", "m10", "k10", "mx1", "m5", "k9"]:
+		spin = a + PI / 2.0
+	draw_set_transform_matrix(bx * Transform2D(spin, Vector2.ONE * sc, 0.0, bp))
+	_blade_art(sid, t, 1.0)
+	draw_set_transform_matrix(bx)
 
+func _blade_art(sid: String, t: float, al: float) -> void:
+	match sid:
+		"m1", "m7":
+			# 빛의 검: 흰 칼날 · 금빛 가드 · 광채
+			var g := Color("#ffd25a") if sid == "m1" else Color("#ffd76a")
+			draw_colored_polygon(PackedVector2Array([Vector2(-20, -3), Vector2(16, -4), Vector2(24, 0), Vector2(16, 4), Vector2(-20, 3)]), Color(g, 0.3 * al))
+			draw_colored_polygon(PackedVector2Array([Vector2(-6, -2.5), Vector2(16, -2.5), Vector2(22, 0), Vector2(16, 2.5), Vector2(-6, 2.5)]), Color(1, 1, 0.95, al))
+			draw_rect(Rect2(-9, -7, 3, 14), Color(g, al))
+			draw_rect(Rect2(-16, -1.5, 7, 3), Color(g.darkened(0.3), al))
+			if sid == "m7":
+				draw_circle(Vector2(22, 0), 4.0 + sin(t * 8.0), Color(1, 1, 0.8, 0.5 * al))
+		"m2":
+			# 용의 발톱: 붉은 갈고리 세 개 · 불꽃
+			for k in 3:
+				var o := (k - 1) * 5.0
+				draw_colored_polygon(PackedVector2Array([Vector2(-10, o - 1.5), Vector2(8, o - 2), Vector2(16, o + 3), Vector2(6, o + 1.5), Vector2(-10, o + 1.5)]), Color("#ffe0b0", al))
+			for k in 3:
+				draw_circle(Vector2(-12 - k * 5.0, sin(t * 12.0 + k) * 2.0), 4.0 - k, Color("#ff6a1f", 0.6 * al))
+		"m3":
+			# 프리즘 조각: 무지갯빛 결정
+			var hc := Color.from_hsv(fmod(t * 0.4, 1.0), 0.5, 1.0, al)
+			draw_colored_polygon(PackedVector2Array([Vector2(18, 0), Vector2(0, -7), Vector2(-18, 0), Vector2(0, 7)]), hc)
+			draw_colored_polygon(PackedVector2Array([Vector2(18, 0), Vector2(0, -7), Vector2(0, 0)]), Color(1, 1, 1, 0.55 * al))
+		"m5":
+			# 도깨비 방망이: 울퉁불퉁 가시 몽둥이
+			draw_rect(Rect2(-18, -2.5, 14, 5), Color("#6a4a2a", al))
+			draw_circle(Vector2(4, 0), 7.5, Color("#8a5a2a", al))
+			draw_circle(Vector2(13, 0), 6.0, Color("#8a5a2a", al))
+			for k in 6:
+				var d := Vector2.from_angle(k * TAU / 6.0 + 0.3)
+				draw_colored_polygon(PackedVector2Array([Vector2(8, 0) + d * 7.0 + d.orthogonal() * 2.0, Vector2(8, 0) + d * 12.0, Vector2(8, 0) + d * 7.0 - d.orthogonal() * 2.0]), Color("#f0e0c0", al))
+			draw_circle(Vector2(8, 0), 2.5, Color("#4ac8ff", 0.8 * al))
+		"m6":
+			# 얼음 검: 투명한 푸른 칼날 · 서리
+			draw_colored_polygon(PackedVector2Array([Vector2(-6, -3.5), Vector2(14, -4), Vector2(24, 0), Vector2(14, 4), Vector2(-6, 3.5)]), Color("#cdeeff", 0.9 * al))
+			draw_line(Vector2(-6, 0), Vector2(22, 0), Color(1, 1, 1, al), 1.2)
+			draw_rect(Rect2(-9, -6, 3, 12), Color("#6ac8ff", al))
+			draw_rect(Rect2(-16, -1.5, 7, 3), Color("#3a7ab0", al))
+			for k in 3:
+				draw_circle(Vector2(-4 + k * 9.0, sin(t * 6.0 + k) * 6.0), 1.3, Color(1, 1, 1, 0.8 * al))
+		"m8":
+			# 공허의 초승달
+			draw_colored_polygon(_crescent(14.0, 9.0, 4.0), Color("#8a3aff", al))
+			draw_colored_polygon(_crescent(11.0, 7.0, 3.0), Color("#1a0e2a", al))
+			draw_circle(Vector2(0, 0), 2.0, Color("#f0e0ff", al))
+		"m9":
+			# 회전 톱날
+			for k in 12:
+				var d := Vector2.from_angle(k * TAU / 12.0 + t * 10.0)
+				draw_colored_polygon(PackedVector2Array([d * 9.0 + d.orthogonal() * 2.5, d * 14.0, d * 9.0 - d.orthogonal() * 1.0]), Color("#c9a23a", al))
+			draw_circle(Vector2.ZERO, 10.0, Color("#b8733a", al))
+			draw_circle(Vector2.ZERO, 3.5, Color("#3a2a1a", al))
+		"m10":
+			# 잎사귀 칼날
+			draw_colored_polygon(PackedVector2Array([Vector2(-14, 0), Vector2(-4, -6), Vector2(10, -5), Vector2(20, 0), Vector2(10, 5), Vector2(-4, 6)]), Color("#5ac85a", al))
+			draw_line(Vector2(-16, 0), Vector2(18, 0), Color("#2a7a2a", al), 1.3)
+			for k in 3:
+				draw_line(Vector2(-4 + k * 7.0, 0), Vector2(k * 7.0, -4), Color("#2a7a2a", al), 1.0)
+				draw_line(Vector2(-4 + k * 7.0, 0), Vector2(k * 7.0, 4), Color("#2a7a2a", al), 1.0)
+		"m11":
+			# 고리 행성
+			draw_circle(Vector2.ZERO, 8.0, Color("#e8a85a", al))
+			draw_circle(Vector2(-2, -2), 3.0, Color("#ffd8a0", al))
+			draw_arc(Vector2.ZERO, 13.0, 0, TAU, 24, Color("#ffd8a0", al), 2.0, true)
+		"mx1":
+			# 지팡이 사탕
+			for k in 6:
+				draw_line(Vector2(-16 + k * 4.0, 0), Vector2(-12 + k * 4.0, 0), Color("#d83a3a", al) if k % 2 == 0 else Color(1, 1, 1, al), 4.5)
+			draw_arc(Vector2(12, -5), 5.0, -PI / 2.0, PI / 2.0, 10, Color("#d83a3a", al), 4.5)
+			draw_circle(Vector2(12, -10), 2.2, Color(1, 1, 1, al))
+		"mx2":
+			# 사신의 낫
+			draw_line(Vector2(-18, 0), Vector2(12, 0), Color("#4a3a2a", al), 3.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(12, 0), Vector2(8, -6), Vector2(-2, -14), Vector2(10, -10), Vector2(16, -2)]), Color("#d8e0e8", al))
+			draw_circle(Vector2(-18, 0), 2.5, Color("#8affb0", 0.8 * al))
+		"k11":
+			# 별 수리검
+			var st := PackedVector2Array()
+			for k in 8:
+				st.append(Vector2.from_angle(t * 9.0 + k * TAU / 8.0) * (13.0 if k % 2 == 0 else 4.0))
+			draw_colored_polygon(st, Color("#c08cff", al))
+			draw_circle(Vector2.ZERO, 2.5, Color(1, 1, 1, al))
+		"k9":
+			# 혜성: 빛나는 머리 + 꼬리
+			draw_colored_polygon(PackedVector2Array([Vector2(8, -5), Vector2(-22, 0), Vector2(8, 5)]), Color("#5a9aff", 0.5 * al))
+			draw_circle(Vector2(8, 0), 6.0, Color("#9ad8ff", al))
+			draw_circle(Vector2(9, -1), 3.0, Color(1, 1, 1, al))
+		"k10":
+			# 장미 검: 가시 줄기 끝에 장미
+			draw_line(Vector2(-16, 0), Vector2(10, 0), Color("#2a5a2a", al), 2.5)
+			for k in 3:
+				draw_colored_polygon(PackedVector2Array([Vector2(-10 + k * 8.0, -1), Vector2(-7 + k * 8.0, -5), Vector2(-5 + k * 8.0, -1)]), Color("#3a7a3a", al))
+			for k in 5:
+				draw_circle(Vector2(14, 0) + Vector2.from_angle(k * TAU / 5.0 + t * 2.0) * 3.2, 3.2, Color("#d81a3a", al))
+			draw_circle(Vector2(14, 0), 2.0, Color("#ff8aa0", al))
+		"k1":
+			# 오로라 띠 검
+			for k in 4:
+				var y := -4.5 + k * 3.0
+				draw_line(Vector2(-16, y), Vector2(18 - absf(y) * 2.0, y + sin(t * 6.0 + k) * 1.0), Color("#7affd4", al) if k % 2 == 0 else Color("#c08cff", al), 2.2)
+		"k4":
+			# 번개 칼날
+			draw_colored_polygon(PackedVector2Array([Vector2(-16, 2), Vector2(-2, -3), Vector2(0, 1), Vector2(18, -4), Vector2(4, 4), Vector2(2, 0)]), Color("#ffe14a", al))
+			draw_polyline(PackedVector2Array([Vector2(-16, 2), Vector2(-2, -3), Vector2(0, 1), Vector2(18, -4)]), Color(1, 1, 1, al), 1.2)
+		"k7":
+			# 황금 검: 보석 박힌 금빛 칼날
+			draw_colored_polygon(PackedVector2Array([Vector2(-6, -3.5), Vector2(16, -3.5), Vector2(24, 0), Vector2(16, 3.5), Vector2(-6, 3.5)]), Color("#ffcc33", al))
+			draw_line(Vector2(-6, 0), Vector2(22, 0), Color("#fff1a8", al), 1.2)
+			draw_rect(Rect2(-10, -8, 4, 16), Color("#c9a23a", al))
+			draw_circle(Vector2(-8, 0), 2.2, Color("#ff4a6a", al))
+			draw_rect(Rect2(-18, -1.8, 8, 3.6), Color("#8a6a1a", al))
+		"k8":
+			# 네온 광선검
+			draw_line(Vector2(-6, 0), Vector2(24, 0), Color("#ff3ad0", 0.4 * al), 9.0)
+			draw_line(Vector2(-6, 0), Vector2(24, 0), Color("#3affe8", al), 3.0)
+			draw_line(Vector2(-6, 0), Vector2(24, 0), Color(1, 1, 1, al), 1.0)
+			draw_rect(Rect2(-16, -2.5, 10, 5), Color("#2a2a3a", al))
+		_:
+			draw_colored_polygon(PackedVector2Array([Vector2(16, 0), Vector2(0, -5), Vector2(-16, 0), Vector2(0, 5)]), Color(0.87, 0.94, 1.0, al))
+
+func _crescent(r1: float, r2: float, off: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 13:
+		pts.append(Vector2.from_angle(-PI / 2.0 + k * PI / 12.0) * r1)
+	for k in 13:
+		pts.append(Vector2(off, 0) + Vector2.from_angle(PI / 2.0 - k * PI / 12.0) * r2)
+	return pts
