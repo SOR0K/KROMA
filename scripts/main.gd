@@ -284,14 +284,14 @@ func run_max() -> int:
 
 func aspd_mul() -> float:
 	var m: float = ST.aspd
-	if P.ch == "runner":
-		m += P.stk * 0.03
 	if P.rush > 0.0:
 		m += 0.35
 	if P.kbuf > 0.0:
 		m += 0.2
 	if LU.has("k_gale") and mv.length() > 0.1:
 		m += 0.2
+	if P.ch == "runner":
+		m += P.stk * 0.03
 	if CA.has("L_berserk"):
 		m *= 1.4
 	if P.ch == "runner" and P.burst > 0.0:
@@ -612,6 +612,8 @@ func atk_range() -> float:
 
 func _basic(dt: float) -> void:
 	var A: Dictionary = D.CHARS[P.ch].atk
+	if A.k == "none":
+		return
 	P.acd -= dt * aspd_mul()
 	if P.acd > 0.0:
 		return
@@ -738,9 +740,10 @@ func _weapons(dt: float) -> void:
 						for i in n:
 							_shoot(P.p, dir.rotated((i - (n - 1) / 2.0) * 0.12) * 760.0, (9.0 + 3.0 * L) * dm, {"col": Color("#bff7fb"), "life": rngv / 760.0 + 0.1})
 			"missile":
-				if _wcd("missile", 1.2 - 0.1 * L, dt):
+				var sig: bool = P.ch == "runner"
+				if _wcd("missile", (1.2 - 0.1 * L) / (aspd_mul() * 2.0 if sig else 1.0), dt):
 					for i in 1 + L / 2:
-						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * dm, {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": 50.0 * area()})
+						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm), {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": 50.0 * area(), "atk": sig})
 			"shard", "pick":
 				var cdv := (1.0 - 0.08 * L) if id == "shard" else (0.9 - 0.06 * L)
 				if _wcd(id, cdv, dt):
@@ -787,11 +790,12 @@ func _weapons(dt: float) -> void:
 				if _wcd("mine", 1.6 - 0.15 * L, dt) and MN.size() < 12:
 					MN.append({"p": P.p, "t": 0.0, "L": L})
 			"pulse":
-				if _wcd("pulse", 1.6 - 0.12 * L, dt):
+				if _wcd("pulse", 1.3 - 0.1 * L, dt):
 					var r := (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0)
 					FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": r, "c": Color("#b0ffb8")})
+					FX.append({"k": "ring", "p": P.p, "t": 0.25, "r": r * 0.6, "c": Color("#e8ffe8")})
 					for e in near(P.p, r):
-						hurt(e, (18.0 + 6.0 * L) * dm)
+						hurt(e, (22.0 + 7.0 * L) * dm)
 					heal(2.0 + L)
 	for m in MN:
 		m.t += dt
@@ -844,8 +848,11 @@ func _projectiles(dt: float) -> void:
 			b.hit[e.id] = T
 			if b.k == "missile":
 				FX.append({"k": "ring", "p": b.p, "t": 0.3, "r": b.boom, "c": Color("#ffb04a")})
+				if b.get("atk", false):
+					_onhit(e, b.dmg)
 				for q in near(b.p, b.boom):
-					hurt(q, b.dmg)
+					if not (b.get("atk", false) and is_same(q, e)):
+						hurt(q, b.dmg * (0.6 if b.get("atk", false) else 1.0))
 				b.t = 0.0
 				break
 			if b.get("atk", false):
@@ -1026,7 +1033,7 @@ func _passives(dt: float) -> void:
 			if CA.has("r_burst") and P.stk >= smx and P.burst_cd <= 0.0:
 				P.burst = 5.0
 				P.burst_cd = 20.0
-				msg("폭주! 5초 동안 공속 ×2")
+				msg("폭주! 5초 동안 유도탄 ×2")
 		"miner":
 			mine_t -= dt
 			if mine_t <= 0.0:
@@ -1153,7 +1160,7 @@ func _pool() -> Array:
 		elif sn < 8:
 			o.append({"ty": "s", "id": id, "w": _wt(1.6, D.STATS[id].k)})
 	for id in D.ONHIT:
-		if int(OH.get(id, 0)) < 3:
+		if int(OH.get(id, 0)) < 3 and (P.ch == "snipe" or (P.ch == "runner" and id != "o_home" and id != "o_triple")):
 			o.append({"ty": "o", "id": id, "w": _wt(1.6, "onhit")})
 	if SQ.size() < int(ST.sqcap):
 		var bm := 1.4 if LU.has("q_more") else 1.0
@@ -2523,10 +2530,10 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		bot_art(r.position + Vector2(cw / 2.0, 90), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 3.0 if on else 2.6, Color(C.col))
 		txc(C.n, r.get_center().x, r.position.y + 156, 25, Color.WHITE, FT())
 		wtxt(FM(), r.position.x + 10, r.position.y + 182, C.p, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
-		var effn := {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "평타 강화", "weapon": "무기", "rage": "분쇄"}
+		var effn := {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "적중 강화", "weapon": "무기", "rage": "분쇄"}
 		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
 		wtxt(F(), r.position.x + 10, r.end.y - 62, "효율 ★ " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
-		txc("평타 · " + C.atk.n + ("  /  " + D.WEAPONS[C.w].n if C.w != "" else ""), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
+		txc(("고유 무기 · " + D.WEAPONS[C.w].n) if C.atk.k == "none" else ("평타 · " + C.atk.n + ("  /  " + D.WEAPONS[C.w].n if C.w != "" else "")), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
 	var C: Dictionary = D.CHARS[sel_char]
 	txc(C.n + " · " + C.tip, vs.x / 2.0, 456, 16, Color(C.col), F())
 	var M: Dictionary = D.LUMI[LS.main]
