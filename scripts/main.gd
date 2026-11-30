@@ -102,6 +102,8 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--selftest"):
 		selftest = true
 		call_deferred("_selftest")
+	else:
+		_check_update()
 
 # ═════════ 판 시작 ═════════
 func start(ch: String) -> void:
@@ -1563,6 +1565,11 @@ func _press(id: String) -> void:
 		inf_gold = not inf_gold
 		REC.inf_gold = inf_gold
 		_save_rec()
+	elif id == "upd":
+		if upd_st == "fail":
+			OS.shell_open(REL_PAGE)
+		else:
+			_do_update()
 	elif id.begins_with("ch_"):
 		sel_char = id.substr(3)
 	elif id == "play":
@@ -2396,6 +2403,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 	lumi_glyph(Vector2(vs.x / 2.0 - 118, vs.y * 0.66 + 95), LS.key, 13.0, Color(M.c))
 	txc("루미: " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0 + 10, vs.y * 0.66 + 100, 15, Color(M.c))
 	button(Rect2(vs.x - 140, 20, 120, 44), "set_open", "설정")
+	_upd_ui(vs)
 	if inf_gold:
 		txc("테스트 모드 · 무한 골드 켜짐", vs.x / 2.0, vs.y - 24, 14, Color("#ff8a6a"))
 	if set_open:
@@ -2527,6 +2535,14 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 func _selftest() -> void:
 	await get_tree().process_frame
 	await _shot("00_lobby")
+	app_ver = "aec5e46"
+	upd_new = "b1c2d3e"
+	upd_url = "x"
+	await _shot("00_lobby_upd")
+	upd_st = "dl"
+	await _shot("00_lobby_upd_dl")
+	upd_url = ""
+	upd_st = ""
 	set_open = true
 	await _shot("00a_settings")
 	set_open = false
@@ -2718,3 +2734,115 @@ func lumi_glyph(c: Vector2, id: String, r: float, col: Color, ring := true) -> v
 			_pg(c, u, st2, col)
 		_:
 			draw_circle(c, u * 0.4, col)
+
+# ═════════ 새 버전 바로 업데이트 (GitHub 다운로드 페이지) ═════════
+const REL_API := "https://api.github.com/repos/SOR0K/KROMA/releases/tags/app-latest"
+const REL_PAGE := "https://github.com/SOR0K/KROMA/releases/tag/app-latest"
+var app_ver := ""
+var upd_url := ""
+var upd_new := ""
+var upd_st := ""   # "" · "dl" (받는 중) · "fail"
+var upd_rq: HTTPRequest = null
+
+func _check_update() -> void:
+	if FileAccess.file_exists("res://version.txt"):
+		app_ver = FileAccess.get_file_as_string("res://version.txt").strip_edges()
+	# 지난번 업데이트에서 남은 옛 파일 정리
+	if OS.get_name() == "Windows":
+		var old := OS.get_executable_path() + ".old"
+		if FileAccess.file_exists(old):
+			DirAccess.remove_absolute(old)
+	if app_ver == "" or OS.has_feature("editor"):
+		return
+	var rq := HTTPRequest.new()
+	rq.timeout = 15.0
+	add_child(rq)
+	if rq.request(REL_API, PackedStringArray(["Accept: application/vnd.github+json", "User-Agent: KROMA"])) != OK:
+		rq.queue_free()
+		return
+	var res: Array = await rq.request_completed
+	rq.queue_free()
+	if res[0] != HTTPRequest.RESULT_SUCCESS or int(res[1]) != 200:
+		return
+	var j = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+	if not (j is Dictionary):
+		return
+	var nm: String = str(j.get("name", ""))
+	if nm == "" or app_ver in nm:
+		return
+	var m := RegEx.create_from_string("\\(([0-9a-f]{7})\\)").search(nm)
+	upd_new = m.get_string(1) if m != null else "새 버전"
+	var want := "KROMA.apk" if OS.get_name() == "Android" else "KROMA.exe"
+	for a in j.get("assets", []):
+		if str(a.get("name", "")) == want:
+			upd_url = str(a.get("browser_download_url", ""))
+	if upd_url == "":
+		upd_url = REL_PAGE
+
+func _do_update() -> void:
+	if upd_st == "dl":
+		return
+	# PC(윈도우): 게임 안에서 새 exe를 받아 바꿔 끼우고 다시 켜요
+	if OS.get_name() == "Windows" and upd_url.ends_with(".exe"):
+		var exe := OS.get_executable_path()
+		var tmp := exe.get_base_dir().path_join("KROMA_new.exe")
+		upd_rq = HTTPRequest.new()
+		upd_rq.download_file = tmp
+		upd_rq.max_redirects = 10
+		upd_rq.use_threads = true
+		add_child(upd_rq)
+		if upd_rq.request(upd_url, PackedStringArray(["User-Agent: KROMA"])) != OK:
+			upd_st = "fail"
+			return
+		upd_st = "dl"
+		var res: Array = await upd_rq.request_completed
+		upd_rq.queue_free()
+		upd_rq = null
+		var f := FileAccess.open(tmp, FileAccess.READ)
+		var sz := f.get_length() if f != null else 0
+		if f != null:
+			f.close()
+		if res[0] != HTTPRequest.RESULT_SUCCESS or int(res[1]) != 200 or sz < 1000000:
+			DirAccess.remove_absolute(tmp)
+			upd_st = "fail"
+			return
+		var old := exe + ".old"
+		if FileAccess.file_exists(old):
+			DirAccess.remove_absolute(old)
+		if DirAccess.rename_absolute(exe, old) != OK or DirAccess.rename_absolute(tmp, exe) != OK:
+			upd_st = "fail"
+			return
+		_save_rec()
+		OS.create_process(exe, [])
+		get_tree().quit()
+		return
+	# 안드로이드 · 그 밖: 다운로드 링크를 열어요 (받은 apk를 눌러 설치)
+	OS.shell_open(upd_url)
+	upd_st = "open"
+
+func _upd_ui(vs: Vector2) -> void:
+	if upd_url == "":
+		if app_ver != "":
+			tx("버전 " + app_ver, Vector2(16, vs.y - 14), 12, Color(1, 1, 1, 0.3))
+		return
+	var r := Rect2(vs.x / 2.0 - 250, 18, 500, 58)
+	btns.append([r, "upd"])
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+	box(r, Color("#1c2a1a"), Color("#7be06a", 0.6 + 0.4 * pulse), 2.0, 12.0)
+	var t1 := "새 버전이 나왔어요!  눌러서 바로 업데이트"
+	var t2 := "지금 " + (app_ver if app_ver != "" else "?") + " → 새 버전 " + upd_new
+	match upd_st:
+		"dl":
+			var got := upd_rq.get_downloaded_bytes() if upd_rq != null else 0
+			var tot := upd_rq.get_body_size() if upd_rq != null else -1
+			var fr := clampf(float(got) / float(tot), 0.0, 1.0) if tot > 0 else 0.0
+			t1 = "새 버전 받는 중…  " + (str(int(fr * 100.0)) + "%" if tot > 0 else str(got / 1048576) + "MB")
+			t2 = "다 받으면 게임이 저절로 다시 켜져요"
+			draw_rect(Rect2(r.position + Vector2(12, 48), Vector2((r.size.x - 24) * fr, 4)), Color("#7be06a"))
+		"fail":
+			t1 = "업데이트 실패 · 다시 누르면 다운로드 페이지가 열려요"
+		"open":
+			t1 = "다운로드가 열렸어요 · 받은 파일을 눌러 설치해요"
+			t2 = "설치하면 기록은 그대로 남아요"
+	txc(t1, r.get_center().x, r.position.y + 26, 17, Color("#d8ffcc"), F())
+	txc(t2, r.get_center().x, r.position.y + 45, 12, Color(1, 1, 1, 0.6), FM())
