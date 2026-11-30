@@ -43,6 +43,7 @@ var cards: Array = []         # 지금 고르는 증강 카드
 var card_title := ""
 var card_rects: Array = []
 var card_t := 0.0
+var rerolls := 3
 var taken: Array = []         # 고른 증강 기록
 var spawn_acc := 0.0
 var next_elite := 45.0
@@ -128,6 +129,7 @@ func start(ch: String) -> void:
 	bolt_t = 8.0
 	nova_t = 15.0
 	revives = 0
+	rerolls = 3
 	mine_t = 8.0
 	pack_t = 6.0
 	syn = {}
@@ -926,6 +928,24 @@ func _open_cards(title: String, mn: int = 0) -> void:
 	card_title = title
 	card_t = 0.0
 
+func reroll(i: int) -> void:
+	if rerolls <= 0 or i < 0 or i >= cards.size():
+		return
+	rerolls -= 1
+	var keep := cards.duplicate()
+	var title := card_title
+	var old: Dictionary = cards[i]
+	for t in 8:
+		_open_cards(title)
+		var nc: Dictionary = cards[0]
+		if not keep.any(func(c): return c.ty == nc.ty and c.get("id", "") == nc.get("id", "")):
+			break
+	var nc: Dictionary = cards[0]
+	cards = keep
+	cards[i] = nc
+	card_t = 0.34
+	FX.append({"k": "ring", "p": P.p, "t": 0.3, "r": 40.0, "c": Color("#ffd76a")})
+
 func card_text(c: Dictionary) -> Array:
 	var r: int = c.r
 	var add: int = [1, 2, 3, 3][r]
@@ -1233,6 +1253,8 @@ func _press(id: String) -> void:
 		start(sel_char)
 	elif id.begins_with("card_"):
 		pick_card(int(id.substr(5)))
+	elif id.begins_with("reroll_"):
+		reroll(int(id.substr(7)))
 	elif id == "pause":
 		paused = true
 	elif id == "resume":
@@ -1270,14 +1292,21 @@ func _draw() -> void:
 	if scene == "end":
 		_end_ui(vs)
 
+const FONT_B := preload("res://fonts/NotoSansKR-Bold.otf")
+const FONT_K := preload("res://fonts/NotoSansKR-Black.otf")
+const FONT_M := preload("res://fonts/NotoSansKR-Medium.otf")
 func F() -> Font:
-	return ThemeDB.fallback_font
+	return FONT_B
+func FT() -> Font:
+	return FONT_K
+func FM() -> Font:
+	return FONT_M
 
 func tx(s: String, p: Vector2, sz: int, c: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
 	draw_string(F(), p, s, al, w, sz, c)
 
-func txc(s: String, cx: float, y: float, sz: int, c: Color) -> void:
-	draw_string(F(), Vector2(cx - 1000.0, y), s, HORIZONTAL_ALIGNMENT_CENTER, 2000.0, sz, c)
+func txc(s: String, cx: float, y: float, sz: int, c: Color, f: Font = null) -> void:
+	draw_string(f if f != null else F(), Vector2(cx - 1000.0, y), s, HORIZONTAL_ALIGNMENT_CENTER, 2000.0, sz, c)
 
 func box(r: Rect2, bg: Color, bd: Color = Color(0, 0, 0, 0), w := 2.0, rad := 12.0) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1526,7 +1555,7 @@ func _hud(vs: Vector2) -> void:
 	draw_rect(Rect2(0, 0, vs.x * clampf(xp / need(), 0.0, 1.0), 12), Color("#5ad8ff"))
 	tx("Lv " + str(lvl), Vector2(20, 38), 20, Color("#e6f6ff"))
 	var tl := maxf(0.0, T)
-	txc("%d:%02d" % [int(tl / 60.0), int(tl) % 60], vs.x / 2.0, 46, 30, Color.WHITE)
+	txc("%d:%02d" % [int(tl / 60.0), int(tl) % 60], vs.x / 2.0, 46, 30, Color.WHITE, FT())
 	txc("20:00 생존", vs.x / 2.0, 68, 13, Color(1, 1, 1, 0.45))
 	tx("처치 " + str(kills), Vector2(vs.x - 220, 38), 18, Color("#ffd0c0"), HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	button(Rect2(vs.x - 66, 20, 46, 40), "pause", "Ⅱ", false, 18)
@@ -1592,52 +1621,176 @@ func _hud(vs: Vector2) -> void:
 
 func _cards_ui(vs: Vector2) -> void:
 	var q := clampf(card_t * 3.0, 0.0, 1.0)
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.72 * q))
-	txc(card_title, vs.x / 2.0, vs.y * 0.2, 34, Color("#ffe26a"))
-	txc("증강을 하나 골라요" + ("" if touch_ui else "  (1 · 2 · 3)"), vs.x / 2.0, vs.y * 0.2 + 32, 16, Color(1, 1, 1, 0.6))
-	var cw := minf(250.0, (vs.x - 80.0) / 3.0 - 16.0)
-	var ch := 330.0
-	var x0 := vs.x / 2.0 - (cw * 3.0 + 32.0) / 2.0
-	for i in cards.size():
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.74 * q))
+	txc(card_title, vs.x / 2.0, vs.y * 0.14, 40, Color("#ffe9a0"), FT())
+	txc("증강을 하나 골라요" + ("" if touch_ui else "  (1 · 2 · 3)"), vs.x / 2.0, vs.y * 0.14 + 34, 17, Color(1, 1, 1, 0.6), FM())
+	var n := cards.size()
+	var cw := minf(270.0, (vs.x - 60.0) / n - 22.0)
+	var ch := minf(400.0, vs.y * 0.56)
+	var gap := 22.0
+	var x0 := vs.x / 2.0 - (cw * n + gap * (n - 1)) / 2.0
+	var y0 := vs.y * 0.22
+	var mp := get_viewport().get_mouse_position()
+	for i in n:
 		var c: Dictionary = cards[i]
 		var info := card_text(c)
-		var rc := Color(D.RAR[int(c.r)].c)
-		var r := Rect2(x0 + i * (cw + 16.0), vs.y * 0.28 + (1.0 - ease(clampf(card_t * 3.0 - i * 0.2, 0.0, 1.0), 0.4)) * 50.0, cw, ch)
+		var tier: int = int(c.r)
+		var rc := Color(D.RAR[tier].c)
+		var up := (1.0 - ease(clampf(card_t * 3.0 - i * 0.2, 0.0, 1.0), 0.4)) * 50.0
+		var r := Rect2(x0 + i * (cw + gap), y0 + up, cw, ch)
+		var hv := r.has_point(mp) and not touch_ui
+		if hv:
+			r = r.grow(6.0)
 		btns.append([r, "card_" + str(i)])
-		box(r, Color("#121a26"), rc, 3.0 if c.r >= 1 else 2.0, 16.0)
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 8)), rc)
-		txc(D.RAR[int(c.r)].n + " · " + info[0], r.get_center().x, r.position.y + 38, 15, rc)
-		# 그림
-		var ic := r.position + Vector2(cw / 2.0, 120)
-		draw_circle(ic, 46, Color(rc, 0.12))
+		_card_frame(r, tier, hv)
+		# 아이콘
+		var ic := r.position + Vector2(r.size.x / 2.0, r.size.y * 0.27)
+		draw_circle(ic, minf(64.0, cw * 0.24), Color(1, 1, 1, 0.045))
+		var icol := rc
+		if tier == 2:
+			icol = Color.from_hsv(fmod(T * 0.08 + 0.75, 1.0), 0.35, 1.0)
 		match c.ty:
 			"b": bot_art(ic, c.id, -PI / 2.0, 2.6, Color(D.BOTS[c.id].col))
-			"w":
-				var col := Color(D.WEAPONS[c.id].col)
-				draw_circle(ic, 22, Color(col, 0.35))
-				draw_circle(ic, 12, col)
-			"s":
-				draw_colored_polygon(PackedVector2Array([ic + Vector2(0, -26), ic + Vector2(22, 4), ic + Vector2(8, 4), ic + Vector2(8, 26), ic + Vector2(-8, 26), ic + Vector2(-8, 4), ic + Vector2(-22, 4)]), Color("#9fe0b0"))
-			"c": bot_art(ic, P.ch, -PI / 2.0, 2.2, Color(D.CHARS[P.ch].col))
+			"w": _wicon(ic, c.id, icol)
+			"s": _sicon(ic, icol)
+			"c": bot_art(ic, P.ch, -PI / 2.0, 2.3, Color(D.CHARS[P.ch].col))
 			"L":
 				var st := PackedVector2Array()
 				for k in 10:
-					st.append(ic + Vector2.from_angle(k * PI / 5.0 - PI / 2.0 + T) * (30.0 if k % 2 == 0 else 13.0))
-				draw_colored_polygon(st, Color("#ffcc33"))
+					st.append(ic + Vector2.from_angle(k * PI / 5.0 - PI / 2.0 + T * 0.6) * (40.0 if k % 2 == 0 else 17.0))
+				draw_colored_polygon(st, icol)
 			_:
-				draw_rect(Rect2(ic - Vector2(5, 18), Vector2(10, 36)), Color("#e83a4a"))
-				draw_rect(Rect2(ic - Vector2(18, 5), Vector2(36, 10)), Color("#e83a4a"))
-		txc(info[1], r.get_center().x, r.position.y + 210, 21, Color.WHITE)
-		draw_multiline_string(F(), Vector2(r.position.x + 12, r.position.y + 240), info[2], HORIZONTAL_ALIGNMENT_CENTER, cw - 24, 14, 3, Color(1, 1, 1, 0.75))
+				draw_rect(Rect2(ic - Vector2(6, 22), Vector2(12, 44)), Color("#e83a4a"))
+				draw_rect(Rect2(ic - Vector2(22, 6), Vector2(44, 12)), Color("#e83a4a"))
+		# 이름 · 칩 · 설명
+		var ny := r.position.y + r.size.y * 0.53
+		txc(info[1], r.get_center().x, ny, 25 if info[1].length() < 9 else 21, Color.WHITE, FT())
+		var chips: Array = []
 		if info[3] != "":
-			var tg: Dictionary = D.TAGS[info[3]]
-			var tb := Rect2(r.get_center().x - 50, r.end.y - 48, 100, 28)
-			box(tb, Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 0.0, 14.0)
-			txc(tg.n, tb.get_center().x, tb.get_center().y + 5, 14, Color(tg.c))
+			chips.append([D.TAGS[info[3]].n.substr(2), Color(D.TAGS[info[3]].c)])
+		chips.append([info[0], rc])
+		var cwid := 74.0
+		var cx := r.get_center().x - (chips.size() * (cwid + 8.0) - 8.0) / 2.0
+		for chp in chips:
+			var cr := Rect2(cx, ny + 14, cwid, 24)
+			box(cr, Color(1, 1, 1, 0.07), Color(chp[1], 0.9), 1.5, 6.0)
+			txc(chp[0], cr.get_center().x, cr.get_center().y + 5, 13, chp[1], F())
+			cx += cwid + 8.0
+		draw_multiline_string(FM(), Vector2(r.position.x + 30, ny + 70), info[2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 15, 4, Color(0.88, 0.92, 0.95, 0.9))
+		txc(D.RAR[tier].n, r.get_center().x, r.end.y - 30, 14, rc, F())
+		# 카드 바꾸기
+		if rerolls > 0:
+			var rb := Rect2(r.get_center().x - 32, r.end.y + 14, 64, 40)
+			btns.append([rb, "reroll_" + str(i)])
+			box(rb, Color("#2a2010"), Color("#c9a255"), 2.0, 8.0)
+			draw_arc(rb.get_center(), 10, 0.5, 5.6, 16, Color("#ffd76a"), 3.0)
+			var tip := rb.get_center() + Vector2.from_angle(0.5) * 10.0
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -2), tip + Vector2(5, -6), tip + Vector2(2, 5)]), Color("#ffd76a"))
+	if rerolls > 0:
+		txc("↻ 카드 바꾸기 · 남은 횟수 " + str(rerolls), vs.x / 2.0, y0 + ch + 92, 15, Color(1, 1, 1, 0.55), FM())
+
+# 롤 증강처럼 등급별 테두리 (실버 · 골드 · 프리즘 · 전설)
+const FRAME := [["#eef1f5", "#8a94a2", "#dfe4ea", "#6a7482"], ["#fff1b0", "#c9962e", "#ffe08a", "#8a5a14"], [], ["#7ff0ff", "#1a6aa8", "#ffcc66", "#ff5a3a"]]
+
+func _fcol(tier: int, s: float) -> Color:
+	if tier == 2:
+		return Color.from_hsv(fmod(s * 0.9 + T * 0.12, 1.0), 0.32, 1.0)
+	var st: Array = FRAME[tier]
+	var x := clampf(s, 0.0, 1.0) * (st.size() - 1)
+	var i := mini(int(x), st.size() - 2)
+	return Color(st[i]).lerp(Color(st[i + 1]), x - i)
+
+func _rrect(r: Rect2, rad: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	var cs := [[r.end.x - rad, r.position.y + rad, -PI / 2.0], [r.end.x - rad, r.end.y - rad, 0.0], [r.position.x + rad, r.end.y - rad, PI / 2.0], [r.position.x + rad, r.position.y + rad, PI]]
+	for c in cs:
+		for k in 7:
+			p.append(Vector2(c[0], c[1]) + Vector2.from_angle(c[2] + k * PI / 12.0) * rad)
+	return p
+
+func _card_frame(r: Rect2, tier: int, hv: bool) -> void:
+	var fs := func(p: Vector2) -> float: return ((p.x - r.position.x) / r.size.x * 0.6 + (p.y - r.position.y) / r.size.y) / 1.6
+	var gc: Color = Color(D.RAR[tier].c)
+	# 바깥 빛
+	for k in 4:
+		var g := r.grow(4.0 + k * 5.0)
+		draw_colored_polygon(_rrect(g, 22.0 + k * 5.0), Color(gc, (0.10 if tier >= 1 else 0.05) * (1.0 if not hv else 1.6) * (1.0 - k * 0.22)))
+	# 테두리 (그라데이션)
+	var op := _rrect(r, 20.0)
+	var oc := PackedColorArray()
+	for p in op:
+		oc.append(_fcol(tier, fs.call(p)))
+	draw_polygon(op, oc)
+	# 안쪽 판
+	var ir := r.grow(-9.0)
+	var ip := _rrect(ir, 14.0)
+	var icc := PackedColorArray()
+	for p in ip:
+		icc.append(Color("#17282c").lerp(Color("#0a1216"), (p.y - ir.position.y) / ir.size.y))
+	draw_polygon(ip, icc)
+	if tier == 2:
+		for k in 9:
+			var xt := ir.position.x + 30.0 + k * (ir.size.x - 20.0) / 8.0 + fmod(T * 30.0, 30.0)
+			var a := Vector2(clampf(xt, ir.position.x + 4, ir.end.x - 4), ir.position.y + 6)
+			var b := Vector2(clampf(xt - ir.size.y * 0.5, ir.position.x + 4, ir.end.x - 4), ir.end.y - 6)
+			draw_line(a, b, Color.from_hsv(fmod(k * 0.11 + T * 0.1, 1.0), 0.5, 1.0, 0.07), 14.0)
+	if tier == 3:
+		for k in 5:
+			draw_circle(r.position + Vector2(r.size.x / 2.0, r.size.y * 0.27), 40.0 + k * 22.0, Color(0.35, 0.85, 1.0, 0.05))
+	# 안쪽 장식선 · 모서리 다이아
+	var lr := r.grow(-19.0)
+	var lp := _rrect(lr, 8.0)
+	lp.append(lp[0])
+	var lc := PackedColorArray()
+	for p in lp:
+		lc.append(Color(_fcol(tier, fs.call(p)), 0.8))
+	draw_polyline_colors(lp, lc, 1.5)
+	for cpt in [lr.position, Vector2(lr.end.x, lr.position.y), Vector2(lr.position.x, lr.end.y), lr.end]:
+		var col := _fcol(tier, fs.call(cpt))
+		draw_colored_polygon(PackedVector2Array([cpt + Vector2(0, -7), cpt + Vector2(7, 0), cpt + Vector2(0, 7), cpt + Vector2(-7, 0)]), col)
+
+func _wicon(c: Vector2, id: String, col: Color) -> void:
+	match id:
+		"blade":
+			for k in 3:
+				var a := T * 2.0 + k * TAU / 3.0
+				draw_colored_polygon(PackedVector2Array([c + Vector2.from_angle(a) * 46.0, c + Vector2.from_angle(a + 0.25) * 18.0, c + Vector2.from_angle(a - 0.25) * 18.0]), col)
+			draw_circle(c, 12, col)
+		"rifle", "laser":
+			draw_rect(Rect2(c + Vector2(-38, -10), Vector2(64, 20)), col)
+			draw_rect(Rect2(c + Vector2(26, -5), Vector2(16, 10)), col)
+			if id == "laser":
+				draw_line(c + Vector2(42, 0), c + Vector2(60, 0), Color(col, 0.6), 6.0)
+		"chain":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(10, -48), c + Vector2(-22, 4), c + Vector2(2, 4), c + Vector2(-10, 48), c + Vector2(26, -8), c + Vector2(2, -8)]), col)
+		"aura", "pulse":
+			for k in 3:
+				draw_arc(c, 14.0 + k * 14.0, 0, TAU, 32, Color(col, 1.0 - k * 0.25), 6.0)
+		"missile":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -46), c + Vector2(14, -18), c + Vector2(14, 24), c + Vector2(-14, 24), c + Vector2(-14, -18)]), col)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 24), c + Vector2(8, 24), c + Vector2(0, 46)]), Color("#ff7a3a"))
+		"shard", "pick":
+			for k in 5:
+				var a := k * TAU / 5.0 - PI / 2.0
+				draw_colored_polygon(PackedVector2Array([c + Vector2.from_angle(a) * 46.0, c + Vector2.from_angle(a + 0.3) * 14.0, c, c + Vector2.from_angle(a - 0.3) * 14.0]), col)
+		"sat":
+			draw_circle(c, 18, col)
+			draw_arc(c, 38, 0, TAU, 32, Color(col, 0.7), 4.0)
+			draw_circle(c + Vector2.from_angle(T * 2.0) * 38.0, 8, col)
+		"boom":
+			draw_arc(c, 34, -0.4, PI + 0.4, 20, col, 14.0)
+		"mine":
+			draw_circle(c, 26, col)
+			draw_circle(c, 12, Color("#0a1216"))
+			for k in 6:
+				draw_line(c + Vector2.from_angle(k * TAU / 6.0) * 28.0, c + Vector2.from_angle(k * TAU / 6.0) * 42.0, col, 5.0)
+
+func _sicon(c: Vector2, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -44), c + Vector2(34, -4), c + Vector2(12, -4), c + Vector2(12, 40), c + Vector2(-12, 40), c + Vector2(-12, -4), c + Vector2(-34, -4)]), col)
 
 func _pause_ui(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.6))
-	txc("일시정지", vs.x / 2.0, vs.y * 0.3, 40, Color.WHITE)
+	txc("일시정지", vs.x / 2.0, vs.y * 0.3, 42, Color.WHITE, FT())
 	var y := vs.y * 0.38
 	for t in taken:
 		pass
@@ -1651,9 +1804,9 @@ func _end_ui(vs: Vector2) -> void:
 	var a := clampf(end_t * 2.0, 0.0, 1.0)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.8 * a))
 	if won:
-		txc("생존 성공!", vs.x / 2.0, vs.y * 0.24, 64, Color(1.0, 0.91, 0.6, a))
+		txc("생존 성공!", vs.x / 2.0, vs.y * 0.24, 66, Color(1.0, 0.91, 0.6, a), FT())
 	else:
-		txc("쓰러졌어요", vs.x / 2.0, vs.y * 0.24, 64, Color(1.0, 0.42, 0.36, a))
+		txc("쓰러졌어요", vs.x / 2.0, vs.y * 0.24, 66, Color(1.0, 0.42, 0.36, a), FT())
 	var s := "%d:%02d 생존 · Lv %d · 처치 %d · 동료 %d대" % [int(T / 60.0), int(T) % 60, lvl, kills, SQ.size()]
 	txc(s, vs.x / 2.0, vs.y * 0.24 + 44, 20, Color(1, 1, 1, a))
 	# 고른 증강
@@ -1690,7 +1843,7 @@ func _lobby(vs: Vector2) -> void:
 		var y := fmod(i * 211.0, vs.y)
 		draw_circle(Vector2(x, y), 1.0 + (i % 3) * 0.5, Color(1, 1, 1, 0.25 + 0.45 * absf(sin(t * 1.5 + i))))
 	txc("Soroma Games", vs.x / 2.0, 70, 16, Color("#9fb0c0"))
-	txc("KROMA", vs.x / 2.0, 140, 76, Color("#e6f6ff"))
+	txc("KROMA", vs.x / 2.0, 140, 80, Color("#e6f6ff"), FT())
 	var pts := PackedVector2Array()
 	for k in 61:
 		var x := vs.x / 2.0 - 240.0 + k * 8.0
@@ -1711,15 +1864,15 @@ func _lobby(vs: Vector2) -> void:
 		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
 		txc(C.role, r.get_center().x, r.position.y + 28, 14, Color(C.col))
 		bot_art(r.position + Vector2(cw / 2.0, 92), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 3.0 if on else 2.6, Color(C.col))
-		txc(C.n, r.get_center().x, r.position.y + 160, 24, Color.WHITE)
-		draw_multiline_string(F(), Vector2(r.position.x + 10, r.position.y + 186), C.p, HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
+		txc(C.n, r.get_center().x, r.position.y + 160, 25, Color.WHITE, FT())
+		draw_multiline_string(FM(), Vector2(r.position.x + 10, r.position.y + 186), C.p, HORIZONTAL_ALIGNMENT_CENTER, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
 		txc("시작 무기 · " + D.WEAPONS[C.w].n, r.get_center().x, r.end.y - 34, 13, Color("#9fb0c0"))
 		var R: Dictionary = REC.get(id, {})
 		if R.has("best"):
 			txc("최고 %d:%02d" % [int(float(R.best) / 60.0), int(R.best) % 60], r.get_center().x, r.end.y - 14, 12, Color("#ffd76a"))
 	var C: Dictionary = D.CHARS[sel_char]
 	txc(C.n + " · " + C.tip, vs.x / 2.0, 556, 16, Color(C.col))
-	button(Rect2(vs.x / 2.0 - 150, 580, 300, 64), "go", "출격", true, 26)
+	button(Rect2(vs.x / 2.0 - 150, 580, 300, 64), "go", "출격", true, 28)
 	txc("WASD · 방향키 · 마우스 누르고 있기로 이동  ·  공격은 자동" if not touch_ui else "화면을 누르고 끌어서 이동 · 공격은 자동", vs.x / 2.0, 672, 14, Color(1, 1, 1, 0.45))
 
 # ═════════ 자동 점검 (--selftest) ═════════
@@ -1767,6 +1920,8 @@ func _selftest() -> void:
 		print("SELFTEST ", ch, " T=", int(T), " E=", E.size(), " Lv=", lvl, " kills=", kills, " squad=", SQ.size(), " hp=", int(P.hp))
 		await _shot("01_game_" + ch)
 		_open_cards("레벨 업!")
+		reroll(1)
+		card_t = 2.0
 		await _shot("02_cards_" + ch)
 		cards = []
 	_end(true)
