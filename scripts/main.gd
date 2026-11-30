@@ -728,6 +728,15 @@ func _weapons(dt: float) -> void:
 					hurt(e, (10.0 + 5.0 * L) * dm * dt, "burn")
 					if syn_n("fire") >= 3:
 						e.burn = maxf(e.burn, 1.0)
+			"rifle":
+				var rngv: float = 420.0 * (1.0 + 0.4 * P.focus) * (1.2 if CA.has("s_rng") else 1.0)
+				if _wcd("rifle", 0.5 * (1.0 - 0.06 * L), dt):
+					var tg = nearest(P.p, rngv)
+					if tg != null:
+						var n := 1 + L / 4
+						var dir: Vector2 = ((tg.p as Vector2) - P.p).normalized()
+						for i in n:
+							_shoot(P.p, dir.rotated((i - (n - 1) / 2.0) * 0.12) * 760.0, (9.0 + 3.0 * L) * dm, {"col": Color("#bff7fb"), "life": rngv / 760.0 + 0.1})
 			"missile":
 				if _wcd("missile", 1.2 - 0.1 * L, dt):
 					for i in 1 + L / 2:
