@@ -575,7 +575,6 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	if src == "atk" or src == "w" or src == "p":
 		if syn_n("fire") >= 3:
 			e.burn = maxf(e.burn, 3.0)
-			_sfx("burn", -12.0, 0.3)
 		if syn_n("ice") >= 3:
 			e.slow = maxf(e.slow, 1.5)
 		if syn_n("ice") >= 5 and rng.randf() < 0.1:
@@ -1768,6 +1767,7 @@ func sell(id: String) -> void:
 			"rage": ST.rage_need = int(ST.rage_need) + 1
 			"exec": ST.exec = 0.0
 			_: add_stat(it.k, -float(it.v))
+		_item_bonus(it, -1.0)
 	if str(it.k) == "hp":
 		P.hp = clampf(P.hp, 1.0, P.mh)
 	INV.erase(id)
@@ -1810,7 +1810,30 @@ func buy(id: String) -> void:
 		pass
 	else:
 		add_stat(it.k, it.v)
+	_item_bonus(it, 1.0)
 	FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 70.0, "c": Color(it.col)})
+
+# 아이템 부가 효과 (끼워팔기 능력치)
+func _item_bonus(it: Dictionary, sg: float) -> void:
+	var b: Dictionary = it.get("b", {})
+	for k in b:
+		match str(k):
+			"reflect": ST.reflect += float(b[k]) * sg
+			_: add_stat(k, float(b[k]) * sg)
+
+const BONUS_N := {"ad": ["공격력", "%"], "ap": ["마법력", "%"], "aspd": ["공격 속도", "%"], "crit": ["치명타", "%"], "critd": ["치명 피해", "%"], "spd": ["이동 속도", "%"],
+	"hp": ["체력", ""], "armor": ["방어", ""], "dodge": ["회피", "%"], "regen": ["초당 회복", ""], "cd": ["쿨타임", "%"], "ls": ["흡혈", "%"], "reflect": ["반사", "%"], "goldm": ["골드", "%"]}
+func _bonus_txt(id: String, lv: int) -> String:
+	var b: Dictionary = D.ITEMS[id].get("b", {})
+	var o: Array = []
+	for k in b:
+		if scene == "game" and (D.NOSTAT[P.ch] as Array).has(k):
+			continue
+		var nm: Array = BONUS_N.get(k, [str(k), ""])
+		var v: float = float(b[k]) * maxi(lv, 1)
+		var vs2: String = (str(int(round(v * 100.0))) if nm[1] == "%" else (String.num(v, 1) if v < 10.0 and v != round(v) else str(int(round(v)))))
+		o.append(nm[0] + " " + ("-" if k == "cd" else "+") + vs2 + nm[1])
+	return " · ".join(o)
 
 # ═════════ 진행 ═════════
 func _physics_process(dt: float) -> void:
@@ -1847,6 +1870,10 @@ func step(dt: float) -> void:
 		_run_save()
 	_grid_build()
 	_input_move()
+	var stz: bool = float(P.get("stasis", 0.0)) > 0.0
+	if stz:
+		P.stasis = float(P.stasis) - dt
+		mv = Vector2.ZERO
 	var sp = max_speed()
 	P.spd_now = sp if mv.length() > 0.1 else 0.0
 	P.p += mv * sp * dt
@@ -1871,8 +1898,9 @@ func step(dt: float) -> void:
 	cur_src = "passive"
 	_passives(dt)
 	cur_src = "atk"
-	_basic(dt)
-	_weapons(dt)
+	if not stz:
+		_basic(dt)
+		_weapons(dt)
 	cur_src = "squad"
 	_squad(dt)
 	cur_src = ""
@@ -3848,6 +3876,11 @@ func use_act(i: int) -> void:
 			tslow_t = 6.0 + 2.0 * (lv - 1)
 			FX.append({"k": "ring", "p": P.p, "t": 0.9, "r": 1200.0, "c": col})
 			_sfx("freeze", -2.0)
+		"ac_proc":
+			P.stasis = 2.5 + 0.5 * (lv - 1)
+			P.inv = maxf(float(P.get("inv", 0.0)), float(P.stasis))
+			FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 90.0, "c": col})
+			_sfx("freeze", -4.0, 0.7)
 		"ac_bomb":
 			var L2 = near(P.p, 700.0)
 			L2.shuffle()
@@ -4363,6 +4396,10 @@ func _world(vs: Vector2) -> void:
 	if not SKd.is_empty():
 		skin_decor(P.p, face.angle(), HERO_S, SKd, skin_id, Time.get_ticks_msec() * 0.001, false)
 	bot_art(P.p, P.ch, face.angle(), HERO_S, Color("#ffffff") if P.hurt_t > 0.0 else Color(C.col), 1, SKd)
+	if float(P.get("stasis", 0.0)) > 0.0:
+		draw_circle(P.p, 38.0, Color(1.0, 0.82, 0.35, 0.45))
+		draw_arc(P.p, 38.0, 0, TAU, 40, Color("#fff1a8"), 3.0, true)
+		draw_arc(P.p, 44.0, tq * 2.0, tq * 2.0 + PI, 24, Color(1.0, 0.85, 0.4, 0.7), 2.0, true)
 	if not SKd.is_empty():
 		skin_decor(P.p, face.angle(), HERO_S, SKd, skin_id, Time.get_ticks_msec() * 0.001, true)
 	for k in int(AW.lv):
@@ -5037,12 +5074,17 @@ const SHOP_TAB = [["all", "전체"], ["atk", "공격"], ["mag", "마법"], ["def
 const SHOP_CAT = {"it_ad": "atk", "it_as": "atk", "it_cr": "atk", "it_cd": "atk", "it_exe": "atk", "it_brs": "atk", "it_ap": "mag", "it_cdr": "mag", "it_pen": "mag", "it_lens": "mag",
 	"it_hp": "def", "it_ar": "def", "it_rf": "def", "it_rage": "def", "it_rg": "def", "it_shd": "def", "it_nano": "def", "it_iner": "def",
 	"it_sp": "util", "it_dg": "util", "it_ls": "util", "it_xp": "util", "it_cmd": "util", "it_gold": "util",
-	"ac_heal": "act", "ac_emp": "act", "ac_blink": "act", "ac_time": "act", "ac_bomb": "act"}
+	"ac_heal": "act", "ac_emp": "act", "ac_blink": "act", "ac_time": "act", "ac_bomb": "act", "ac_proc": "act",
+	"it_bulw": "def", "it_rail": "atk", "it_ghil": "util", "it_turbo": "util", "it_tail": "atk", "it_drill": "atk", "it_vein": "util", "it_pulse": "def", "it_cell": "def"}
 var shop_q = ""
 var hud_tip = ""
 var shop_le: LineEdit
 
 func _item_desc(id: String, lv: int) -> String:
+	var bt := _bonus_txt(id, lv)
+	return _item_desc0(id, lv) + ("\n부가: " + bt if bt != "" else "")
+
+func _item_desc0(id: String, lv: int) -> String:
 	var it: Dictionary = D.ITEMS[id]
 	var e: float = eff(it.k) if it.k != "rage" else 1.0
 	var v: float = float(it.v) * e * maxi(lv, 1)
@@ -5079,6 +5121,7 @@ func _item_desc(id: String, lv: int) -> String:
 				"ac_emp": ex = "주변 적을 " + String.num(1.5 + 0.5 * (maxi(lv, 1) - 1), 1) + "초 기절시키고 감전 피해를 줍니다."
 				"ac_blink": ex = "이동 방향으로 순간이동하고 1초 동안 피해를 받지 않습니다."
 				"ac_time": ex = str(6 + 2 * (maxi(lv, 1) - 1)) + "초 동안 모든 적이 50% 느려집니다."
+				"ac_proc": ex = String.num(2.5 + 0.5 * (maxi(lv, 1) - 1), 1) + "초 동안 몸이 굳어 움직이거나 공격할 수 없지만 어떤 피해도 받지 않습니다."
 				"ac_bomb": ex = "주변 적 " + str(12 + 4 * (maxi(lv, 1) - 1)) + "명에게 궤도 폭격을 떨어뜨립니다."
 			return ex + " (재사용 " + str(int(cdv)) + "초 · " + ("Q / E 키 또는 버튼" if not touch_ui else "화면 버튼") + ")"
 	return it.d
@@ -5168,7 +5211,7 @@ func _shop_ui(vs: Vector2) -> void:
 		var mx: int = int(it.get("max", 3))
 		item_tile(Rect2(dr.position + Vector2(20, 20), Vector2(84, 84)), shop_sel, lv, false, false)
 		tx(it.n, dr.position + Vector2(120, 50), 22, Color.WHITE)
-		tx({"atk": "공격", "mag": "마법", "def": "방어", "util": "유틸", "act": "사용 아이템"}[SHOP_CAT.get(shop_sel, "util")] + "  ·  " + str(lv) + " / " + str(mx) + "단계", dr.position + Vector2(120, 76), 13, Color(it.col))
+		tx(("전용 · " if it.has("only") else "") + {"atk": "공격", "mag": "마법", "def": "방어", "util": "유틸", "act": "사용 아이템"}[SHOP_CAT.get(shop_sel, "util")] + "  ·  " + str(lv) + " / " + str(mx) + "단계", dr.position + Vector2(120, 76), 13, Color(it.col))
 		if eff(it.k) > 1.0:
 			tx("★ 특화 능력 · 효과 1.5배", dr.position + Vector2(120, 98), 12, Color("#ffd76a"))
 		var yy := dr.position.y + 140.0
@@ -7873,7 +7916,7 @@ func item_icon(c: Vector2, id: String, sc: float) -> void:
 	var W := Color(1, 1, 1, 0.75)
 	draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * sc, 0.0, c))
 	var tm := Time.get_ticks_msec() * 0.001
-	match id:
+	match {"it_bulw": "it_ar", "it_rail": "it_cd", "it_ghil": "it_dg", "it_turbo": "it_sp", "it_tail": "it_as", "it_drill": "it_ad", "it_vein": "it_xp", "it_pulse": "it_nano", "it_cell": "it_rg"}.get(id, id):
 		"it_ad":  # 탄두: 황동 탄피 + 구리 탄두
 			_ipg([Vector2(-6, 12), Vector2(-6, 0), Vector2(6, 0), Vector2(6, 12)], Color("#6a4a14"))
 			_ipg([Vector2(-5, 11), Vector2(-5, 1), Vector2(5, 1), Vector2(5, 11)], Color("#d8a83a"))
@@ -8089,6 +8132,13 @@ func item_icon(c: Vector2, id: String, sc: float) -> void:
 			_ipg([Vector2(-6 * sand, 10.5), Vector2(6 * sand, 10.5), Vector2(0, 10.5 - 8.0 * sand)], col)
 			draw_rect(Rect2(-9, -13.5, 18, 2.5), Color("#c9a23a"))
 			draw_rect(Rect2(-9, 11, 18, 2.5), Color("#c9a23a"))
+		"ac_proc":  # 프로세서: 금빛 칩 + 핀
+			for k in 4:
+				draw_line(Vector2(-12, -6 + k * 4), Vector2(12, -6 + k * 4), Color("#8a6a1a"), 1.5)
+				draw_line(Vector2(-6 + k * 4, -12), Vector2(-6 + k * 4, 12), Color("#8a6a1a"), 1.5)
+			draw_rect(Rect2(-9, -9, 18, 18), K)
+			draw_rect(Rect2(-7.5, -7.5, 15, 15), col)
+			draw_rect(Rect2(-4, -4, 8, 8), Color(L, 0.6 + 0.4 * sin(tm * 4.0)))
 		"ac_bomb":  # 궤도 폭격: 위성 + 빔
 			draw_line(Vector2(0, -2), Vector2(0, 13), Color(col, 0.5 + 0.4 * sin(tm * 10.0)), 3.0)
 			draw_rect(Rect2(-12, -9, 7, 5), Color("#5a8ad8"))
