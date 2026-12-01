@@ -107,6 +107,7 @@ var skin_prev = ""
 var theme_prev = ""
 var sbox_res = {}
 var sbox_t = -99.0
+var sbox_multi: Array = []
 var rob_sel = ""
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
@@ -2232,6 +2233,12 @@ func _press(id: String) -> void:
 	elif id == "box_open":
 		if Time.get_ticks_msec() * 0.001 - sbox_t > 1.6:
 			_box_open()
+	elif id == "box5_open":
+		if Time.get_ticks_msec() * 0.001 - sbox_t > 1.6:
+			_box5_open()
+	elif id == "tbox_open":
+		if Time.get_ticks_msec() * 0.001 - sbox_t > 1.6:
+			_tbox_open()
 	elif id == "daily_go":
 		_daily_start()
 	elif id == "tut_skip":
@@ -2927,7 +2934,27 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 	if opening and bt >= 1.0:
 		var q := clampf((bt - 1.0) / 0.6, 0.0, 1.0)
 		draw_circle(c, 40.0 + q * 300.0, Color(1, 1, 1, 0.5 * (1.0 - q)))
-	if not sbox_res.is_empty() and bt >= 1.2:
+	if sbox_multi.size() > 1 and bt >= 1.2:
+		for i in sbox_multi.size():
+			var R: Dictionary = sbox_multi[i]
+			var rc := Color(R.c)
+			var r := Rect2(c.x - 390 + i * 158, c.y - 120, 148, 220)
+			box(r, Color(rc.darkened(0.85), 0.95), rc, 2.5, 12.0)
+			txc(str(R.tier), r.get_center().x, r.position.y + 24, 11, rc, F())
+			var ic := r.get_center() + Vector2(0, -12)
+			if R.k == "skin":
+				var sk := _skin_of(R.id)
+				var och: String = D.CHAR_ORDER[i]
+				skin_decor(ic, -PI / 2.0, 1.6, sk, R.id, t, false)
+				bot_art(ic, och, -PI / 2.0, 1.6, Color(D.CHARS[och].col), 1, sk)
+				skin_decor(ic, -PI / 2.0, 1.6, sk, R.id, t, true)
+			elif R.k == "theme":
+				_theme_scene(Rect2(ic - Vector2(60, 34), Vector2(120, 68)), _th_of(R.id), t, 0.4, 1)
+			else:
+				_cry_icon(ic, 24.0)
+			wtxt(F(), r.position.x + 6, r.end.y - 52, str(R.n), r.size.x - 12, 14, 2, Color.WHITE)
+			txc("이미 있음 · 결정 반환" if str(R.sub).begins_with("이미") else ("새로 얻음!" if R.k != "cry" else ""), r.get_center().x, r.end.y - 12, 11, Color(1, 1, 1, 0.6), F())
+	elif not sbox_res.is_empty() and bt >= 1.2:
 		var rc := Color(sbox_res.c)
 		var r := Rect2(c.x - 220, c.y - 130, 440, 260)
 		box(r, Color(rc.darkened(0.85), 0.95), rc, 3.0, 16.0)
@@ -2954,6 +2981,22 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 		bot_art(rc2.position + Vector2(34, 33), id, -PI / 2.0, 1.2, Color(D.CHARS[id].col), 1, {})
 		tx(D.CHARS[id].n, rc2.position + Vector2(62, 38), 13, Color.WHITE if on else Color(1, 1, 1, 0.6))
 	var tok := int(REC.get("box_tok", 0))
+	# 5종 세트 상자 · 테마 상자
+	var b5 := Rect2(c.x - 300, 540, 290, 54)
+	var can5: bool = cry() >= D.BOX5_PRICE and not opening
+	btns.append([b5, "box5_open"])
+	box(b5, Color("#5af0ff", 0.85) if can5 else Color(1, 1, 1, 0.06), Color("#d8ffff") if can5 else Color(0, 0, 0, 0), 2.0, 12.0)
+	txc("5종 세트 상자  (로봇마다 1개 · 20% 할인)", b5.get_center().x, b5.position.y + 21, 12, Color("#06202a") if can5 else Color(1, 1, 1, 0.4), F())
+	_cry_icon(b5.position + Vector2(112, 38), 7.0)
+	txc(str(D.BOX5_PRICE), b5.get_center().x + 10, b5.position.y + 44, 16, Color("#06202a") if can5 else Color(1, 1, 1, 0.4), F())
+	var left := D.THEMES.keys().filter(func(k): return not owns_theme(k)).size()
+	var bt2 := Rect2(c.x + 10, 540, 290, 54)
+	var cant: bool = cry() >= D.TBOX_PRICE and not opening and left > 0
+	btns.append([bt2, "tbox_open"])
+	box(bt2, Color("#c08cff", 0.85) if cant else Color(1, 1, 1, 0.06), Color("#f0e0ff") if cant else Color(0, 0, 0, 0), 2.0, 12.0)
+	txc("테마 상자  (안 가진 테마만 · 남은 " + str(left) + "개)", bt2.get_center().x, bt2.position.y + 21, 12, Color("#1a0a2a") if cant else Color(1, 1, 1, 0.4), F())
+	_cry_icon(bt2.position + Vector2(118, 38), 7.0)
+	txc(str(D.TBOX_PRICE), bt2.get_center().x + 10, bt2.position.y + 44, 16, Color("#1a0a2a") if cant else Color(1, 1, 1, 0.4), F())
 	var b := Rect2(c.x - 140, 470, 280, 60)
 	var can: bool = (tok > 0 or cry() >= D.BOX_PRICE) and not opening
 	btns.append([b, "box_open"])
@@ -2963,13 +3006,19 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 	else:
 		_cry_icon(b.position + Vector2(64, 30), 11.0)
 		txc("열기  " + str(D.BOX_PRICE), b.get_center().x + 14, b.get_center().y + 8, 22, Color("#2a1a02") if can else Color(1, 1, 1, 0.4), F())
-	txc("확률: 고른 로봇 스킨 25% (한정 · 걸작 · 크로) · 테마 35% · 크로마 결정 40% (200~900)  ·  이미 가진 게 나오면 가격의 절반을 결정으로 돌려줘요", vs.x / 2.0, 556, 13, Color(1, 1, 1, 0.45), FM())
+	txc("소로 상자 확률: 고른 로봇 스킨 25% (한정 · 걸작 · 크로) · 테마 35% · 크로마 결정 40% (200~900)  ·  이미 가진 게 나오면 가격의 절반을 돌려줘요", vs.x / 2.0, 616, 12, Color(1, 1, 1, 0.45), FM())
 
-func _box_open() -> void:
-	if int(REC.get("box_tok", 0)) > 0:
-		REC.box_tok = int(REC.box_tok) - 1
-	elif not spend_cry(D.BOX_PRICE):
-		return
+func _box_open(ch: String = "", paid: bool = false) -> void:
+	if ch == "":
+		ch = sel_char
+	if not paid:
+		if int(REC.get("box_tok", 0)) > 0:
+			REC.box_tok = int(REC.box_tok) - 1
+		elif not spend_cry(D.BOX_PRICE):
+			return
+		sbox_multi = []
+	var keep = sel_char
+	sel_char = ch
 	var st = REC.get("st", {})
 	if not (st is Dictionary):
 		st = {}
@@ -3008,8 +3057,37 @@ func _box_open() -> void:
 		var v := 200 + (randi() % 15) * 50
 		add_cry(v)
 		sbox_res = {"k": "cry", "id": "", "n": "크로마 결정 " + str(v), "tier": "결정", "c": "#5af0ff", "sub": "결정이 들어왔어요"}
+	sel_char = keep
 	sbox_t = Time.get_ticks_msec() * 0.001
+	if paid:
+		sbox_multi.append(sbox_res.duplicate())
 	_ach_apply({})
+	_save_rec()
+	_sfx("awaken", -4.0)
+
+# 5종 세트 상자: 로봇마다 하나씩
+func _box5_open() -> void:
+	if not spend_cry(D.BOX5_PRICE):
+		return
+	sbox_multi = []
+	for ch in D.CHAR_ORDER:
+		_box_open(ch, true)
+
+# 테마 상자: 안 가진 테마만
+func _tbox_open() -> void:
+	var L: Array = D.THEMES.keys().filter(func(k): return not owns_theme(k))
+	if L.is_empty() or not spend_cry(D.TBOX_PRICE):
+		return
+	var st = REC.get("st", {})
+	if not (st is Dictionary):
+		st = {}
+	st.boxes = int(st.get("boxes", 0)) + 1
+	REC.st = st
+	var id: String = L[randi() % L.size()]
+	REC.own_theme.append(id)
+	sbox_multi = []
+	sbox_res = {"k": "theme", "id": id, "n": D.THEMES[id].n, "tier": "테마 상자", "c": D.THEMES[id].a, "sub": "새 테마! 상점 · 테마에서 고르세요"}
+	sbox_t = Time.get_ticks_msec() * 0.001
 	_save_rec()
 	_sfx("awaken", -4.0)
 

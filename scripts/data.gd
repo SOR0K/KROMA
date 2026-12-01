@@ -411,6 +411,8 @@ const BGM_DB := {"intro": -0.6, "lobby": -4.9, "kroma": -1.4, "ice": -1.6, "fire
 const SKIN_PRICE := {"lim": 900, "star": 1500, "kro": 2800}
 const THEME_PRICE := {"ju": 400, "kro": 1200, "star": 1800, "lim": 1000}
 const BOX_PRICE := 500
+const BOX5_PRICE := 2000      # 5종 세트 상자 (로봇마다 1개씩 · 20% 할인)
+const TBOX_PRICE := 400       # 테마 상자 (안 가진 테마만)
 # 영구 강화 (로봇마다 · 단계당) · 약하게
 const PERM := [["hp", "체력", "최대 체력 +3%"], ["ad", "공격력", "공격력 +3%"], ["ap", "마법력", "마법력 +3%"], ["armor", "방어", "방어 +1"]]
 const PERM_COST := [300, 600, 1000, 1500, 2200]
@@ -458,9 +460,9 @@ const SET_DISC := 0.7
 # ═════════ 배틀패스 (크로마 결정으로 프리미엄 해금) ═════════
 const PASS := {"id": 1, "n": "시즌 1 · 은하 원정", "end": "2027-03-01", "xp": 600, "lv": 30, "price": 1800}
 # [종류, 값]  cry 결정 · box 소로 상자 · theme 테마 · skin 스킨(모든 로봇)
-const PASS_FREE := [["cry", 100], ["box", 1], ["cry", 150], ["cry", 150], ["theme", "t11"], ["cry", 200], ["box", 1], ["cry", 200], ["cry", 250], ["theme", "tk7"],
-	["cry", 250], ["box", 1], ["cry", 300], ["cry", 300], ["skin", "mx1"], ["cry", 300], ["box", 1], ["cry", 350], ["cry", 350], ["theme", "tm11"],
+const PASS_FREE := [["cry", 100], ["box", 1], ["cry", 150], ["cry", 150], ["box", 1], ["cry", 200], ["box", 1], ["cry", 200], ["cry", 250], ["box", 2],
+	["cry", 250], ["box", 1], ["cry", 300], ["cry", 300], ["box", 2], ["cry", 300], ["box", 1], ["cry", 350], ["cry", 350], ["box", 2],
 	["cry", 350], ["box", 1], ["cry", 400], ["cry", 400], ["box", 2], ["cry", 400], ["cry", 450], ["box", 1], ["cry", 500], ["cry", 1000]]
-const PASS_PREM := [["skin", "k11"], ["cry", 200], ["box", 1], ["cry", 250], ["theme", "tk11"], ["cry", 250], ["box", 1], ["cry", 300], ["box", 1], ["skin", "k9"],
-	["cry", 300], ["box", 2], ["cry", 350], ["theme", "tm3"], ["cry", 350], ["box", 1], ["cry", 400], ["box", 1], ["cry", 400], ["skin", "k10"],
-	["cry", 450], ["box", 2], ["cry", 450], ["theme", "tm8"], ["cry", 500], ["box", 2], ["cry", 500], ["box", 2], ["cry", 600], ["skin", "k7"]]
+const PASS_PREM := [["cry", 300], ["cry", 200], ["box", 1], ["cry", 250], ["box", 2], ["cry", 250], ["box", 1], ["cry", 300], ["box", 1], ["cry", 600],
+	["cry", 300], ["box", 2], ["cry", 350], ["box", 2], ["cry", 350], ["box", 1], ["cry", 400], ["box", 1], ["cry", 400], ["box", 3],
+	["cry", 450], ["box", 2], ["cry", 450], ["box", 2], ["cry", 500], ["box", 2], ["cry", 500], ["box", 2], ["cry", 600], ["skin", "k11"]]
