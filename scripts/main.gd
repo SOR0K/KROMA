@@ -377,7 +377,14 @@ func _bond() -> float:
 func _medic() -> float:
 	if P.ch != "medic":
 		return 0.0
-	return (P.mh - 60.0) * 0.006 * (1.4 if CA.has("d_heart") else 1.0)
+	return 0.0
+
+# 메딕: 빛의 고동 적 최대 체력 비례 피해 (마법력이 절반 효율로 키워요 · 엘리트 · 보스는 1/4)
+func medic_pct(L: int) -> float:
+	var pct: float = 0.05 + 0.0125 * (L - 1)
+	if awk(3):
+		pct += 0.03
+	return pct * (1.0 + 0.5 * maxf(0.0, dmg_ap() - 1.0)) * (1.4 if CA.has("d_heart") else 1.0)
 
 func dmg_ad() -> float:
 	var m: float = ST.ad + _bond() + _medic() + (ST.bers if P.hp < P.mh * 0.5 else 0.0)
@@ -1138,7 +1145,8 @@ func _weapons(dt: float) -> void:
 						FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": r, "c": pc1})
 						FX.append({"k": "ring", "p": P.p, "t": 0.25, "r": r * 0.6, "c": pc1.lightened(0.6)})
 					for e in near(P.p, r):
-						hurt(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) + (P.mh * 0.03 if awk(3) else 0.0))
+						var bm: float = 0.125 if (e.t == "boss" or e.get("fin", false)) else (0.25 if e.t == "elite" else 1.0)
+						hurt(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) + float(e.mh) * medic_pct(L) * bm)
 						if awk(2):
 							e.slow = maxf(e.slow, 1.0)
 					heal(2.0 + L)
@@ -5334,7 +5342,7 @@ func _hud(vs: Vector2) -> void:
 		"miner":
 			var mc = miner_c()
 			pt = "광산 " + str(int(P.get("mined", 0))) + " · " + str(int(mc.x * 100)) + ":" + str(int(mc.y * 100))
-		"medic": pt = "체력 → 피해 +" + str(int(_medic() * 100.0)) + "%"
+		"medic": pt = "적 체력 " + String.num(medic_pct(int(W.get("pulse", 1))) * 100.0, 1) + "% 피해"
 	var lines = _core_stats()
 	var ph = 62.0 + lines.size() * 22.0 + 12.0
 	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.78), Color(1, 1, 1, 0.1), 1.0, 10.0)
@@ -8796,7 +8804,7 @@ func _abil_icon(c: Vector2, id: String, i: int, col: Color, t: float) -> void:
 # 색이 섞인 문장 (스킬 계수 · 피해 유형 · 숫자 강조) · 띄어쓰기에서 줄바꿈
 func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color) -> float:
 	var toks: Array = []
-	var re = RegEx.create_from_string("\\{(ad|ap):(\\d+)\\}|\\{hp\\}|\\[(물리|마법|혼합)\\]|\\S+")
+	var re = RegEx.create_from_string("\\{(ad|ap):(\\d+)\\}|\\{hp\\}|\\{ehp\\}|\\[(물리|마법|혼합)\\]|\\S+")
 	for m in re.search_all(s):
 		var g: String = m.get_string()
 		if g.begins_with("{ad:"):
@@ -8805,6 +8813,8 @@ func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color) -> flo
 			toks.append(["(+" + m.get_string(2) + "% 마법력)", Color("#c08cff"), F()])
 		elif g == "{hp}":
 			toks.append(["(+최대 체력 비례)", Color("#4cd06a"), F()])
+		elif g == "{ehp}":
+			toks.append(["(+적 최대 체력의 5%)", Color("#ff7a8a"), F()])
 		elif g.begins_with("["):
 			var tp = m.get_string(3)
 			toks.append([tp, {"물리": Color("#ff9a4a"), "마법": Color("#c08cff"), "혼합": Color("#e0a0ff")}[tp], F()])
