@@ -2280,7 +2280,8 @@ func _acc_press(k: String) -> void:
 			acc.do_reset(str(acc.ses.get("email", "")))
 
 func _lobby_login(vs: Vector2, t: float) -> void:
-	var pr = Rect2(vs.x / 2.0 - 260, maxf(20.0, vs.y / 2.0 - 260.0), 520, minf(vs.y - 40.0, 520))
+	var typing: bool = touch_ui and LE.values().any(func(e): return e.visible and e.has_focus())
+	var pr = Rect2(vs.x / 2.0 - 260, 8.0 if typing else maxf(20.0, vs.y / 2.0 - 260.0), 520, minf(vs.y - 40.0, 520))
 	box(pr, Color("#0c131b", 0.96), Color("#5af0ff", 0.35), 1.5, 18.0)
 	txc("KROMA", pr.get_center().x, pr.position.y + 62, 46, Color("#e6f6ff"), FT())
 	var cx = pr.get_center().x
@@ -2348,7 +2349,7 @@ func _lobby_login(vs: Vector2, t: float) -> void:
 		button(Rect2(cx - 100, pr.end.y - 62, 200, 44), "acc_close", "닫기", false, 16)
 	elif m != "nick":
 		btns.append([Rect2(cx - 160, pr.end.y - 52, 320, 34), "acc_guest"])
-		txc("로그인 없이 하기 (기록은 이 기기에만)", cx, pr.end.y - 30, 14, Color(1, 1, 1, 0.5), F())
+		txc("로그인 없이 하기", cx, pr.end.y - 30, 15, Color(1, 1, 1, 0.55), F())
 
 func _load_rec() -> void:
 	if FileAccess.file_exists(SAVE_P):
@@ -2551,6 +2552,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		else:
 			mouse_hold = false
 			detail_hold = false
+	if ev is InputEventScreenTouch and ev.pressed and _le_touch(ev.position):
+		return
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
 			if _hit_btn(ev.position) != "":
@@ -2573,6 +2576,27 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_press(id)
 		elif scene == "game" and cards.is_empty() and not paused and not shop_open and ev is InputEventMouseButton:
 			mouse_hold = true
+
+# 폰: 터치로 글자 칸을 눌러요 (터치→마우스 흉내가 꺼져 있어서 직접 열어 줘요)
+func _le_touch(p: Vector2) -> bool:
+	var all: Array = LE.values()
+	if shop_le != null:
+		all.append(shop_le)
+	var hit = null
+	for e in all:
+		if e.visible and Rect2(e.position, e.size).has_point(p):
+			hit = e
+	for e in all:
+		if e != hit and e.has_focus():
+			e.release_focus()
+	if hit == null:
+		if touch_ui:
+			DisplayServer.virtual_keyboard_hide()
+		return false
+	hit.grab_focus()
+	hit.edit()
+	hit.caret_column = hit.text.length()
+	return true
 
 func _hit_btn(p: Vector2) -> String:
 	for i in range(btns.size() - 1, -1, -1):
