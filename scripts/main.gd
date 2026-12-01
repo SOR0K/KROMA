@@ -88,8 +88,10 @@ var storm_t = 1.0
 var tstop_t = 20.0
 var NQ: Array = []           # 연쇄 폭발 대기
 var SPQ: Array = []          # 보스가 부른 졸개 대기
-var banner = {}              # 큰 알림 (최종 수호자 등)
-const FIN_HP = 3.5
+var banner = {}
+var PDMG = {}                # 점검용: 받은 피해 출처
+var hit_tag = ""              # 큰 알림 (최종 수호자 등)
+const FIN_HP = 12.0
 
 # ── 입력 ──
 var joy_on = false
@@ -580,6 +582,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	if LU.has("k_unyield") and P.hp < P.mh * 0.3:
 		x *= 0.6
 	P.hp -= x
+	PDMG[hit_tag] = float(PDMG.get(hit_tag, 0.0)) + x
 	P.hurt_t = 0.15
 	if LU.has("s_hit"):
 		P.hitspd = 2.0
@@ -744,7 +747,8 @@ func _enemies(dt: float) -> void:
 			e.p = _spawn_pos()
 		e.cd -= dt
 		if d < e.r + 16.0 and e.cd <= 0.0:
-			e.cd = 0.6 / (1.4 if CU.has("C_frenzy") else 1.0)
+			e.cd = (0.8 if e.get("fin", false) else 0.6) / (1.4 if CU.has("C_frenzy") else 1.0)
+			hit_tag = "c_" + e.t + ("F" if e.get("fin", false) else "")
 			hurt_player(e.dmg * float(e.get("bz", 1.0)), float(e.get("pct", 0.0)))
 		if e.t == "spit" or e.t == "boss" or (e.t == "elite" and CU.has("C_bullet")):
 			e.scd -= dt
@@ -761,7 +765,7 @@ func _enemies(dt: float) -> void:
 					e.scd = 1.8 if rg else 2.6
 					var nb := 30 if rg else 24
 					for i in nb:
-						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / nb + T * (1.0 if int(T) % 2 == 0 else -1.0)) * (220.0 if rg else 190.0), "dmg": e.dmg * 0.3 * float(e.get("bz", 1.0)), "t": 5.0, "pct": 0.006, "fin": true})
+						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / nb + T * (1.0 if int(T) % 2 == 0 else -1.0)) * (220.0 if rg else 190.0), "dmg": e.dmg * 0.6 * float(e.get("bz", 1.0)), "t": 5.0, "pct": 0.006, "fin": true})
 				else:
 					e.scd = 3.5
 					for i in 18:
@@ -1068,6 +1072,7 @@ func _projectiles(dt: float) -> void:
 		b.t -= dt
 		b.p += b.v * dt
 		if (b.p as Vector2).distance_to(P.p) < 14.0:
+			hit_tag = "b_fin" if b.get("fin", false) else "b"
 			hurt_player(b.dmg, float(b.get("pct", 0.0)))
 			b.t = 0.0
 	EB = EB.filter(func(b): return b.t > 0.0)
@@ -1755,10 +1760,10 @@ func _input_move() -> void:
 
 func _auto_dir() -> Vector2:
 	var rep = Vector2.ZERO
-	for e in near(P.p, 240.0):
+	for e in near(P.p, 300.0):
 		var dv: Vector2 = P.p - (e.p as Vector2)
-		var d = maxf(dv.length(), 8.0)
-		rep += dv / d * (1.0 / d) * (3.0 if e.t == "boss" else 1.0)
+		var d = maxf(dv.length() - (float(e.r) - 20.0 if e.t == "boss" else 0.0), 8.0)
+		rep += dv / maxf(dv.length(), 1.0) * (1.0 / d) * (3.0 if e.t == "boss" else 1.0)
 	for b in EB:
 		var dv: Vector2 = P.p - (b.p as Vector2)
 		var d = maxf(dv.length(), 8.0)
@@ -2257,10 +2262,14 @@ func _final_start() -> void:
 	var e := _mk_enemy("boss", P.p + Vector2.from_angle(rng.randf() * TAU) * 430.0)
 	e.fin = true
 	e.r = 72.0
-	e.hp *= FIN_HP
+	# 체력: 지금 내 화력으로 약 FIN_HP초 집중하면 잡히도록 (너무 약하거나 강하지 않게 범위 제한)
+	var dps := 0.0
+	for k in DMG:
+		dps += float(DMG[k].r) / 4.0
+	e.hp = clampf(dps * FIN_HP, 15000.0, 900000.0)
 	e.mh = e.hp
-	e.dmg *= 1.2
-	e.pct = 0.035
+	e.dmg *= 0.15
+	e.pct = 0.04
 	e.xp = 0.0
 	e.dcd = 4.0
 	e.dwu = 0.0
