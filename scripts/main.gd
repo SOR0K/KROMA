@@ -3432,11 +3432,6 @@ func _gear(c: Vector2, r: float, a: float, col: Color) -> void:
 func _lobby_pass(vs: Vector2, t: float) -> void:
 	var B = _bp()
 	var lv = bp_lv()
-	_nebula(vs, t, Color("#7a4aff"), Color("#c08cff"))
-	for k in 3:
-		var sp = Vector2(vs.x / 2.0 + (k - 1) * 190.0, 44)
-		if k != 1:
-			_star4(sp, 7.0 + 2.0 * sin(t * 3.0 + k), Color("#ffe9a0", 0.6 + 0.3 * sin(t * 2.0 + k)))
 	txc(D.PASS.n, vs.x / 2.0, 46, 30, Color("#ffe9a0"), FT())
 	txc("남은 기간 " + str(_bp_days()) + "일  ·  판을 할수록 패스 경험치가 쌓여요", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
 	# 레벨 · 경험치
@@ -3473,18 +3468,15 @@ func _lobby_pass(vs: Vector2, t: float) -> void:
 	var reach_n = clampi(lv - bp_page * per, 0, per)
 	if reach_n > 0:
 		draw_rect(Rect2(x0, 160, cw * (reach_n - 0.5), 2), Color("#ffd76a", 0.7))
-	var curk = lv - bp_page * per
-	if curk >= 0 and curk < per:
-		var gx = x0 + curk * cw
-		draw_rect(Rect2(gx + 2, 168, cw - 4, 322), Color("#c08cff", 0.07 + 0.04 * sin(t * 3.0)))
-		draw_rect(Rect2(gx + 2, 168, cw - 4, 322), Color("#c08cff", 0.35), false, 1.5)
 	for k in per:
 		var i = bp_page * per + k
 		if i >= int(D.PASS.lv):
 			break
 		var cx = x0 + k * cw + cw / 2.0
 		var reach = i < lv
-		draw_circle(Vector2(cx, 161), 5.0 if reach else 4.0, Color("#ffd76a") if reach else Color(0.2, 0.24, 0.3))
+		draw_circle(Vector2(cx, 161), 4.0, Color("#ffd76a") if reach else Color(0.2, 0.24, 0.3))
+		if i == lv:
+			draw_arc(Vector2(cx, 161), 7.0, 0, TAU, 20, Color("#ffd76a", 0.8), 1.5, true)
 		txc(str(i + 1), cx, 184, 15, Color("#ffd76a") if reach else Color(1, 1, 1, 0.4), F())
 		for row in 2:
 			var rw: Array = (D.PASS_FREE if row == 0 else D.PASS_PREM)[i]
@@ -3506,35 +3498,35 @@ func _lobby_pass(vs: Vector2, t: float) -> void:
 				var pu = 0.5 + 0.5 * sin(t * 4.0 + i)
 				draw_rect(r.grow(2.0), Color(bc, 0.4 + 0.4 * pu), false, 2.0)
 	# 페이지
-	if bp_page > 0:
-		button(Rect2(vs.x / 2.0 - 200, 494, 70, 40), "bp_prev", "◀", false, 18)
-	if bp_page < pages - 1:
-		button(Rect2(vs.x / 2.0 + 130, 494, 70, 40), "bp_next", "▶", false, 18)
-	for k in pages:
-		draw_circle(Vector2(vs.x / 2.0 - (pages - 1) * 9.0 + k * 18.0, 528), 4.0, Color("#ffd76a") if k == bp_page else Color(1, 1, 1, 0.2))
-	txc(str(bp_page * per + 1) + " ~ " + str(mini((bp_page + 1) * per, int(D.PASS.lv))) + " 레벨", vs.x / 2.0, 514, 14, Color(1, 1, 1, 0.6), F())
+	for k in 2:
+		var on2: bool = bp_page > 0 if k == 0 else bp_page < pages - 1
+		var pr2 := Rect2(vs.x / 2.0 + (-150.0 if k == 0 else 98.0), 494, 52, 36)
+		if on2:
+			btns.append([pr2, "bp_prev" if k == 0 else "bp_next"])
+		box(pr2, Color(0.08, 0.11, 0.15, 0.95), Color(1, 1, 1, 0.2 if on2 else 0.06), 1.5, 8.0)
+		txc("◀" if k == 0 else "▶", pr2.get_center().x, pr2.get_center().y + 6, 15, Color(1, 1, 1, 0.9 if on2 else 0.2), F())
+	txc(str(bp_page * per + 1) + " ~ " + str(mini((bp_page + 1) * per, int(D.PASS.lv))) + " 레벨", vs.x / 2.0, 518, 15, Color(1, 1, 1, 0.7), F())
 	if _bp_claimable() > 1:
 		button(Rect2(vs.x - 280, 494, 200, 40), "bp_all", "모두 받기", true, 16)
 	# 최종 보상 전시
 	var sr = Rect2(x0, 546, cw * per, vs.y - 62.0 - 12.0 - 546.0)
 	if sr.size.y >= 64.0:
-		box(sr, Color(0.08, 0.05, 0.16, 0.9), Color("#c08cff", 0.45 + 0.2 * sin(t * 2.0)), 1.5, 14.0)
-		for k in 18:
-			var sx = sr.position.x + fposmod(k * 97.0 + t * (8.0 + k % 4 * 5.0), sr.size.x)
-			var sy = sr.position.y + 8.0 + fposmod(k * 53.0, maxf(1.0, sr.size.y - 16.0))
-			draw_circle(Vector2(sx, sy), 1.0 + (k % 3) * 0.5, Color(1, 1, 1, 0.25 + 0.25 * sin(t * 3.0 + k)))
+		box(sr, Color(0.05, 0.06, 0.09, 0.92), Color("#ffd76a", 0.22), 1.0, 14.0)
 		var hy = sr.position.y + sr.size.y / 2.0
-		tx("레벨 30 · 프리미엄 최종 보상", Vector2(sr.position.x + 24, hy - 6), 13, Color("#c08cff"))
-		tx("은하 사령관 세트", Vector2(sr.position.x + 24, hy + 20), 22, Color("#ffe9a0"))
-		var bsz = clampf(sr.size.y / 70.0, 0.9, 1.7)
+		tx("최종 보상  ·  Lv 30", Vector2(sr.position.x + 28, hy - 16), 12, Color("#ffd76a", 0.8))
+		tx("은하 사령관 세트", Vector2(sr.position.x + 28, hy + 10), 22, Color.WHITE)
+		tx("프리미엄 패스  ·  로봇 5종 모두", Vector2(sr.position.x + 28, hy + 32), 12, Color(1, 1, 1, 0.45))
+		var bsz = clampf(sr.size.y / 70.0, 0.9, 2.1)
 		var sk11 = _skin_of("k11")
-		var bw2 = 92.0 * bsz
+		var bw2 = 96.0 * bsz
 		var bx2 = sr.end.x - 30.0 - bw2 * 5.0
+		draw_line(Vector2(bx2 + 10, hy + 24 * bsz), Vector2(sr.end.x - 40, hy + 24 * bsz), Color("#c08cff", 0.18), 1.0)
 		for k in D.CHAR_ORDER.size():
-			var bc2 = Vector2(bx2 + bw2 * (k + 0.5), hy + 4.0 + sin(t * 2.0 + k) * 3.0)
-			draw_circle(bc2, 30.0 * bsz, Color("#c08cff", 0.10))
-			draw_arc(bc2, 30.0 * bsz, t * 1.5 + k, t * 1.5 + k + PI * 1.2, 24, Color("#e0c8ff", 0.6), 2.0, true)
+			var bc2 = Vector2(bx2 + bw2 * (k + 0.5), hy - 2.0 + sin(t * 1.6 + k * 0.8) * 2.0)
+			draw_colored_polygon(_ell(Vector2(bc2.x, hy + 24 * bsz), 16 * bsz, 4 * bsz), Color(0, 0, 0, 0.4))
+			skin_decor(bc2, -PI / 2.0, bsz, sk11, "k11", t, false)
 			bot_art(bc2, D.CHAR_ORDER[k], -PI / 2.0, bsz, Color(D.CHARS[D.CHAR_ORDER[k]].col), 1, sk11)
+			skin_decor(bc2, -PI / 2.0, bsz, sk11, "k11", t, true)
 
 # ═════════ 메타: 크로마 결정 · 숙련도 · 영구 강화 · 정비소 · 도전 ═════════
 func cry() -> int:
@@ -6559,14 +6551,15 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 			draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(1.6, 1.6), 0.0, X))
 			draw_pr(Vector2.ZERO, dir, sk, Color.WHITE, false, true, t)
 			draw_set_transform_matrix(bx)
+	var pid: String = skin_prev if skin_prev != "" else skin_id
 	if not sk.is_empty():
-		skin_decor(bc, fa, 4.0, sk, skin_id, t, false)
+		skin_decor(bc, fa, 4.0, sk, pid, t, false)
 	bot_art(bc, sel_char, fa, 4.0, Color(D.CHARS[sel_char].col), 1, sk)
 	if not sk.is_empty():
-		skin_decor(bc, fa, 4.0, sk, skin_id, t, true)
+		skin_decor(bc, fa, 4.0, sk, pid, t, true)
 	if sel_char == "guard":
 		for i in 2:
-			_blade_draw(bc, t * 2.4 + i * PI, 128.0, 2.0, skin_id, t)
+			_blade_draw(bc, t * 2.4 + i * PI, 128.0, 2.0, pid, t)
 	var nm: String = sk.n if not sk.is_empty() else "기본"
 	txc(nm, cx, 486, 28, Color.WHITE, FT())
 	if not sk.is_empty():
