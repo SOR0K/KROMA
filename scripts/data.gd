@@ -318,7 +318,7 @@ const SKINS := {
 	"k7": {"g": "kro", "n": "황금 제국", "c": "#c9a23a", "a": "#fff1a8", "pj": "star", "pc": ["#fffbe0", "#ffcc33"], "d": "회전하는 황금 별 탄환 · 금가루 폭발"},
 	"k8": {"g": "kro", "n": "네온 사이버", "c": "#1a1030", "a": "#ff3ad0", "pj": "bolt", "pc": ["#3affe8", "#ff3ad0"], "d": "네온 번개 탄환 · 형광 스파크"},
 }
-const SKIN_TIER := {"lim": ["한정", "#ff5a5a"], "star": ["걸작", "#c08cff"], "kro": ["크로", "#ffcc33"], "mas": ["숙련", "#7affd4"]}
+const SKIN_TIER := {"lim": ["한정", "#ff5a5a"], "star": ["걸작", "#c08cff"], "kro": ["크로", "#ffcc33"], "mas": ["숙련", "#7affd4"], "leg": ["전설", "#ff7a3a"]}
 # 숙련 스킨 (숙련도로만 얻어요 · 그 로봇 전용)
 const MAS_SKIN := {
 	"ms_guard1": {"g": "mas", "only": "guard", "lv": 5, "n": "강철 수호자", "c": "#4a6a9a", "a": "#bfe0ff", "pj": "holy", "pc": ["#ffffff", "#9ad8ff"], "d": "가디언 숙련 5 · 강철 룬 고리"},
@@ -331,6 +331,20 @@ const MAS_SKIN := {
 	"ms_miner2": {"g": "mas", "only": "miner", "lv": 7, "n": "보석왕", "c": "#3a1a4a", "a": "#7affd4", "pj": "rainbow", "pc": ["#ffffff", "#7affd4"], "d": "마이너 숙련 7 · 황금 날개와 왕관"},
 	"ms_medic1": {"g": "mas", "only": "medic", "lv": 5, "n": "생명의 손길", "c": "#2a6a3a", "a": "#b0ffb8", "pj": "seed", "pc": ["#ffffff", "#8be28b"], "d": "메딕 숙련 5 · 치유 룬 고리"},
 	"ms_medic2": {"g": "mas", "only": "medic", "lv": 7, "n": "대천사", "c": "#fff4d6", "a": "#ffd76a", "pj": "holy", "pc": ["#ffffff", "#ffd76a"], "d": "메딕 숙련 7 · 황금 날개와 왕관"},
+}
+
+# 전설 스킨 (로봇 한 대 전용 · 상점에서만 · 세트 · 상자 없음)
+const LEG_SKIN := {
+	"lg_yone": {"g": "leg", "only": "guard", "n": "종결의 검사", "c": "#2a2140", "a": "#9ac8ff", "pj": "holy", "pc": ["#ffffff", "#6ab8ff"], "d": "투구와 반쪽 가면의 무사 · 붉은 칼과 푸른 칼 · 초승달 참격 · X자 분쇄"},
+	"lg_blade": {"g": "leg", "only": "snipe", "n": "스나이퍼의 검술", "c": "#2fb8c4", "a": "#dffcff", "pj": "tsword", "pc": ["#eafcff", "#5fe0e6"], "d": "등 뒤에 뜬 검 세 자루 · 회전하며 날아가는 투척 검"},
+	"lg_stealth": {"g": "leg", "only": "runner", "n": "미사일 II", "c": "#3a414c", "a": "#ffd25a", "pj": "rmis", "pc": ["#e8ecf0", "#ff5a4a"], "d": "각진 스텔스 전투기 · 연기 꼬리를 남기는 유도 미사일"},
+	"lg_mine": {"g": "leg", "only": "miner", "n": "마인 마이너", "c": "#8a5a32", "a": "#ffd040", "pj": "", "pc": ["#3a342e", "#ffd25a"], "d": "헤드램프 안전모의 광부 로봇 · 석탄과 금 조각 파편"},
+	"lg_rain": {"g": "leg", "only": "medic", "n": "천상의 자연", "c": "#5ac88a", "a": "#9ae8ff", "pj": "", "pc": ["#e0fbff", "#7ad8ea"], "d": "따라다니는 비구름 · 물결 충격파 · 폭포가 흐르는 무릉도원 회복 샘"},
+	"lg_lava": {"g": "leg", "only": "guard", "n": "용암 거신", "c": "#3a2a24", "a": "#ff6a1f", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "불타는 도끼 · 분쇄하면 땅에 용암 균열"},
+	"lg_moon": {"g": "leg", "only": "snipe", "n": "달빛 사냥꾼", "c": "#8a9ad8", "a": "#dfe8ff", "pj": "arrow", "pc": ["#ffffff", "#dfe8ff"], "d": "초승달 장식 · 은빛 화살"},
+	"lg_bolt": {"g": "leg", "only": "runner", "n": "번개 질주자", "c": "#ffe14a", "a": "#fff7b0", "pj": "bolt", "pc": ["#ffffff", "#ffe14a"], "d": "번개 잔상 꼬리 · 몸에 휘감기는 전기"},
+	"lg_gem": {"g": "leg", "only": "miner", "n": "보석 드릴러", "c": "#6a4a9a", "a": "#ff4a8a", "pj": "", "pc": ["#5af0ff", "#ff4a8a"], "d": "보석 드릴 · 무지갯빛 보석 파편"},
+	"lg_petal": {"g": "leg", "only": "medic", "n": "벚꽃 치유사", "c": "#ffd0e0", "a": "#ff8ab0", "pj": "petal", "pc": ["#ffd0d8", "#ff6fa0"], "d": "주위를 도는 꽃잎 · 벚꽃잎 충격파"},
 }
 
 # 로봇마다 추천 루미 (로봇을 고르면 자동 장착 · 추천 해제로 내 조합)
@@ -441,7 +455,7 @@ const BGM_DB := {"intro": -0.6, "lobby": -4.9, "kroma": -1.4, "ice": -1.6, "fire
 
 # ═════════ 메타 진행 ═════════
 # 크로마 결정 가격
-const SKIN_PRICE := {"lim": 900, "star": 1500, "kro": 2800}
+const SKIN_PRICE := {"lim": 900, "star": 1500, "kro": 2800, "leg": 8800}
 const THEME_PRICE := {"ju": 400, "kro": 1200, "star": 1800, "lim": 1000}
 const BOX_PRICE := 500
 const BOX5_PRICE := 1800      # 세트 상자: 스킨 하나를 로봇 5종 모두에게
