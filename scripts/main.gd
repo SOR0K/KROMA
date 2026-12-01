@@ -39,6 +39,8 @@ var FX: Array = []
 const HERO_S = 2.2
 var TXT: Array = []
 var detail_hold = false
+var dmg_open = false   # 일시정지: 피해 상세
+var aug_sel = -1       # 일시정지: 누른 증강 (터치)
 var cur_src = ""
 var DMG = {}
 var dmg_nums = true
@@ -152,6 +154,9 @@ func start(ch: String) -> void:
 	pend = 0
 	cards = []
 	taken = []
+	DMG = {}
+	dmg_open = false
+	aug_sel = -1
 	spawn_acc = 0.0
 	next_elite = 60.0
 	bosses_done = 0
@@ -431,8 +436,11 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		return
 	var d = dmg
 	var cr = false
+	var rsd = 0.0
 	if src == "w" and not (cur_src == "missile" and P.ch == "runner"):
-		d *= 1.0 - maxf(0.0, mres_of(e) - ST.apen) * magf
+		var rf = 1.0 - maxf(0.0, mres_of(e) - ST.apen) * magf
+		rsd = d * (1.0 - rf)
+		d *= rf
 	if src == "atk" and rng.randf() < ST.crit:
 		d *= ST.critd
 		cr = true
@@ -443,10 +451,15 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	e.flash = 0.1
 	var sk: String = src if (src == "burn" or src == "syn") else (cur_src if cur_src != "" else "etc")
 	if not DMG.has(sk):
-		DMG[sk] = {"tot": 0.0, "n": 0, "r": 0.0}
+		DMG[sk] = {"tot": 0.0, "n": 0, "r": 0.0, "mx": 0.0, "c": 0, "k": 0, "rs": 0.0, "t0": T}
 	DMG[sk].tot += real
 	DMG[sk].n += 1
 	DMG[sk].r += real
+	DMG[sk].mx = maxf(float(DMG[sk].mx), d)
+	DMG[sk].rs += rsd
+	if cr:
+		DMG[sk].c += 1
+	e["ls"] = sk
 	if dmg_nums and not cr and src != "burn" and TXT.size() < 70 and d >= 1.0:
 		TXT.append({"p": e.p + Vector2(rng.randf_range(-8, 8), -16), "s": str(int(round(d))), "t": 0.45, "c": Color(1, 1, 1, 0.85), "z": 12})
 	if ST.ls > 0.0 and src != "burn":
@@ -477,6 +490,8 @@ func heal(v: float) -> void:
 
 func _kill(e: Dictionary) -> void:
 	kills += 1
+	if e.has("ls") and DMG.has(e.ls):
+		DMG[e.ls].k += 1
 	if P.ch == "runner" and LU.has("k_gale"):
 		P.stk = minf(float(run_max()), P.stk + 1.0)
 	var g: float = e.xp * ST.xpm * (1.0 + 0.05 * SQ.filter(func(b): return b.k == "collect").size())
@@ -1346,7 +1361,7 @@ func pick_card(i: int) -> void:
 	var c: Dictionary = cards[i]
 	var add: int = [1, 2, 3, 3][int(c.r)]
 	var info = card_text(c)
-	taken.append([info[1].replace(" ★", ""), int(c.r), c.ty, c.get("id", "")])
+	taken.append([info[1].replace(" ★", ""), int(c.r), c.ty, c.get("id", ""), info[2], info[0]])
 	add_gold(int(D.RAR[int(c.r)].gold))
 	match c.ty:
 		"w":
@@ -1801,6 +1816,15 @@ func _press(id: String) -> void:
 		paused = true
 	elif id == "resume":
 		paused = false
+		dmg_open = false
+	elif id == "dmg_open":
+		dmg_open = true
+		aug_sel = -1
+	elif id == "dmg_x":
+		dmg_open = false
+	elif id.begins_with("aug_"):
+		var ai = int(id.substr(4))
+		aug_sel = -1 if aug_sel == ai else ai
 	elif id == "quit" or id == "lobby":
 		scene = "lobby"
 		lpage = "main"
@@ -2654,12 +2678,17 @@ func _shop_ui(vs: Vector2) -> void:
 
 func _pause_ui(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.92))
+	if dmg_open:
+		_dmg_detail(vs)
+		return
 	txc("일시정지", vs.x / 2.0, 90, 42, Color.WHITE, FT())
 	txc("획득한 증강 " + str(taken.size()) + "개", vs.x / 2.0, 126, 17, Color(1, 1, 1, 0.7), FM())
 	var cols = 2
 	var cw = minf(270.0, (vs.x * 0.52) / cols)
 	var x0 = vs.x * 0.06
 	_dmg_panel(Rect2(vs.x * 0.56, 150, vs.x * 0.38, 0), 8, true)
+	if not DMG.is_empty():
+		btns.append([Rect2(vs.x * 0.56, 150, vs.x * 0.38, 40 + 8 * 24), "dmg_open"])
 	_lumi_list(Vector2(vs.x * 0.56, 150 + 40 + 8 * 24 + 12), vs.x * 0.38)
 	var cnt = {}
 	var order: Array = []
@@ -2668,11 +2697,23 @@ func _pause_ui(vs: Vector2) -> void:
 		if not cnt.has(k):
 			order.append(t)
 		cnt[k] = int(cnt.get(k, 0)) + 1
+	var mp = get_viewport().get_mouse_position()
+	var tip := -1
 	for i in mini(order.size(), 28):
 		var t: Array = order[i]
 		var p = Vector2(x0 + (i % cols) * cw, 150 + int(i / cols) * 30)
+		var rr := Rect2(p + Vector2(-4, -5), Vector2(cw - 12, 28))
+		btns.append([rr, "aug_" + str(i)])
+		var hv: bool = (aug_sel == i) if touch_ui else rr.has_point(mp)
+		if hv:
+			tip = i
+			box(rr, Color(1, 1, 1, 0.07), Color(D.RAR[int(t[1])].c, 0.5), 1.0, 6.0)
 		_aug_icon(p + Vector2(12, 10), 22.0, t)
 		tx(t[0] + (" ×" + str(cnt[t[0]]) if cnt[t[0]] > 1 else ""), p + Vector2(30, 16), 14, Color(D.RAR[int(t[1])].c))
+	if tip >= 0:
+		var t: Array = order[tip]
+		var p = Vector2(x0 + (tip % cols) * cw, 150 + int(tip / cols) * 30)
+		_aug_tip(Vector2(p.x + 20, p.y + 26), t, int(cnt[t[0]]), vs)
 	button(Rect2(vs.x / 2.0 - 250, vs.y - 90, 240, 54), "resume", "계속하기", true)
 	button(Rect2(vs.x / 2.0 + 10, vs.y - 90, 240, 54), "quit", "로비로 나가기")
 
@@ -2702,7 +2743,6 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		var x = vs.x / 2.0 - 320.0 + k * 8.0
 		pts.append(Vector2(x, vs.y * 0.24 + 128 + sin(x * 0.03 + t * 3.0) * 7.0))
 	draw_polyline(pts, Color("#5ab0ff"), 3.0)
-	txc("동료를 모아 끝없는 적의 물결을 막아내라", vs.x / 2.0, vs.y * 0.24 + 172, 22, Color("#ffd76a"), F())
 	button(Rect2(vs.x / 2.0 - 160, vs.y * 0.66, 320, 70), "play", "플레이", true, 30)
 	var M: Dictionary = D.LUMI[LS.main]
 	lumi_glyph(Vector2(vs.x / 2.0 - 118, vs.y * 0.66 + 95), LS.key, 13.0, Color(M.c))
@@ -2747,8 +2787,7 @@ func _lobby_lumi(vs: Vector2) -> void:
 	var M: Dictionary = D.LUMI[LS.main]
 	var mc = Color(M.c)
 	var t = Time.get_ticks_msec() * 0.001
-	txc("루미 고르기", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
-	txc("주 루미에서 핵심 1개와 단마다 1개, 보조 루미에서 1개를 장착하세요  ·  " + ("문양에 마우스를 올리면 효과를 볼 수 있어요" if not touch_ui else "문양을 누르면 효과를 볼 수 있어요"), vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	txc("루미 선택", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
 	# 추천 루미 상태
 	var CC: Dictionary = D.CHARS[sel_char]
 	var ron = lumi_rec_on(sel_char)
@@ -2844,7 +2883,7 @@ func _lobby_lumi(vs: Vector2) -> void:
 		txc(lumi_find(eq[i][0])[2][1], c.x, c.y + 38, 12, Color(1, 1, 1, 0.75), F())
 		_lumi_hit(c, 22.0, "", eq[i][0], mp)
 	# ── 설명 (손 올린 문양 · 없으면 마지막으로 누른 것) ──
-	var show: String = lumi_hov if lumi_hov != "" else lumi_info
+	var show: String = lumi_hov if (lumi_hov != "" and not touch_ui) else lumi_info
 	if show != "":
 		if lumi_find(show).is_empty() and not D.LUMI.has(show):
 			show = ""
@@ -2883,7 +2922,7 @@ func _lobby_lumi(vs: Vector2) -> void:
 			else:
 				wtxt(FM(), r.position.x + 20, r.position.y + 50, ds, r.size.x - 40.0, 13, 2, Color(1, 1, 1, 0.88))
 	var sumy = vs.y - 70
-	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 54), "to_char", "로봇 변경")
+	button(Rect2(vs.x / 2.0 - 260, sumy, 200, 54), "to_char", "뒤로")
 	button(Rect2(vs.x / 2.0 - 40, sumy, 300, 54), "go", "출격", true, 26)
 
 # 문양 하나: 누르는 칸 + 손 올림 확인
@@ -2895,7 +2934,7 @@ func _lumi_hit(c: Vector2, r: float, press: String, info: String, mp: Vector2) -
 		lumi_hov = info
 
 func _lobby_char(vs: Vector2, t: float) -> void:
-	txc("로봇 고르기", vs.x / 2.0, 50, 32, Color("#ffe9a0"), FT())
+	txc("로봇 선택", vs.x / 2.0, 50, 32, Color("#ffe9a0"), FT())
 	var n = D.CHAR_ORDER.size()
 	var cw = minf(206.0, (vs.x - 80.0) / n - 12.0)
 	var ch := 150.0
@@ -2920,7 +2959,7 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 519), LS.key, 12.0, Color(M.c))
 	txc(ltxt, vs.x / 2.0 + 10, 524, 14, Color(M.c))
 	button(Rect2(vs.x / 2.0 - 260, 536, 200, 46), "to_main", "뒤로")
-	button(Rect2(vs.x / 2.0 - 40, 536, 300, 46), "to_lumi", "다음: 루미 선택", true, 20)
+	button(Rect2(vs.x / 2.0 - 40, 536, 300, 46), "to_lumi", "다음", true, 20)
 	tx("모드", Vector2(vs.x / 2.0 - 330, 618), 16, Color(1, 1, 1, 0.7))
 	var mds := [20, 30, 50, 60, 0]
 	for i in mds.size():
@@ -2929,11 +2968,6 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		btns.append([mr, "mode_" + str(mds[i])])
 		box(mr, Color("#16202c") if on else Color("#0e141c"), Color("#5ad8ff") if on else Color(1, 1, 1, 0.15), 2.0 if on else 1.0, 10.0)
 		txc(mode_name(mds[i]), mr.get_center().x, mr.get_center().y + 6, 16, Color.WHITE if on else Color(1, 1, 1, 0.6), F())
-	var Rr: Dictionary = REC.get(sel_char, {})
-	var bst: float = float(Rr.get("best_" + str(mode_min), 0.0))
-	txc(("쓰러질 때까지 싸우는 모드 · 적은 끝없이 강해집니다" if mode_min <= 0 else mode_name(mode_min) + " 동안 살아남으면 승리 · 시간이 지날수록 적이 강해집니다") + "   ·   " + D.CHARS[sel_char].n + " 최고 기록 " + (_mmss(bst) if bst > 0.0 else "-"), vs.x / 2.0, 650, 13, Color("#9ae8ff"))
-	txc("괄호 안 수치는 계수입니다. 공격력 · 마법력이 오른 만큼 스킬 피해도 함께 오릅니다.", vs.x / 2.0, 678, 12, Color(1, 1, 1, 0.5), FM())
-	txc("★ 특화 능력: 증강 효과 1.5배 (대신 증강 카드에 덜 등장합니다)", vs.x / 2.0, 698, 12, Color(1, 1, 1, 0.5), FM())
 
 # ═════════ 자동 점검 (--selftest) ═════════
 func _selftest() -> void:
@@ -3052,7 +3086,12 @@ func _selftest() -> void:
 		await _shot("03_shop_" + ch)
 		shop_open = false
 		paused = true
+		aug_sel = 1
 		await _shot("04_pause_" + ch)
+		aug_sel = -1
+		dmg_open = true
+		await _shot("04b_dmg_" + ch)
+		dmg_open = false
 		paused = false
 	_end(true)
 	end_t = 2.0
@@ -4102,6 +4141,124 @@ func src_col(k: String) -> Color:
 		"syn": return Color("#ffe14a")
 	return Color(1, 1, 1, 0.7)
 
+# 일시정지: 증강 효과 말풍선
+func _aug_tip(at: Vector2, t: Array, n: int, vs: Vector2) -> void:
+	var cat := {"w": "무기", "s": "능력", "o": "평타 강화", "b": "로봇 동료", "c": "전용 증강", "L": "전설"}
+	var ty: String = t[2]
+	var id: String = t[3]
+	var ds := ""
+	var lv := ""
+	match ty:
+		"w":
+			if D.WEAPONS.has(id):
+				ds = D.WEAPONS[id].d + "."
+				lv = "현재 Lv " + str(W.get(id, 0)) + " / 5   ·   " + D.WEAPONS[id].lv
+		"s":
+			if D.STATS.has(id):
+				ds = D.STATS[id].d + " (레벨마다)"
+				lv = "현재 Lv " + str(SL.get(id, 0)) + " / 5"
+		"o":
+			if D.ONHIT.has(id):
+				ds = D.ONHIT[id].d
+				lv = "현재 Lv " + str(OH.get(id, 0)) + " / 3"
+		"b":
+			if D.BOTS.has(id):
+				ds = D.BOTS[id].d + ". 같은 동료 3대가 모이면 " + D.BOTS[id].up + "."
+				lv = str(n) + "번 획득"
+	if ds == "" and t.size() > 4:
+		ds = str(t[4])
+	var w := 340.0
+	var col := Color(D.RAR[int(t[1])].c)
+	var lines := ceilf(FM().get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x / (w - 28.0) + 0.15)
+	var h := 58.0 + lines * 18.0 + (22.0 if lv != "" else 0.0)
+	var r := Rect2(at, Vector2(w, h))
+	if r.end.x > vs.x - 8.0:
+		r.position.x = vs.x - 8.0 - w
+	if r.end.y > vs.y - 100.0:
+		r.position.y = at.y - h - 34.0
+	box(r, Color("#0b1118", 0.98), col, 2.0, 10.0)
+	tx(t[0], r.position + Vector2(14, 26), 17, col)
+	tx(str(cat.get(ty, t[5] if t.size() > 5 else "")), r.position + Vector2(w - 120, 26), 12, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, 106)
+	var yy := r.position.y + 50.0
+	yy += wtxt(FM(), r.position.x + 14, yy, ds, w - 28.0, 13, 4, Color(1, 1, 1, 0.88), HORIZONTAL_ALIGNMENT_LEFT)
+	if lv != "":
+		tx(lv, Vector2(r.position.x + 14, yy + 6), 12, Color("#ffe9a0"))
+
+func _src_desc(k: String) -> String:
+	match k:
+		"atk": return D.CHARS[P.ch].n + " 기본 공격"
+		"whirl": return "가디언 패시브 · 분쇄 스택을 모으면 회오리"
+		"squad": return "동료 로봇 " + str(SQ.size()) + "대의 공격 합계"
+		"burn": return "화염 시너지 · 불붙은 적이 받는 지속 피해"
+		"syn": return "원소 시너지 · 번개 연쇄 · 폭발 등"
+		"trail": return "이동 경로에 남는 불꽃"
+		"mineb": return "마이너 패시브 · 광맥 폭발"
+	if D.WEAPONS.has(k):
+		return "무기 Lv " + str(W.get(k, 0)) + " · " + D.WEAPONS[k].d
+	return "그 밖의 피해"
+
+func _src_type(k: String) -> Array:
+	if k in ["atk", "whirl", "trail", "squad"] or (k == "missile" and P.ch == "runner"):
+		return ["물리", Color("#ff9a4a")]
+	if k == "pick" or k == "mineb":
+		return ["혼합", Color("#e0a0ff")]
+	return ["마법", Color("#b07aff")]
+
+# 일시정지: 피해 상세 (모든 피해원 · 타격 · 최대 · 치명 · 처치 · 초당 · 저항)
+func _dmg_detail(vs: Vector2) -> void:
+	var ks: Array = DMG.keys().filter(func(k): return float(DMG[k].tot) > 0.0)
+	ks.sort_custom(func(a, b): return float(DMG[a].tot) > float(DMG[b].tot))
+	var sum := 0.0
+	var kt := 0
+	for k in DMG:
+		sum += float(DMG[k].tot)
+		kt += int(DMG[k].get("k", 0))
+	var pw := minf(vs.x - 60.0, 1180.0)
+	var x := vs.x / 2.0 - pw / 2.0
+	txc("피해 상세", vs.x / 2.0, 60, 32, Color("#ffd0c0"), FT())
+	txc("총 피해 " + _num(sum) + "   ·   초당 " + _num(sum / maxf(1.0, T)) + "   ·   처치 " + str(kills), vs.x / 2.0, 90, 15, Color(1, 1, 1, 0.7), F())
+	var rh := 46.0
+	var maxr := int((vs.y - 230.0) / rh)
+	var pr := Rect2(x, 108, pw, 44 + mini(ks.size(), maxr) * rh)
+	box(pr, Color(0.03, 0.05, 0.08, 0.95), Color(1, 1, 1, 0.12), 1.0, 12.0)
+	var cols := [["타격", 0.43], ["평균", 0.50], ["최대", 0.57], ["치명", 0.635], ["처치", 0.70], ["초당", 0.775], ["총 피해", 0.865], ["비율", 0.955]]
+	var hy := pr.position.y + 28.0
+	tx("피해원", Vector2(x + 18, hy), 12, Color(1, 1, 1, 0.5))
+	for c in cols:
+		tx(c[0], Vector2(x + pw * c[1] - 70, hy), 12, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, 70)
+	var y := hy + 14.0
+	for i in mini(ks.size(), maxr):
+		var k: String = ks[i]
+		var d: Dictionary = DMG[k]
+		var col := src_col(k)
+		var fr := float(d.tot) / maxf(1.0, sum)
+		draw_rect(Rect2(x + 10, y + 2, (pw - 20) * fr, rh - 6), Color(col, 0.10))
+		if i % 2 == 1:
+			draw_rect(Rect2(x + 10, y + 2, pw - 20, rh - 6), Color(1, 1, 1, 0.025))
+		draw_circle(Vector2(x + 22, y + 18), 5.0, col)
+		var nm := src_name(k)
+		tx(nm, Vector2(x + 34, y + 23), 15, Color.WHITE)
+		var tp := _src_type(k)
+		var nw := F().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var tr := Rect2(x + 40 + nw, y + 9, 34, 18)
+		box(tr, Color(tp[1], 0.15), Color(tp[1], 0.7), 1.0, 5.0)
+		txc(tp[0], tr.get_center().x, tr.get_center().y + 5, 11, tp[1], F())
+		var sub := _src_desc(k)
+		if float(d.get("rs", 0.0)) > 0.0:
+			sub += "   ·   저항에 막힘 " + _num(float(d.rs))
+		tx(sub, Vector2(x + 34, y + 39), 11, Color(1, 1, 1, 0.5))
+		var n := maxi(1, int(d.n))
+		var dur := maxf(1.0, T - float(d.get("t0", 0.0)))
+		var vals := [str(int(d.n)), _num(float(d.tot) / n), _num(float(d.get("mx", 0.0))), (str(int(d.get("c", 0))) if int(d.get("c", 0)) > 0 else "-"), str(int(d.get("k", 0))), _num(float(d.tot) / dur), _num(float(d.tot)), str(int(round(fr * 100.0))) + "%"]
+		for j in cols.size():
+			var vc := Color.WHITE if j != 6 else Color("#ffe9a0")
+			tx(vals[j], Vector2(x + pw * cols[j][1] - 80, y + 26), 14, vc, HORIZONTAL_ALIGNMENT_RIGHT, 80)
+		y += rh
+	if ks.size() > maxr:
+		txc("외 " + str(ks.size() - maxr) + "개", vs.x / 2.0, pr.end.y + 20, 12, Color(1, 1, 1, 0.5))
+	txc("초당 = 그 피해원을 얻은 뒤부터의 평균   ·   처치 = 마지막 한 방을 넣은 횟수", vs.x / 2.0, vs.y - 112, 12, Color(1, 1, 1, 0.45), FM())
+	button(Rect2(vs.x / 2.0 - 120, vs.y - 90, 240, 54), "dmg_x", "닫기", true)
+
 func _dmg_panel(r: Rect2, maxn: int, total: bool) -> void:
 	var ks: Array = DMG.keys().filter(func(k): return float(DMG[k].tot) > 0.0)
 	if ks.is_empty():
@@ -4121,6 +4278,8 @@ func _dmg_panel(r: Rect2, maxn: int, total: bool) -> void:
 	var x = r.position.x
 	var y = r.position.y + 22.0
 	tx("피해 (총합)" if total else "피해", Vector2(x + 12, y), 14, Color("#ffd0c0"))
+	if total:
+		tx("눌러서 자세히", Vector2(x + 100, y), 11, Color(1, 1, 1, 0.4))
 	var c1 = x + w * (0.58 if total else 0.62)
 	var c2 = x + w * (0.78 if total else 0.85)
 	tx("1타", Vector2(c1 - 40, y), 11, Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_RIGHT, 40)
@@ -4905,7 +5064,7 @@ func _lumi_list(o: Vector2, w: float) -> void:
 			continue
 		var c := o + Vector2(32, 58 + i * 46)
 		lumi_glyph(c, items[i][0], 16.0, items[i][1])
-		tx(f[2][1] + "  ·  " + items[i][2], c + Vector2(26, -4), 14, Color.WHITE)
+		tx(f[2][1], c + Vector2(26, -4), 14, Color.WHITE)
 		wtxt(FM(), c.x + 26, c.y + 15, f[2][2], w - 70.0, 12, 2, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
 
 # 적 정보 (설정): 시간별 체력 · 공격력 · 속도
@@ -5293,7 +5452,6 @@ func _intro_title(vs: Vector2, t: float, tm: float) -> void:
 			pts.append(Vector2(x, ty + 34 + sin(x * 0.03 + tm * 3.0) * 7.0))
 		if pts.size() > 1:
 			draw_polyline(pts, Color("#5ab0ff"), 3.0, true)
-		txc("동료를 모아 끝없는 적의 물결을 막아내라", vs.x / 2.0, ty + 84, 24, Color(1.0, 0.84, 0.42, wq), F())
 	# 시작 안내
 	if t > 2.0:
 		var bl := 0.45 + 0.55 * absf(sin(tm * 2.4))
