@@ -95,6 +95,19 @@ var res = ""                 # 결과: lose · survive · win · endless
 var fin_left = 0.0           # 최종 수호자 남은 체력 비율
 var AW = {"pts": 0, "lv": 0}  # 각성
 var vib_on = true
+# ── 메타 진행 ──
+var END = {}                 # 판 결과 보상 (등급 · 숙련 · 결정 · 도전)
+var daily = false            # 이번 판이 일일 도전인지
+var theme_keep = ""
+var tut = false              # 튜토리얼 판
+var tut_step = 0
+var tut_t = 0.0
+var tut_d = 0.0
+var skin_prev = ""
+var theme_prev = ""
+var sbox_res = {}
+var sbox_t = -99.0
+var rob_sel = ""
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
 var mus_b: AudioStreamPlayer
@@ -235,6 +248,10 @@ func start(ch: String) -> void:
 	cam.position = Vector2.ZERO
 	cam.zoom = Vector2(0.85, 0.85) if touch_ui else Vector2.ONE
 	_apply_lumi()
+	tut = false
+	daily = false
+	END = {}
+	_apply_meta()
 	_calc_syn()
 	msg(C.n + " 출격! · " + C.tip)
 
@@ -628,6 +645,14 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 			_whirl()
 			if CA.has("g_dbl"):
 				P.dbl = 0.4
+	if tut and P.hp < 1.0:
+		P.hp = 1.0
+	if P.hp <= 0 and P.get("wsrev", false):
+		P.wsrev = false
+		P.hp = P.mh * 0.3
+		FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 260.0, "c": Color("#ffcc55")})
+		msg("비상 재부팅!")
+		return
 	if P.hp <= 0 and CA.has("X_undying") and not P.get("undy", false):
 		P.undy = true
 		P.hp = P.mh
@@ -700,7 +725,7 @@ func _spawn_pos() -> Vector2:
 	return P.p + Vector2.from_angle(rng.randf() * TAU) * (vs.length() * 0.55 + 40.0)
 
 func _director(dt: float) -> void:
-	if fin_on:
+	if fin_on or tut:
 		return
 	var cap = (200 if touch_ui else 260) + (40 if ovl > 0 else 0)
 	var x := te()
@@ -1475,6 +1500,9 @@ func _open_cards(title: String, mn: int = 0) -> void:
 		card_t = 0.0
 		return
 	var pool = _pool()
+	if P.get("gold1", false):
+		P.gold1 = false
+		mn = maxi(mn, 1)
 	for k in 3:
 		cards.append(_one_card(pool, mn))
 	card_title = title
@@ -1694,6 +1722,8 @@ func _physics_process(dt: float) -> void:
 
 func step(dt: float) -> void:
 	T += dt
+	if tut:
+		_tut_tick(dt)
 	if mode_min <= 0:
 		var want: int = 0 if T < 1200.0 else 1 + int((T - 1200.0) / 300.0)
 		if want > ovl:
@@ -1755,12 +1785,14 @@ func step(dt: float) -> void:
 	TXT = TXT.filter(func(q): return q.t > 0.0)
 	msg_t = maxf(0.0, msg_t - dt)
 	cam.position = cam.position.lerp(P.p, minf(1.0, dt * 8.0))
-	if mode_min > 0 and not fin_on and T >= win_t() - 60.0:
+	if mode_min > 0 and not fin_on and not tut and T >= win_t() - 60.0:
 		_final_start()
 	if fin_on and not won and P.hp > 0 and not E.any(func(q): return q.get("fin", false)):
 		_end(true)
 
 func _end(win: bool) -> void:
+	if tut:
+		return
 	won = win
 	res = "win" if win else ("endless" if mode_min <= 0 else ("survive" if fin_on else "lose"))
 	fin_left = 0.0
@@ -1785,6 +1817,7 @@ func _end(win: bool) -> void:
 	if res == "survive":
 		R.surv = int(R.get("surv", 0)) + 1
 	REC[P.ch] = R
+	_meta_end()
 	_save_rec()
 
 func _load_rec() -> void:
@@ -1806,8 +1839,12 @@ func _load_rec() -> void:
 				mode_min = 20
 			if not D.THEMES.has(theme_id):
 				theme_id = ""
-			if not D.SKINS.has(skin_id):
+			if _skin_of(skin_id).is_empty():
 				skin_id = ""
+			if not REC.has("own_skin"):
+				REC.own_skin = [skin_id] if skin_id != "" else []
+				REC.own_theme = [theme_id] if theme_id != "" else []
+				REC.cry = int(REC.get("cry", 0)) + 500
 			if REC.get("lumi") is Dictionary and _lumi_valid(REC.lumi):
 				LS = REC.lumi.duplicate()
 			if REC.get("char") is String and D.CHARS.has(REC.char):
@@ -1988,7 +2025,7 @@ func _hit_btn(p: Vector2) -> String:
 func _press(id: String) -> void:
 	if not id.begins_with("card_") and id != "intro_next":
 		_sfx("click", -10.0, 0.05)
-	if set_open and not (id in ["inf_gold", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s"] or id.begins_with("eit_")):
+	if set_open and not (id in ["inf_gold", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s", "tut_again"] or id.begins_with("eit_")):
 		return
 	if id == "set_open":
 		set_open = true
@@ -2058,15 +2095,25 @@ func _press(id: String) -> void:
 	elif id.begins_with("thtab_"):
 		theme_tab = id.substr(6)
 	elif id.begins_with("theme_"):
-		theme_id = id.substr(6)
-		if theme_id == "base":
-			theme_id = ""
-		_save_rec()
+		var tid := id.substr(6)
+		if tid == "base":
+			tid = ""
+		if owns_theme(tid):
+			theme_id = tid
+			theme_prev = ""
+			_save_rec()
+		else:
+			theme_prev = tid
 	elif id.begins_with("skin_"):
-		skin_id = id.substr(5)
-		if skin_id == "base":
-			skin_id = ""
-		_save_rec()
+		var sid := id.substr(5)
+		if sid == "base":
+			sid = ""
+		if owns_skin(sid):
+			skin_id = sid
+			skin_prev = ""
+			_save_rec()
+		else:
+			skin_prev = sid
 	elif id.begins_with("skch_"):
 		sel_char = id.substr(5)
 		_lumi_for_char()
@@ -2085,8 +2132,81 @@ func _press(id: String) -> void:
 		var it := Time.get_ticks_msec() * 0.001 - intro_t0
 		if it >= INTRO_LOGO + 2.0:
 			lpage = "main"
+			if not REC.get("tut_done", false) and not selftest:
+				_tut_start()
 	elif id == "to_main":
 		lpage = "main"
+	elif id.begins_with("tab_"):
+		lpage = id.substr(4)
+		skin_prev = ""
+		theme_prev = ""
+		if lpage == "theme":
+			theme_tab = TH().g
+	elif id.begins_with("rob_"):
+		rob_sel = id.substr(4)
+	elif id.begins_with("perm_"):
+		var ps: PackedStringArray = id.substr(5).split("_")
+		var lv := perm_lv(ps[0], ps[1])
+		if lv < 5 and spend_cry(int(D.PERM_COST[lv])):
+			if not (REC.get("perm") is Dictionary):
+				REC.perm = {}
+			if not REC.perm.has(ps[0]):
+				REC.perm[ps[0]] = {}
+			REC.perm[ps[0]][ps[1]] = lv + 1
+			_sfx("coin", -2.0)
+			_save_rec()
+	elif id.begins_with("ws_draw_"):
+		var W2 := _ws()
+		W2.oslot = int(id.substr(8))
+		W2.offer = _ws_roll()
+		W2.rolls = 0
+		_save_rec()
+	elif id == "ws_reroll":
+		var W2 := _ws()
+		var cost: int = D.WS_ROLL[mini(int(W2.rolls), D.WS_ROLL.size() - 1)]
+		if spend_cry(cost):
+			W2.offer = _ws_roll()
+			W2.rolls = int(W2.rolls) + 1
+			_save_rec()
+	elif id.begins_with("ws_pick_"):
+		var W2 := _ws()
+		var k := int(id.substr(8))
+		var si := int(W2.oslot)
+		while W2.slots.size() <= si:
+			W2.slots.append({})
+		W2.slots[si] = {"id": W2.offer[k], "end": _now() + 86400.0}
+		W2.offer = []
+		W2.oslot = -1
+		_sfx("awaken", -4.0)
+		_save_rec()
+	elif id == "box_open":
+		if Time.get_ticks_msec() * 0.001 - sbox_t > 1.6:
+			_box_open()
+	elif id == "daily_go":
+		_daily_start()
+	elif id == "tut_skip":
+		_tut_finish()
+	elif id == "tut_again":
+		set_open = false
+		_tut_start()
+	elif id.begins_with("buyskin_"):
+		var sid := id.substr(8)
+		var sk := _skin_of(sid)
+		if not sk.is_empty() and not owns_skin(sid) and D.SKIN_PRICE.has(sk.g) and spend_cry(int(D.SKIN_PRICE[sk.g])):
+			REC.own_skin.append(sid)
+			skin_id = sid
+			skin_prev = ""
+			_ach_apply({})
+			_sfx("coin", -2.0)
+			_save_rec()
+	elif id.begins_with("buyth_"):
+		var tid := id.substr(6)
+		if D.THEMES.has(tid) and not owns_theme(tid) and spend_cry(int(D.THEME_PRICE.get(D.THEMES[tid].g, 400))):
+			REC.own_theme.append(tid)
+			theme_id = tid
+			theme_prev = ""
+			_sfx("coin", -2.0)
+			_save_rec()
 	elif id == "go":
 		_save_rec()
 		start(sel_char)
@@ -2125,6 +2245,7 @@ func _press(id: String) -> void:
 	elif id == "quit" or id == "lobby":
 		if id == "quit":
 			_run_save()
+		_daily_restore()
 		_run_peek()
 		scene = "lobby"
 		lpage = "main"
@@ -2132,6 +2253,7 @@ func _press(id: String) -> void:
 		shop_open = false
 		cards = []
 	elif id == "retry":
+		_daily_restore()
 		start(P.ch)
 
 # 루미 고르기: main_<트리> · key_<id> · a_<id> · b_<id> · sub_<트리> · s_<id>
@@ -2180,10 +2302,10 @@ func _notification(what: int) -> void:
 
 # ═════════ 판 저장 · 이어하기 (적 · 탄환은 저장 안 함 · 보스 · 엘리트는 다시 나타남) ═════════
 const RUN_KEYS = ["T", "ST", "W", "WS", "SL", "OH", "CA", "LU", "INV", "lvl", "xp", "kills", "gold", "pend", "cards", "card_title", "rerolls", "taken",
-	"spawn_acc", "next_elite", "bosses_done", "bolt_t", "nova_t", "surge_t", "dash_t", "syn", "revives", "mine_t", "pack_t", "DMG", "uid", "magf", "face", "mode_min", "ovl", "CU", "fin_on", "hole_t", "storm_t", "tstop_t", "AW"]
+	"spawn_acc", "next_elite", "bosses_done", "bolt_t", "nova_t", "surge_t", "dash_t", "syn", "revives", "mine_t", "pack_t", "DMG", "uid", "magf", "face", "mode_min", "ovl", "CU", "fin_on", "hole_t", "storm_t", "tstop_t", "AW", "daily", "theme_keep"]
 
 func _run_save() -> void:
-	if scene != "game" or selftest or ext or auto or won or P.is_empty() or float(P.get("hp", 0.0)) <= 0.0:
+	if scene != "game" or selftest or ext or auto or won or tut or P.is_empty() or float(P.get("hp", 0.0)) <= 0.0:
 		return
 	var d := {"v": 1, "ch": P.ch}
 	for k in RUN_KEYS:
@@ -2484,6 +2606,712 @@ func _ovl_cine_ui(vs: Vector2) -> void:
 	txc(banner.get("sub", ""), vs.x / 2.0, ty + 56, 20, Color(1.0, 0.85, 0.8, clampf(q * 3.0 - 0.6, 0.0, 1.0)), F())
 	if ovl > 1:
 		txc("적 체력 ×" + String.num(pow(1.22, ovl), 1) + "  ·  공격력 ×" + String.num(pow(1.15, ovl), 1), vs.x / 2.0, ty + 88, 15, Color(1, 1, 1, clampf(q * 3.0 - 0.8, 0.0, 0.7)), FM())
+
+# ═════════ 로비 탭 · 페이지 ═════════
+const TABS = [["main", "플레이"], ["robots", "로봇"], ["ws", "정비소"], ["skin", "상점"], ["chal", "도전"]]
+
+func _tabbar(vs: Vector2) -> void:
+	var h := 62.0
+	draw_rect(Rect2(0, vs.y - h, vs.x, h), Color(0.03, 0.045, 0.07, 0.96))
+	draw_line(Vector2(0, vs.y - h), Vector2(vs.x, vs.y - h), Color("#c9a255", 0.35), 1.5)
+	var w := minf(200.0, vs.x / TABS.size())
+	var x0 := vs.x / 2.0 - w * TABS.size() / 2.0
+	for i in TABS.size():
+		var tb: Array = TABS[i]
+		var on: bool = lpage == tb[0] or (tb[0] == "skin" and lpage in ["skin", "theme", "box"])
+		var r := Rect2(x0 + i * w, vs.y - h, w, h)
+		btns.append([r, "tab_" + tb[0]])
+		if on:
+			draw_rect(Rect2(r.position.x + 14, r.position.y, r.size.x - 28, 3), Color("#ffd76a"))
+			draw_rect(Rect2(r.position.x + 14, r.position.y + 3, r.size.x - 28, h - 3), Color(1.0, 0.85, 0.4, 0.06))
+		var ic := r.position + Vector2(r.size.x / 2.0, 22)
+		_tab_icon(ic, tb[0], Color("#ffd76a") if on else Color(1, 1, 1, 0.5))
+		txc(tb[1], ic.x, r.end.y - 9, 13, Color("#ffe9a0") if on else Color(1, 1, 1, 0.55), F())
+		if tb[0] == "ws" and ws_active().size() < ws_cap():
+			draw_circle(ic + Vector2(14, -8), 4, Color("#ff5a4a"))
+		if tb[0] == "chal" and str(REC.get("daily_done", "")) != Time.get_date_string_from_system():
+			draw_circle(ic + Vector2(14, -8), 4, Color("#ff5a4a"))
+
+func _tab_icon(c: Vector2, id: String, col: Color) -> void:
+	match id:
+		"main":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -9), c + Vector2(9, 0), c + Vector2(-7, 9)]), col)
+		"robots":
+			draw_circle(c + Vector2(0, -2), 7, col)
+			draw_rect(Rect2(c.x - 9, c.y + 5, 18, 5), col)
+			draw_circle(c + Vector2(0, -2), 3, Color(0.03, 0.045, 0.07))
+		"ws":
+			draw_arc(c, 7, 0, TAU, 16, col, 3.0)
+			for k in 6:
+				var d := Vector2.from_angle(k * TAU / 6.0)
+				draw_line(c + d * 7.0, c + d * 11.0, col, 3.0)
+		"skin":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -4), c + Vector2(9, -4), c + Vector2(7, 9), c + Vector2(-7, 9)]), col)
+			draw_arc(c + Vector2(0, -4), 5, PI, TAU, 10, col, 2.0)
+		"chal":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -9), c + Vector2(8, -9), c + Vector2(6, 0), c + Vector2(0, 4), c + Vector2(-6, 0)]), col)
+			draw_rect(Rect2(c.x - 1.5, c.y + 3, 3, 4), col)
+			draw_rect(Rect2(c.x - 6, c.y + 7, 12, 3), col)
+
+func _cry_icon(c: Vector2, r: float) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.75, -r * 0.2), c + Vector2(0, r), c + Vector2(-r * 0.75, -r * 0.2)]), Color("#5af0ff"))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.75, -r * 0.2), c + Vector2(0, -r * 0.2)]), Color("#d8ffff"))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, r), c + Vector2(-r * 0.75, -r * 0.2), c + Vector2(0, -r * 0.2)]), Color("#2a9aaa"))
+
+func _cry_badge(p: Vector2) -> void:
+	var r := Rect2(p, Vector2(170, 40))
+	box(r, Color(0.04, 0.06, 0.09, 0.9), Color("#5af0ff", 0.4), 1.5, 20.0)
+	_cry_icon(r.position + Vector2(22, 20), 11.0)
+	tx(("∞" if inf_gold else str(cry())), r.position + Vector2(42, 28), 19, Color("#bff7ff"))
+
+func _mas_decor(sk: Dictionary, big: bool, t: float, front: bool) -> void:
+	var a := Color(sk.a)
+	if not front:
+		for k in 2:
+			var rr := 20.0 + k * 5.0
+			draw_arc(Vector2.ZERO, rr, t * (1.5 - k * 3.0), t * (1.5 - k * 3.0) + TAU * 0.85, 40, Color(a, 0.45 - k * 0.15), 1.6, true)
+		for k in 6:
+			var d := Vector2.from_angle(t * 1.5 + k * TAU / 6.0) * 22.0
+			draw_colored_polygon(PackedVector2Array([d + Vector2(0, -2.2), d + Vector2(1.6, 0), d + Vector2(0, 2.2), d + Vector2(-1.6, 0)]), a)
+		if big:
+			var fl := sin(t * 4.0) * 0.18
+			for sd in [-1.0, 1.0]:
+				for k in 4:
+					var ang = PI + sd * (0.55 + k * 0.28 + fl)
+					var tip := Vector2.from_angle(ang) * (30.0 - k * 3.0)
+					draw_colored_polygon(PackedVector2Array([Vector2(-3, 3 * sd), tip, Vector2.from_angle(ang + sd * 0.22) * (22.0 - k * 2.0)]), Color(a, 0.75 - k * 0.12))
+	else:
+		if big:
+			var cr := PackedVector2Array([Vector2(4, -6), Vector2(10, -8), Vector2(7, -3), Vector2(12, 0), Vector2(7, 3), Vector2(10, 8), Vector2(4, 6)])
+			draw_colored_polygon(cr, Color("#ffd76a"))
+			draw_circle(Vector2(11, 0), 1.6, Color("#ff4a6a"))
+
+# 로봇 탭: 숙련도 · 영구 강화 · 각성
+func _lobby_robots(vs: Vector2, t: float) -> void:
+	if rob_sel == "":
+		rob_sel = sel_char
+	txc("로봇", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
+	var n := D.CHAR_ORDER.size()
+	for i in n:
+		var id: String = D.CHAR_ORDER[i]
+		var C: Dictionary = D.CHARS[id]
+		var r := Rect2(40, 80 + i * 104, 230, 96)
+		var on: bool = id == rob_sel
+		btns.append([r, "rob_" + id])
+		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.1), 2.5 if on else 1.0, 12.0)
+		var ml := mast_lv(id)
+		if ml >= 3:
+			draw_arc(r.position + Vector2(48, 48), 38, 0, TAU, 40, Color("#7affd4", 0.6), 2.0, true)
+		bot_art(r.position + Vector2(48, 48), id, -PI / 2.0, 1.6, Color(C.col), 1, SKN() if id == sel_char else {})
+		tx(C.n, r.position + Vector2(96, 36), 19, Color.WHITE)
+		tx("숙련 " + str(ml) + ("  · " + str(D.MAST_TITLE[ml]) if str(D.MAST_TITLE[ml]) != "" else ""), r.position + Vector2(96, 60), 13, Color("#7affd4"))
+		tx(_fmtn(mast_pts(id)) + "점", r.position + Vector2(96, 80), 12, Color(1, 1, 1, 0.5))
+	var id2: String = rob_sel
+	var C2: Dictionary = D.CHARS[id2]
+	var col := Color(C2.col)
+	var pr := Rect2(290, 80, vs.x - 330, 512)
+	box(pr, Color(0.05, 0.07, 0.1, 0.92), Color(col, 0.4), 1.5, 14.0)
+	# 숙련도
+	var ml2 := mast_lv(id2)
+	var pts := mast_pts(id2)
+	tx(C2.n + " 숙련도", pr.position + Vector2(24, 40), 24, Color.WHITE)
+	var badge := pr.position + Vector2(pr.size.x - 70, 46)
+	draw_circle(badge, 30, Color("#0b2a2a"))
+	draw_arc(badge, 30, 0, TAU, 40, Color("#7affd4"), 3.0, true)
+	txc(str(ml2), badge.x, badge.y + 12, 32, Color("#7affd4"), FT())
+	var nx: int = int(D.MAST_NEED[mini(ml2, 6)]) if ml2 < 7 else 25000 + ((pts - 25000) / 10000 + 1) * 10000
+	var pv: int = int(D.MAST_NEED[ml2 - 1]) if ml2 < 7 else 25000 + ((pts - 25000) / 10000) * 10000
+	var fr := clampf(float(pts - pv) / maxf(1.0, float(nx - pv)), 0.0, 1.0)
+	var br := Rect2(pr.position.x + 24, pr.position.y + 60, pr.size.x - 140, 12)
+	draw_rect(br, Color(1, 1, 1, 0.1))
+	draw_rect(Rect2(br.position, Vector2(br.size.x * fr, br.size.y)), Color("#7affd4"))
+	tx(_fmtn(pts) + " / " + _fmtn(nx) + "점" + ("   (7단계 이후 1만 점마다 결정 500)" if ml2 >= 7 else ""), br.position + Vector2(0, 32), 13, Color(1, 1, 1, 0.65))
+	# 단계 보상
+	var ry := pr.position.y + 120.0
+	for lv in range(2, 8):
+		var got := ml2 >= lv
+		var cx := pr.position.x + 24 + (lv - 2) * ((pr.size.x - 48) / 6.0)
+		var rr := Rect2(cx, ry, (pr.size.x - 48) / 6.0 - 8, 74)
+		box(rr, Color(0.1, 0.2, 0.18, 0.6) if got else Color(1, 1, 1, 0.03), Color("#7affd4") if got else Color(1, 1, 1, 0.1), 1.5, 8.0)
+		txc("숙련 " + str(lv), rr.get_center().x, rr.position.y + 20, 14, Color("#7affd4") if got else Color(1, 1, 1, 0.5), F())
+		wtxt(FM(), rr.position.x + 4, rr.position.y + 40, str(D.MAST_REWARD[lv - 1]), rr.size.x - 8, 11, 2, Color(1, 1, 1, 0.8 if got else 0.45))
+	# 영구 강화
+	var py := ry + 104.0
+	tx("영구 강화  (모든 판에 적용 · 단계마다 조금씩)", Vector2(pr.position.x + 24, py), 16, Color("#ffd76a"))
+	for i in D.PERM.size():
+		var pk: Array = D.PERM[i]
+		var lv := perm_lv(id2, pk[0])
+		var rr := Rect2(pr.position.x + 24 + (i % 2) * ((pr.size.x - 48) / 2.0), py + 14 + int(i / 2) * 62, (pr.size.x - 48) / 2.0 - 10, 54)
+		box(rr, Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.1), 1.0, 8.0)
+		_stat_icon(rr.position + Vector2(20, 27), pk[0], Color("#ffd76a"))
+		tx(pk[1] + "  " + str(lv) + "/5", rr.position + Vector2(40, 24), 15, Color.WHITE)
+		tx(pk[2] + "  (지금 " + (("+" + str(lv * 3) + "%") if pk[0] != "armor" else ("+" + str(lv))) + ")", rr.position + Vector2(40, 44), 12, Color(1, 1, 1, 0.55))
+		if lv < 5:
+			var cost: int = D.PERM_COST[lv]
+			var b := Rect2(rr.end.x - 104, rr.position.y + 10, 94, 34)
+			var can: bool = cry() >= cost
+			btns.append([b, "perm_" + id2 + "_" + pk[0]])
+			box(b, Color("#d9b04e") if can else Color(1, 1, 1, 0.06), Color(0, 0, 0, 0), 0.0, 8.0)
+			_cry_icon(b.position + Vector2(18, 17), 8.0)
+			txc(str(cost), b.get_center().x + 8, b.get_center().y + 6, 15, Color("#2a1a02") if can else Color(1, 1, 1, 0.4), F())
+		else:
+			txc("최대", rr.end.x - 50, rr.get_center().y + 6, 14, Color("#ffd76a"), F())
+	# 각성
+	var ay := py + 148.0
+	tx("각성  (판 안에서 무기 · ★특화 · 전용 증강을 고르면 차올라요)", Vector2(pr.position.x + 24, ay), 16, col)
+	for k in 3:
+		var aw: Array = D.AWAKE[id2][k]
+		tx(str(k + 1) + ". " + aw[0], Vector2(pr.position.x + 24, ay + 26 + k * 22), 14, Color.WHITE)
+		tx(aw[1], Vector2(pr.position.x + 150, ay + 26 + k * 22), 13, Color(1, 1, 1, 0.65))
+
+func _fmtn(v: int) -> String:
+	var s := str(v)
+	var o := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0:
+			o += ","
+		o += s[i]
+	return o
+
+# 정비소: 24시간 효과 뽑기
+func _lobby_ws(vs: Vector2, t: float) -> void:
+	txc("정비소", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
+	txc("정비 효과는 24시간 동안 모든 판에 적용돼요", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	var W2 := _ws()
+	var cap := ws_cap()
+	var now := _now()
+	for i in 3:
+		var r := Rect2(vs.x / 2.0 - 450 + i * 305, 96, 290, 150)
+		var locked := i >= cap
+		box(r, Color(0.05, 0.07, 0.1, 0.9), Color(1, 1, 1, 0.12), 1.5, 12.0)
+		txc("정비 칸 " + str(i + 1), r.get_center().x, r.position.y + 24, 14, Color(1, 1, 1, 0.55), F())
+		if locked:
+			txc("잠김", r.get_center().x, r.position.y + 76, 22, Color(1, 1, 1, 0.35), FT())
+			txc("아무 로봇이나 숙련 " + ("4" if i == 1 else "7") + "단계", r.get_center().x, r.position.y + 106, 13, Color(1, 1, 1, 0.45), F())
+			continue
+		var sl = W2.slots[i] if i < W2.slots.size() else null
+		if sl is Dictionary and float(sl.get("end", 0.0)) > now:
+			var fx := ws_fx(str(sl.id))
+			var rc := Color(D.WS_RAR[int(fx[1])][1])
+			_ws_icon(r.position + Vector2(44, 80), str(sl.id), rc)
+			tx(fx[2], r.position + Vector2(84, 70), 18, rc)
+			tx(fx[3], r.position + Vector2(84, 94), 13, Color.WHITE)
+			var left := int(float(sl.end) - now)
+			txc("남은 시간  %02d:%02d:%02d" % [left / 3600, (left / 60) % 60, left % 60], r.get_center().x, r.end.y - 16, 14, Color("#9ae8ff"), F())
+		elif int(W2.get("oslot", -1)) != i:
+			var b := Rect2(r.get_center().x - 80, r.position.y + 60, 160, 54)
+			btns.append([b, "ws_draw_" + str(i)])
+			box(b, Color("#d9b04e"), Color("#ffe9a0"), 2.0, 10.0)
+			txc("정비 뽑기", b.get_center().x, b.get_center().y + 8, 20, Color("#2a1a02"), F())
+			txc("비어 있어요", r.get_center().x, r.end.y - 16, 13, Color(1, 1, 1, 0.45), F())
+		else:
+			txc("아래에서 하나 고르세요", r.get_center().x, r.position.y + 86, 15, Color("#ffd76a"), F())
+	# 뽑은 카드 3장
+	var offer: Array = W2.get("offer", [])
+	if not offer.is_empty() and int(W2.get("oslot", -1)) >= 0:
+		for k in offer.size():
+			var fx := ws_fx(str(offer[k]))
+			var rc := Color(D.WS_RAR[int(fx[1])][1])
+			var r := Rect2(vs.x / 2.0 - 390 + k * 270, 270, 240, 230)
+			btns.append([r, "ws_pick_" + str(k)])
+			box(r, Color(rc.darkened(0.85), 0.95), rc, 2.5, 14.0)
+			txc(D.WS_RAR[int(fx[1])][0], r.get_center().x, r.position.y + 28, 14, rc, F())
+			_ws_icon(r.get_center() + Vector2(0, -16), str(offer[k]), rc, 1.8)
+			txc(fx[2], r.get_center().x, r.position.y + 168, 20, Color.WHITE, FT())
+			txc(fx[3], r.get_center().x, r.position.y + 196, 14, Color(1, 1, 1, 0.8), F())
+		var rolls := int(W2.get("rolls", 0))
+		var cost: int = D.WS_ROLL[mini(rolls, D.WS_ROLL.size() - 1)]
+		var b := Rect2(vs.x / 2.0 - 120, 520, 240, 50)
+		var can: bool = cry() >= cost
+		btns.append([b, "ws_reroll"])
+		box(b, Color("#16202c"), Color("#5af0ff") if can else Color(1, 1, 1, 0.15), 2.0, 10.0)
+		if cost == 0:
+			txc("다시 뽑기  (무료)", b.get_center().x, b.get_center().y + 7, 17, Color.WHITE, F())
+		else:
+			_cry_icon(b.position + Vector2(52, 25), 9.0)
+			txc("다시 뽑기  " + str(cost), b.get_center().x + 10, b.get_center().y + 7, 17, Color.WHITE if can else Color(1, 1, 1, 0.4), F())
+	else:
+		txc("등급: 일반 62% · 희귀 30% · 특급 8%   ·   다시 뽑기는 처음 한 번 무료, 그다음부터 결정이 들어요", vs.x / 2.0, 300, 14, Color(1, 1, 1, 0.45), FM())
+
+func _ws_icon(c: Vector2, id: String, col: Color, sc: float = 1.0) -> void:
+	draw_circle(c, 26 * sc, Color(col, 0.14))
+	draw_arc(c, 26 * sc, 0, TAU, 32, col, 2.0, true)
+	var k := {"w_as": "aspd", "w_hp": "hp", "w_spd": "spd", "w_xp": "crit", "w_gold": "crit", "w_regen": "regen", "w_ap": "ap", "w_ad": "ad", "w_cd": "cd", "w_rr": "crit", "w_bot": "hp", "w_gold1": "crit", "w_rev": "hp", "w_cry": "ap"}
+	draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * 2.0 * sc, 0.0, c))
+	_stat_icon(Vector2.ZERO, str(k.get(id, "ad")), col)
+	draw_set_transform_matrix(bx)
+
+# 소로 상자
+func _lobby_box(vs: Vector2, t: float) -> void:
+	_store_tabs(vs)
+	var c := Vector2(vs.x / 2.0, 300)
+	var bt = Time.get_ticks_msec() * 0.001 - sbox_t
+	var opening = bt < 1.6
+	var sh = Vector2(sin(bt * 60.0), cos(bt * 47.0)) * (6.0 * (1.0 - bt / 1.2)) if bt < 1.2 else Vector2.ZERO
+	for k in 4:
+		draw_circle(c, 120.0 - k * 22.0, Color(0.35, 0.94, 1.0, 0.03 + 0.02 * sin(t * 2.0 + k)))
+	if not opening or bt < 1.2:
+		var bc = c + sh
+		draw_colored_polygon(PackedVector2Array([bc + Vector2(-80, -20), bc + Vector2(80, -20), bc + Vector2(70, 70), bc + Vector2(-70, 70)]), Color("#2a3a5a"))
+		draw_colored_polygon(PackedVector2Array([bc + Vector2(-90, -50), bc + Vector2(90, -50), bc + Vector2(80, -20), bc + Vector2(-80, -20)]), Color("#3a5a8a"))
+		draw_rect(Rect2(bc.x - 14, bc.y - 50, 28, 120), Color("#ffd76a"))
+		_cry_icon(bc + Vector2(0, 10), 18.0)
+		txc("소로 상자", c.x, c.y + 120, 26, Color.WHITE, FT())
+	if opening and bt >= 1.0:
+		var q := clampf((bt - 1.0) / 0.6, 0.0, 1.0)
+		draw_circle(c, 40.0 + q * 300.0, Color(1, 1, 1, 0.5 * (1.0 - q)))
+	if not sbox_res.is_empty() and bt >= 1.2:
+		var rc := Color(sbox_res.c)
+		var r := Rect2(c.x - 220, c.y - 130, 440, 260)
+		box(r, Color(rc.darkened(0.85), 0.95), rc, 3.0, 16.0)
+		txc(sbox_res.tier, c.x, r.position.y + 34, 16, rc, F())
+		if sbox_res.k == "skin":
+			var sk := _skin_of(sbox_res.id)
+			skin_decor(c + Vector2(0, -10), -PI / 2.0, 3.0, sk, sbox_res.id, t, false)
+			bot_art(c + Vector2(0, -10), sel_char, -PI / 2.0, 3.0, Color(D.CHARS[sel_char].col), 1, sk)
+			skin_decor(c + Vector2(0, -10), -PI / 2.0, 3.0, sk, sbox_res.id, t, true)
+		elif sbox_res.k == "theme":
+			_theme_scene(Rect2(c.x - 120, c.y - 90, 240, 130), _th_of(sbox_res.id), t, 0.6, 2)
+		else:
+			_cry_icon(c + Vector2(0, -20), 40.0)
+		txc(sbox_res.n, c.x, r.end.y - 50, 24, Color.WHITE, FT())
+		txc(sbox_res.sub, c.x, r.end.y - 22, 14, Color(1, 1, 1, 0.7), F())
+	var b := Rect2(c.x - 140, 470, 280, 60)
+	var can: bool = cry() >= D.BOX_PRICE and not opening
+	btns.append([b, "box_open"])
+	box(b, Color("#d9b04e") if can else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can else Color(0, 0, 0, 0), 2.0, 12.0)
+	_cry_icon(b.position + Vector2(64, 30), 11.0)
+	txc("열기  " + str(D.BOX_PRICE), b.get_center().x + 14, b.get_center().y + 8, 22, Color("#2a1a02") if can else Color(1, 1, 1, 0.4), F())
+	txc("확률: 스킨 25% (한정 · 걸작 · 크로) · 테마 35% · 크로마 결정 40% (200~900)  ·  이미 가진 게 나오면 가격의 절반을 결정으로 돌려줘요", vs.x / 2.0, 556, 13, Color(1, 1, 1, 0.45), FM())
+
+func _box_open() -> void:
+	if not spend_cry(D.BOX_PRICE):
+		return
+	var st = REC.get("st", {})
+	if not (st is Dictionary):
+		st = {}
+	st.boxes = int(st.get("boxes", 0)) + 1
+	REC.st = st
+	var x := randf()
+	if x < 0.25:
+		var tiers := ["lim", "star", "kro"]
+		var tw := [0.45, 0.4, 0.15]
+		var y := randf()
+		var tier := "kro"
+		for i in 3:
+			y -= tw[i]
+			if y <= 0.0:
+				tier = tiers[i]
+				break
+		var L: Array = D.SKIN_ORDER.filter(func(k): return D.SKINS[k].g == tier)
+		var id: String = L[randi() % L.size()]
+		var dup := owns_skin(id)
+		if dup:
+			add_cry(int(D.SKIN_PRICE[tier]) / 2)
+		else:
+			REC.own_skin.append(id)
+		sbox_res = {"k": "skin", "id": id, "n": D.SKINS[id].n, "tier": D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("이미 가지고 있어요 · 결정 +" + str(int(D.SKIN_PRICE[tier]) / 2)) if dup else "새 스킨! 상점 · 스킨에서 장착하세요"}
+	elif x < 0.6:
+		var ks: Array = D.THEMES.keys()
+		var id: String = ks[randi() % ks.size()]
+		var g: String = D.THEMES[id].g
+		var dup := owns_theme(id)
+		if dup:
+			add_cry(int(D.THEME_PRICE.get(g, 400)) / 2)
+		else:
+			REC.own_theme.append(id)
+		sbox_res = {"k": "theme", "id": id, "n": D.THEMES[id].n, "tier": "테마", "c": D.THEMES[id].a, "sub": ("이미 가지고 있어요 · 결정 +" + str(int(D.THEME_PRICE.get(g, 400)) / 2)) if dup else "새 테마! 상점 · 테마에서 고르세요"}
+	else:
+		var v := 200 + (randi() % 15) * 50
+		add_cry(v)
+		sbox_res = {"k": "cry", "id": "", "n": "크로마 결정 " + str(v), "tier": "결정", "c": "#5af0ff", "sub": "결정이 들어왔어요"}
+	sbox_t = Time.get_ticks_msec() * 0.001
+	_ach_apply({})
+	_save_rec()
+	_sfx("awaken", -4.0)
+
+func _lock_icon(c: Vector2) -> void:
+	draw_arc(c + Vector2(0, -4), 5, PI, TAU, 10, Color(1, 1, 1, 0.8), 2.0)
+	draw_rect(Rect2(c.x - 7, c.y - 3, 14, 11), Color(1, 1, 1, 0.8))
+	draw_circle(c + Vector2(0, 2), 1.6, Color(0, 0, 0, 0.8))
+
+func _store_tabs(vs: Vector2) -> void:
+	var tb := [["skin", "스킨"], ["theme", "테마"], ["box", "소로 상자"]]
+	for i in 3:
+		var r := Rect2(vs.x / 2.0 - 240 + i * 164, 18, 152, 40)
+		var on: bool = lpage == tb[i][0]
+		btns.append([r, "tab_" + tb[i][0]])
+		box(r, Color("#1a2430") if on else Color("#0e151c"), Color("#c9a255") if on else Color(1, 1, 1, 0.1), 2.0 if on else 1.0, 10.0)
+		txc(tb[i][1], r.get_center().x, r.get_center().y + 6, 16, Color("#ffe9a0") if on else Color(1, 1, 1, 0.6), F())
+
+# 도전: 일일 도전 + 도전 과제
+func _lobby_chal(vs: Vector2, t: float) -> void:
+	txc("도전", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
+	var dsp := daily_spec()
+	var done: bool = str(REC.get("daily_done", "")) == dsp.date
+	var r := Rect2(40, 80, vs.x - 80, 120)
+	box(r, Color(0.06, 0.08, 0.12, 0.95), Color("#ffd76a") if not done else Color(1, 1, 1, 0.12), 2.0, 14.0)
+	tx("오늘의 일일 도전", r.position + Vector2(24, 34), 20, Color("#ffd76a"))
+	tx(dsp.date, r.position + Vector2(220, 34), 13, Color(1, 1, 1, 0.45))
+	bot_art(r.position + Vector2(60, 78), dsp.ch, -PI / 2.0, 1.4, Color(D.CHARS[dsp.ch].col), 1, {})
+	tx(D.CHARS[dsp.ch].n + "  ·  테마 " + _th_of(dsp.th).n + "  ·  20분", r.position + Vector2(100, 72), 15, Color.WHITE)
+	tx("저주: " + _curse_name(dsp.cu) + "   ·   생존 이상이면 크로마 결정 +300 · 숙련 +20%", r.position + Vector2(100, 96), 13, Color(1, 0.6, 0.55))
+	var b := Rect2(r.end.x - 200, r.position.y + 34, 176, 54)
+	if done:
+		txc("오늘 완료!", b.get_center().x, b.get_center().y + 8, 18, Color("#8be28b"), F())
+	else:
+		btns.append([b, "daily_go"])
+		box(b, Color("#d9b04e"), Color("#ffe9a0"), 2.0, 10.0)
+		txc("도전하기", b.get_center().x, b.get_center().y + 8, 20, Color("#2a1a02"), F())
+	# 도전 과제
+	var cols := 2
+	var cw := (vs.x - 80 - 12) / cols
+	var y0 := 216.0
+	var n := 0
+	for a in D.ACH:
+		var got := _ach_done(a[0])
+		var rr := Rect2(40 + (n % cols) * (cw + 12), y0 + int(n / cols) * 42, cw, 36)
+		box(rr, Color(0.08, 0.16, 0.12, 0.7) if got else Color(1, 1, 1, 0.03), Color("#8be28b", 0.6) if got else Color(1, 1, 1, 0.08), 1.0, 8.0)
+		tx(a[1] + ("  · 완료" if got else ""), rr.position + Vector2(14, 24), 15, Color("#8be28b") if got else Color.WHITE)
+		tx(a[2], rr.position + Vector2(170, 24), 12, Color(1, 1, 1, 0.55))
+		_cry_icon(rr.position + Vector2(rr.size.x - 64, 18), 7.0)
+		tx(str(a[3]), rr.position + Vector2(rr.size.x - 52, 24), 13, Color("#bff7ff") if not got else Color(1, 1, 1, 0.35))
+		n += 1
+
+# ═════════ 메타: 크로마 결정 · 숙련도 · 영구 강화 · 정비소 · 도전 ═════════
+func cry() -> int:
+	return 999999 if inf_gold else int(REC.get("cry", 0))
+
+func add_cry(n: int) -> void:
+	REC.cry = int(REC.get("cry", 0)) + n
+
+func spend_cry(n: int) -> bool:
+	if inf_gold:
+		return true
+	if int(REC.get("cry", 0)) < n:
+		return false
+	REC.cry = int(REC.get("cry", 0)) - n
+	return true
+
+func owns_skin(id: String) -> bool:
+	if id == "" or id == "base":
+		return true
+	if D.MAS_SKIN.has(id):
+		return mast_lv(D.MAS_SKIN[id].only) >= int(D.MAS_SKIN[id].lv)
+	return (REC.get("own_skin", []) as Array).has(id)
+
+func owns_theme(id: String) -> bool:
+	return id == "" or id == "base" or (REC.get("own_theme", []) as Array).has(id)
+
+func mast_pts(ch: String) -> int:
+	var m = REC.get("mast", {})
+	return int(m.get(ch, 0)) if m is Dictionary else 0
+
+func mast_lv_of(pts: int) -> int:
+	var lv := 1
+	for i in D.MAST_NEED.size():
+		if pts >= int(D.MAST_NEED[i]):
+			lv = i + 1
+	return lv
+
+func mast_lv(ch: String) -> int:
+	return mast_lv_of(mast_pts(ch))
+
+func perm_lv(ch: String, k: String) -> int:
+	var pm = REC.get("perm", {})
+	if not (pm is Dictionary) or not pm.has(ch):
+		return 0
+	return int(pm[ch].get(k, 0))
+
+func _now() -> float:
+	return Time.get_unix_time_from_system()
+
+func ws_cap() -> int:
+	return 1 + (1 if REC.get("slot2", false) else 0) + (1 if REC.get("slot3", false) else 0)
+
+func _ws() -> Dictionary:
+	if not (REC.get("ws") is Dictionary):
+		REC.ws = {"slots": [], "offer": [], "oslot": -1, "rolls": 0}
+	return REC.ws
+
+func ws_active() -> Array:
+	var o: Array = []
+	for sl in _ws().slots:
+		if sl is Dictionary and float(sl.get("end", 0.0)) > _now():
+			o.append(str(sl.id))
+	return o
+
+func ws_fx(id: String) -> Array:
+	for a in D.WS_FX:
+		if a[0] == id:
+			return a
+	return []
+
+func _ws_roll() -> Array:
+	var o: Array = []
+	var pool: Array = D.WS_FX.duplicate()
+	for k in 3:
+		var tot := 0.0
+		for a in pool:
+			tot += float(D.WS_RAR[int(a[1])][2]) / float(pool.filter(func(q): return q[1] == a[1]).size())
+		var x := randf() * tot
+		var pick: Array = pool[0]
+		for a in pool:
+			x -= float(D.WS_RAR[int(a[1])][2]) / float(pool.filter(func(q): return q[1] == a[1]).size())
+			if x <= 0.0:
+				pick = a
+				break
+		o.append(pick[0])
+		pool.erase(pick)
+	return o
+
+# 판 시작: 영구 강화 · 정비 효과
+func _apply_meta() -> void:
+	var ch: String = P.ch
+	var hl := perm_lv(ch, "hp")
+	if hl > 0:
+		P.mh *= 1.0 + 0.03 * hl
+		P.hp = P.mh
+	ST.ad += 0.03 * perm_lv(ch, "ad")
+	ST.ap += 0.03 * perm_lv(ch, "ap")
+	ST.armor += perm_lv(ch, "armor")
+	if tut or ext:
+		return
+	for id in ws_active():
+		match id:
+			"w_as": ST.aspd += 0.05
+			"w_hp":
+				P.mh *= 1.08
+				P.hp = P.mh
+			"w_spd": ST.spd += 0.05
+			"w_xp": ST.xpm += 0.08
+			"w_gold": gold += 100
+			"w_regen": ST.regen += 1.5
+			"w_ap": ST.ap += 0.08
+			"w_ad": ST.ad += 0.08
+			"w_cd": ST.cdm *= 0.94
+			"w_rr": rerolls += 2
+			"w_bot":
+				var ks: Array = D.BOTS.keys()
+				add_bot(ks[randi() % ks.size()])
+			"w_gold1": P.gold1 = true
+			"w_rev": P.wsrev = true
+
+# 판 끝: 등급 · 숙련 · 결정 · 도전
+func _meta_end() -> void:
+	END = {}
+	if tut or ext:
+		return
+	var ch: String = P.ch
+	var endless: bool = mode_min <= 0
+	var tf: float = clampf(T / (2100.0 if endless else 1200.0), 0.0, 1.0)
+	var kpm: float = kills / maxf(1.0, T / 60.0)
+	var kf: float = clampf(kpm / 220.0, 0.0, 1.0)
+	var rb: float = clampf(ovl / 4.0, 0.0, 1.0) if endless else (1.0 if res == "win" else (0.65 if res == "survive" else 0.0))
+	var sc: float = 0.45 * tf + 0.2 * kf + 0.25 * rb + 0.1 * (int(AW.lv) / 3.0)
+	var g: Array = D.GRADES[D.GRADES.size() - 1]
+	for q in D.GRADES:
+		if sc >= float(q[1]):
+			g = q
+			break
+	var mp := int((100.0 + T / 60.0 * 25.0 + kills * 0.04 + (250.0 if res == "win" else (120.0 if res == "survive" else 0.0)) + ovl * 80.0) * float(g[2]) * (1.2 if daily else 1.0))
+	var wsc: bool = ws_active().has("w_cry")
+	var cg := int((T / 60.0 * 12.0 + kills / 40.0 + (200.0 if res == "win" else (100.0 if res == "survive" else 0.0)) + ovl * 60.0) * (1.3 if wsc else 1.0))
+	var dbonus := 0
+	var today := Time.get_date_string_from_system()
+	if daily and res != "lose" and str(REC.get("daily_done", "")) != today:
+		dbonus = 300
+		REC.daily_done = today
+		REC.daily_cnt = int(REC.get("daily_cnt", 0)) + 1
+	var p0 := mast_pts(ch)
+	var l0 := mast_lv_of(p0)
+	var p1 := p0 + mp
+	var l1 := mast_lv_of(p1)
+	if not (REC.get("mast") is Dictionary):
+		REC.mast = {}
+	REC.mast[ch] = p1
+	var rew: Array = []
+	for lv in range(l0 + 1, l1 + 1):
+		rew.append(ch + "|" + str(lv))
+		match lv:
+			2:
+				cg += 300
+			4:
+				cg += 500
+				REC.slot2 = true
+			7:
+				REC.slot3 = true
+	if p1 >= 25000:
+		var b0 := maxi(0, (p0 - 25000) / 10000)
+		var b1 := (p1 - 25000) / 10000
+		if b1 > b0:
+			cg += 500 * (b1 - b0)
+	add_cry(cg + dbonus)
+	var st = REC.get("st", {})
+	if not (st is Dictionary):
+		st = {}
+	st.runs = int(st.get("runs", 0)) + 1
+	REC.st = st
+	END = {"grade": g[0], "gcol": g[3], "mp": mp, "p0": p0, "p1": p1, "l0": l0, "l1": l1, "cry": cg + dbonus, "daily": dbonus, "rew": rew}
+	END.ach = _ach_check()
+	_save_rec()
+
+func _ach_done(id: String) -> bool:
+	var a = REC.get("ach", {})
+	return a is Dictionary and a.has(id)
+
+func _ach_check() -> Array:
+	var got: Array = []
+	if not (REC.get("ach") is Dictionary):
+		REC.ach = {}
+	var ok := {}
+	ok["a_first"] = true
+	ok["a_surv"] = mode_min > 0 and (res == "survive" or res == "win")
+	ok["a_win"] = res == "win"
+	ok["a_win_" + P.ch] = res == "win"
+	ok["a_k1000"] = kills >= 1000
+	ok["a_k3000"] = kills >= 3000
+	ok["a_ovl1"] = ovl >= 1
+	ok["a_ovl3"] = ovl >= 3
+	ok["a_ovl5"] = ovl >= 5
+	ok["a_awk3"] = int(AW.lv) >= 3
+	ok["a_s"] = not END.is_empty() and str(END.get("grade", "D")).begins_with("S")
+	return _ach_apply(ok)
+
+func _ach_apply(ok: Dictionary) -> Array:
+	var got: Array = []
+	if not (REC.get("ach") is Dictionary):
+		REC.ach = {}
+	var mx := 1
+	for ch in D.CHAR_ORDER:
+		mx = maxi(mx, mast_lv(ch))
+	ok["a_mast4"] = mx >= 4
+	ok["a_mast7"] = mx >= 7
+	ok["a_daily3"] = int(REC.get("daily_cnt", 0)) >= 3
+	ok["a_box5"] = int(REC.get("st", {}).get("boxes", 0)) >= 5 if REC.get("st") is Dictionary else false
+	ok["a_skin3"] = (REC.get("own_skin", []) as Array).size() >= 3
+	for a in D.ACH:
+		if bool(ok.get(a[0], false)) and not REC.ach.has(a[0]):
+			REC.ach[a[0]] = true
+			add_cry(int(a[3]))
+			got.append(a[1] + "  +" + str(a[3]))
+	return got
+
+# 일일 도전: 날짜로 정해지는 로봇 · 테마 · 저주
+func daily_spec() -> Dictionary:
+	var ds := Time.get_date_string_from_system()
+	var h := absi(ds.hash())
+	var ths: Array = [""] + D.THEMES.keys()
+	return {"ch": D.CHAR_ORDER[h % 5], "th": ths[(h / 7) % ths.size()], "cu": D.DAILY_CURSE[(h / 131) % D.DAILY_CURSE.size()], "date": ds}
+
+func _daily_start() -> void:
+	var dsp := daily_spec()
+	theme_keep = theme_id
+	theme_id = dsp.th
+	mode_min = 20
+	sel_char = dsp.ch
+	_lumi_for_char()
+	start(dsp.ch)
+	daily = true
+	CU[dsp.cu] = true
+	if dsp.cu == "C_heal":
+		ST.heal *= 0.5
+	msg("일일 도전 시작! 저주: " + _curse_name(dsp.cu))
+
+func _curse_name(id: String) -> String:
+	for a in D.CURSES:
+		if a[0] == id:
+			return a[1] + " (" + a[2] + ")"
+	return id
+
+func _daily_restore() -> void:
+	if daily:
+		theme_id = theme_keep
+		daily = false
+
+# ═════════ 튜토리얼 (처음 켜면 한 번) ═════════
+const TUT_TXT = ["움직여 보세요!  " , "가까이 가면 자동으로 공격해요. 적을 모두 처치하세요", "레벨이 올랐어요! 마음에 드는 증강 카드를 하나 고르세요", "오른쪽 위 상점에서 아이템을 하나 사보세요", "외계 기지 수호자가 나타났어요! 화살표를 따라가 처치하세요", "튜토리얼 완료!  크로마 결정 +200"]
+
+func _tut_start() -> void:
+	sel_char = "guard"
+	mode_min = 20
+	_lumi_for_char()
+	start("guard")
+	tut = true
+	tut_step = 0
+	tut_t = 0.0
+	tut_d = 0.0
+	E.clear()
+	msg_t = 0.0
+
+func _tut_tick(dt: float) -> void:
+	tut_t += dt
+	match tut_step:
+		0:
+			tut_d += mv.length() * max_speed() * dt
+			if tut_d > 260.0:
+				tut_step = 1
+				for i in 6:
+					var e := _mk_enemy("grunt", P.p + Vector2.from_angle(i * TAU / 6.0) * 330.0)
+					e.sp *= 0.5
+					e.dmg *= 0.3
+					E.append(e)
+		1:
+			if E.is_empty():
+				tut_step = 2
+				pend = 1
+		2:
+			if taken.size() > 0 and cards.is_empty():
+				tut_step = 3
+				gold += 300
+		3:
+			if INV.size() > 0:
+				tut_step = 4
+				var b := _mk_enemy("boss", P.p + Vector2(700, -200))
+				b.hp = 900.0
+				b.mh = 900.0
+				b.dmg *= 0.2
+				b.sp *= 0.6
+				b.scd = 99.0
+				E.append(b)
+				_sfx("boss", -2.0)
+		4:
+			if not E.any(func(q): return q.t == "boss"):
+				tut_step = 5
+				tut_t = 0.0
+				banner = {"s": "튜토리얼 완료!", "sub": "크로마 결정 +200 · 이제 진짜 전투를 시작해요", "t0": T, "c": "#ffd76a"}
+				_sfx("win", -2.0)
+		5:
+			if tut_t > 3.2:
+				_tut_finish()
+
+func _tut_finish() -> void:
+	tut = false
+	if not REC.get("tut_done", false):
+		REC.tut_done = true
+		add_cry(200)
+	_save_rec()
+	scene = "lobby"
+	lpage = "main"
+	paused = false
+	shop_open = false
+	cards = []
+
+func _tut_ui(vs: Vector2) -> void:
+	var st: String = TUT_TXT[mini(tut_step, 5)]
+	if tut_step == 0:
+		st += ("화면을 끌어서 움직여요" if touch_ui else "WASD나 방향키로 움직여요")
+	elif tut_step == 1:
+		st += "  (" + str(6 - E.size()) + " / 6)"
+	var r := Rect2(vs.x / 2.0 - 360, 118, 720, 56)
+	var pu := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+	box(r, Color(0.04, 0.06, 0.1, 0.92), Color(Color("#ffd76a"), 0.5 + 0.5 * pu), 2.0, 12.0)
+	txc("튜토리얼  " + str(mini(tut_step + 1, 5)) + " / 5", r.position.x + 70, r.position.y + 34, 13, Color("#ffd76a"), F())
+	txc(st, r.get_center().x + 50, r.position.y + 35, 17, Color.WHITE, F())
+	if tut_step == 3 and not shop_open:
+		var sp := Vector2(vs.x - 132, 76 + 8.0 * sin(Time.get_ticks_msec() * 0.008))
+		draw_colored_polygon(PackedVector2Array([sp, sp + Vector2(-12, 18), sp + Vector2(12, 18)]), Color("#ffd76a"))
+	button(Rect2(20, vs.y - 150, 120, 38), "tut_skip", "건너뛰기", false, 15)
 
 # ═════════ 각성 ═════════
 func _awake_add(n: int) -> void:
@@ -3255,9 +4083,45 @@ func _end_ui(vs: Vector2) -> void:
 		_end_banner(vs, "패배", "DEFEAT", Color(1.0, 0.36, 0.32), a)
 	var s = "생존 %d:%02d     레벨 %d     처치 %d     동료 %d대" % [int(T / 60.0), int(T) % 60, lvl, kills, SQ.size()]
 	txc(s, vs.x / 2.0, vs.y * 0.24 + 62, 20, Color(1, 1, 1, a), F())
+	# 보상: 등급 · 숙련 · 결정 · 도전
+	var y0r: float = vs.y * 0.24 + 84
+	if not END.is_empty():
+		var pr := Rect2(vs.x / 2.0 - 400, y0r, 800, 132)
+		box(pr, Color(0.05, 0.07, 0.1, 0.9 * a), Color(1, 1, 1, 0.1 * a), 1.0, 12.0)
+		var gq := clampf((end_t - 0.5) * 3.0, 0.0, 1.0)
+		var gc := Color(END.gcol)
+		var gsz := int(64 * (1.0 + (1.0 - gq) * 0.6))
+		txc("판 등급", pr.position.x + 80, pr.position.y + 28, 13, Color(1, 1, 1, 0.55 * a), F())
+		txc(str(END.grade), pr.position.x + 80, pr.position.y + 100, gsz, Color(gc, gq * a), FT())
+		# 숙련도 바 (차오르기)
+		var mq := clampf((end_t - 1.0) / 1.5, 0.0, 1.0)
+		var pts := int(lerpf(float(END.p0), float(END.p1), ease(mq, 0.4)))
+		var ml := mast_lv_of(pts)
+		var nx: int = int(D.MAST_NEED[mini(ml, 6)]) if ml < 7 else 25000 + ((pts - 25000) / 10000 + 1) * 10000
+		var pv: int = int(D.MAST_NEED[ml - 1]) if ml < 7 else 25000 + ((pts - 25000) / 10000) * 10000
+		var bx0 := pr.position.x + 170
+		tx(D.CHARS[P.ch].n + " 숙련 " + str(ml) + "   +" + _fmtn(int(END.mp)) + "점" + ("  (일일 도전 +20%)" if daily else ""), Vector2(bx0, pr.position.y + 34), 16, Color(0.48, 1.0, 0.83, a))
+		var br := Rect2(bx0, pr.position.y + 46, 330, 10)
+		draw_rect(br, Color(1, 1, 1, 0.1 * a))
+		draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(float(pts - pv) / maxf(1.0, float(nx - pv)), 0.0, 1.0), br.size.y)), Color(0.48, 1.0, 0.83, a))
+		tx(_fmtn(pts) + " / " + _fmtn(nx), Vector2(bx0, pr.position.y + 76), 12, Color(1, 1, 1, 0.5 * a))
+		if int(END.l1) > int(END.l0) and mq >= 1.0:
+			txc("숙련 " + str(END.l1) + "단계 달성!  " + str(D.MAST_REWARD[int(END.l1) - 1]), bx0 + 165, pr.position.y + 104, 13, Color("#ffd76a"), F())
+		# 결정
+		_cry_icon(Vector2(bx0 + 12, pr.end.y - 14), 8.0)
+		tx("+" + str(int(lerpf(0.0, float(END.cry), mq))) + ("   (일일 도전 보너스 +" + str(END.daily) + ")" if int(END.daily) > 0 else ""), Vector2(bx0 + 26, pr.end.y - 8), 15, Color(0.75, 0.97, 1.0, a))
+		# 도전 과제
+		var ax := pr.position.x + 530
+		tx("도전 과제", Vector2(ax, pr.position.y + 28), 13, Color(1, 1, 1, 0.55 * a))
+		var al: Array = END.get("ach", [])
+		if al.is_empty():
+			tx("새로 달성한 도전 없음", Vector2(ax, pr.position.y + 54), 13, Color(1, 1, 1, 0.35 * a))
+		for i in mini(al.size(), 4):
+			tx("달성! " + str(al[i]), Vector2(ax, pr.position.y + 54 + i * 20), 13, Color(0.55, 0.89, 0.55, a))
+		y0r += 140.0
 	# 고른 증강
-	txc("이번 판 증강", vs.x / 2.0, vs.y * 0.24 + 98, 13, Color(1.0, 0.84, 0.42, 0.8 * a), F())
-	var y = vs.y * 0.24 + 122
+	txc("이번 판 증강", vs.x / 2.0, y0r + 14, 13, Color(1.0, 0.84, 0.42, 0.8 * a), F())
+	var y = y0r + 38
 	var cnt = {}
 	var order: Array = []
 	for t in taken:
@@ -3273,9 +4137,9 @@ func _end_ui(vs: Vector2) -> void:
 			txc(line, vs.x / 2.0, y, 14, Color(1, 1, 1, 0.7 * a))
 			y += 20
 			line = ""
-			if y > vs.y * 0.66:
+			if y > vs.y * 0.68:
 				break
-	if line != "" and y <= vs.y * 0.66:
+	if line != "" and y <= vs.y * 0.68:
 		txc(line, vs.x / 2.0, y, 14, Color(1, 1, 1, 0.7 * a))
 	var R: Dictionary = REC.get(P.ch, {})
 	txc(D.CHARS[P.ch].n + " · " + mode_name(mode_min) + " 최고 기록  " + _mmss(float(R.get("best_" + str(mode_min), 0.0))) + "     최다 처치  " + str(int(R.get("kills", 0))), vs.x / 2.0, vs.y * 0.72, 16, Color("#ffd76a"))
@@ -3355,6 +4219,8 @@ func _stat_lines() -> Array:
 
 func _hud(vs: Vector2) -> void:
 	var C: Dictionary = D.CHARS[P.ch]
+	if tut and cards.is_empty():
+		_tut_ui(vs)
 	_offscreen_arrows(vs)
 	if lumi_view and LS.has("key"):
 		_lumi_list(Vector2(306, 88), 330)
@@ -3713,6 +4579,13 @@ func _lobby(vs: Vector2) -> void:
 		"char": _lobby_char(vs, t)
 		"skin": _lobby_skin(vs, t)
 		"theme": _lobby_theme(vs, t)
+		"robots": _lobby_robots(vs, t)
+		"ws": _lobby_ws(vs, t)
+		"box": _lobby_box(vs, t)
+		"chal": _lobby_chal(vs, t)
+	if lpage in ["main", "robots", "ws", "skin", "theme", "box", "chal"] and not set_open:
+		_tabbar(vs)
+		_cry_badge(Vector2(20, 18))
 
 func _lobby_main(vs: Vector2, t: float) -> void:
 	txc("Soroma Games", vs.x / 2.0, vs.y * 0.24, 18, Color("#9fb0c0"))
@@ -3740,7 +4613,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 	button(Rect2(vs.x - 140, 20, 120, 44), "set_open", "설정")
 	_upd_ui(vs)
 	if inf_gold:
-		txc("테스트 모드 · 무한 골드 켜짐", vs.x / 2.0, vs.y - 24, 14, Color("#ff8a6a"))
+		txc("테스트 모드 켜짐", vs.x - 80, 82, 12, Color("#ff8a6a"), F())
 	if set_open:
 		draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.85))
 		var pr := Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 290, 460, 580)
@@ -3752,7 +4625,8 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		button(Rect2(pr.position.x + 30, pr.position.y + 296, 195, 44), "vol_m", "음악  " + ("끔" if vol_m <= 0.001 else str(int(round(vol_m * 100.0))) + "%"), false, 16)
 		button(Rect2(pr.position.x + 235, pr.position.y + 296, 195, 44), "vol_s", "효과음  " + ("끔" if vol_s <= 0.001 else str(int(round(vol_s * 100.0))) + "%"), false, 16)
 		button(Rect2(pr.position.x + 30, pr.position.y + 350, 400, 44), "gfx", "그래픽  ·  " + ["낮음 (가장 빠름)", "보통", "높음"][gfx], false, 16)
-		button(Rect2(pr.position.x + 30, pr.position.y + 404, 400, 44), "einfo", "적 정보 · 체력과 공격력 보기", false, 16)
+		button(Rect2(pr.position.x + 30, pr.position.y + 404, 195, 44), "einfo", "적 정보 보기", false, 16)
+		button(Rect2(pr.position.x + 235, pr.position.y + 404, 195, 44), "tut_again", "튜토리얼 다시", false, 16)
 		button(Rect2(pr.get_center().x - 90, pr.end.y - 70, 180, 50), "set_x", "닫기", true, 18)
 		if einfo_open:
 			_einfo_ui(vs)
@@ -3979,6 +4853,28 @@ func _selftest() -> void:
 	await _shot("00a_einfo")
 	einfo_open = false
 	set_open = false
+	REC.cry = 4200
+	REC.mast = {"guard": 7200, "snipe": 1500}
+	REC.perm = {"guard": {"hp": 2, "armor": 1}}
+	REC.slot2 = true
+	REC.ws = {"slots": [{"id": "w_regen", "end": _now() + 50000.0}], "offer": ["w_as", "w_bot", "w_cd"], "oslot": 1, "rolls": 1}
+	REC.own_skin = ["m1"]
+	REC.own_theme = ["t1"]
+	REC.ach = {"a_first": true, "a_k1000": true}
+	for pg in ["main", "robots", "ws", "skin", "theme", "box", "chal"]:
+		lpage = pg
+		rob_sel = "guard"
+		if pg == "skin":
+			skin_prev = "k8"
+		if pg == "theme":
+			theme_prev = "tk5"
+			theme_tab = "kro"
+		if pg == "box":
+			sbox_t = Time.get_ticks_msec() * 0.001 - 2.0
+			sbox_res = {"k": "skin", "id": "k4", "n": "번개 군단", "tier": "크로 스킨", "c": "#ffcc33", "sub": "새 스킨! 상점 · 스킨에서 장착하세요"}
+		await _shot("00m_" + pg)
+	skin_prev = ""
+	theme_prev = ""
 	lpage = "lumi"
 	get_viewport().warp_mouse(Vector2(1280 * 0.27 + 150.0, 272))
 	await _shot("00b_lumi")
@@ -4085,7 +4981,8 @@ func _selftest() -> void:
 		dmg_open = false
 		paused = false
 	_end(true)
-	end_t = 2.0
+	END = {"grade": "S", "gcol": "#ffcc55", "mp": 1480, "p0": 5200, "p1": 6680, "l0": 3, "l1": 4, "cry": 640, "daily": 0, "rew": [], "ach": ["수호자 격파  +500", "학살자  +200"]}
+	end_t = 3.0
 	await _shot("05_end")
 	scene = "lobby"
 	print("SELFTEST_DONE")
@@ -4431,13 +5328,19 @@ func _upd_ui(vs: Vector2) -> void:
 
 # ═════════ 스킨 ═════════
 func SKN() -> Dictionary:
-	if skin_id == "" or not D.SKINS.has(skin_id):
-		return {}
-	var d: Dictionary = D.SKINS[skin_id]
+	var d: Dictionary = _skin_of(skin_id)
+	if d.has("only"):
+		var ch: String = P.ch if (scene != "lobby" and not P.is_empty()) else sel_char
+		if d.only != ch:
+			return {}
 	return d
 
 func _skin_of(id: String) -> Dictionary:
-	return D.SKINS[id] if D.SKINS.has(id) else {}
+	if D.SKINS.has(id):
+		return D.SKINS[id]
+	if D.MAS_SKIN.has(id):
+		return D.MAS_SKIN[id]
+	return {}
 
 # 스킨 장식 (뒤: 날개 · 후광 · 망토 · 톱니 / 앞: 뿔 · 모자 · 가면 · 공전하는 것들)
 func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: float, front: bool) -> void:
@@ -4445,6 +5348,10 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 	var b = Color(sk.pc[1])
 	var M = bx * Transform2D(fa, Vector2(s, s), 0.0, p)
 	draw_set_transform_matrix(M)
+	if sk.get("g", "") == "mas":
+		_mas_decor(sk, id.ends_with("2"), t, front)
+		draw_set_transform_matrix(bx)
+		return
 	match id:
 		"m1", "m7":
 			if not front:
@@ -4719,12 +5626,11 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 
 func _lobby_skin(vs: Vector2, t: float) -> void:
 	var mp = get_viewport().get_mouse_position()
-	txc("스킨", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
-	txc("지금은 모든 스킨 무료 · 고르면 바로 장착 · 모든 로봇에 적용돼요", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	_store_tabs(vs)
 	# 왼쪽: 미리보기
 	var cx = vs.x * 0.27
-	var pr = Rect2(cx - 230, 92, 460, 520)
-	var sk = SKN()
+	var pr = Rect2(cx - 230, 70, 460, 560)
+	var sk = _skin_of(skin_prev) if skin_prev != "" else SKN()
 	var tc: Color = Color(D.SKIN_TIER[sk.g][1]) if not sk.is_empty() else Color("#9fb0c0")
 	box(pr, Color(tc.darkened(0.88), 0.85), Color(tc, 0.4), 1.5, 18.0)
 	for i in D.CHAR_ORDER.size():
@@ -4766,8 +5672,19 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 		wtxt(FM(), cx - 200, 540, sk.d, 400, 14, 2, Color(1, 1, 1, 0.7))
 	else:
 		txc("기본 색 · 기본 탄환", cx, 512, 15, Color(1, 1, 1, 0.55), F())
-	# 오른쪽: 스킨 목록 (기본 + 19)
-	var ids: Array = ["base"] + D.SKIN_ORDER
+	if skin_prev != "" and not owns_skin(skin_prev):
+		var b := Rect2(cx - 130, 572, 260, 50)
+		if D.MAS_SKIN.has(skin_prev):
+			txc(D.CHARS[D.MAS_SKIN[skin_prev].only].n + " 숙련 " + str(D.MAS_SKIN[skin_prev].lv) + "단계에서 얻어요", cx, 600, 16, Color("#7affd4"), F())
+		else:
+			var price: int = int(D.SKIN_PRICE.get(sk.g, 900))
+			var can: bool = cry() >= price
+			btns.append([b, "buyskin_" + skin_prev])
+			box(b, Color("#d9b04e") if can else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can else Color(0, 0, 0, 0), 2.0, 10.0)
+			_cry_icon(b.position + Vector2(56, 25), 10.0)
+			txc("구매  " + str(price), b.get_center().x + 12, b.get_center().y + 7, 19, Color("#2a1a02") if can else Color(1, 1, 1, 0.4), F())
+	# 오른쪽: 스킨 목록 (기본 + 19 + 숙련 2)
+	var ids: Array = ["base"] + D.SKIN_ORDER + D.MAS_SKIN.keys().filter(func(k): return D.MAS_SKIN[k].only == sel_char)
 	var cols = 5
 	var tw = 92.0
 	var th = 98.0
@@ -4787,6 +5704,16 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 		if not s2.is_empty():
 			skin_decor(c, -PI / 2.0, 1.25, s2, id, t, true)
 		txc(s2.n if not s2.is_empty() else "기본", r.get_center().x, r.end.y - 14, 12, Color.WHITE if on else Color(1, 1, 1, 0.7), F())
+		if not owns_skin(id):
+			draw_rect(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 26)), Color(0, 0, 0, 0.45))
+			_lock_icon(r.position + Vector2(tw - 16, 16))
+			if D.MAS_SKIN.has(id):
+				txc("숙련 " + str(D.MAS_SKIN[id].lv), r.get_center().x, r.position.y + 70, 11, Color("#7affd4"), F())
+			else:
+				txc(str(D.SKIN_PRICE.get(s2.g, 900)), r.get_center().x + 6, r.position.y + 70, 12, Color("#bff7ff"), F())
+				_cry_icon(Vector2(r.get_center().x - 20, r.position.y + 65), 6.0)
+		if id == skin_prev:
+			draw_rect(r, Color("#5af0ff"), false, 3.0)
 		btns.append([r, "skin_" + id])
 		if r.has_point(mp):
 			hov = id
@@ -4798,7 +5725,6 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 		box(r, Color("#0b1118", 0.97), Color(D.SKIN_TIER[s3.g][1]), 2.0, 10.0)
 		tx(s3.n + "  ·  " + D.SKIN_TIER[s3.g][0], r.position + Vector2(12, 24), 15, Color(D.SKIN_TIER[s3.g][1]))
 		wtxt(FM(), r.position.x + 12, r.position.y + 46, s3.d, 256, 12, 2, Color(1, 1, 1, 0.8))
-	button(Rect2(cx - 100, vs.y - 86, 200, 54), "to_main", "뒤로")
 
 
 func _rot_ell(c: Vector2, rx: float, ry: float, rot: float) -> PackedVector2Array:
@@ -5985,9 +6911,8 @@ func _theme_scene(r: Rect2, th: Dictionary, tm: float, s: float, nen: int) -> vo
 
 func _lobby_theme(vs: Vector2, t: float) -> void:
 	var mp = get_viewport().get_mouse_position()
-	txc("테마", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
-	txc("맵 바닥 · 장식 · 날씨 · 적 모습이 함께 바뀌어요 · 지금은 모든 테마 무료", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
-	var th = TH()
+	_store_tabs(vs)
+	var th = _th_of(theme_prev) if theme_prev != "" else TH()
 	var tc: Color = Color(th.a)
 	# 왼쪽: 큰 미리보기
 	var cx = vs.x * 0.27
@@ -5996,7 +6921,16 @@ func _lobby_theme(vs: Vector2, t: float) -> void:
 	draw_rect(pr, Color(tc, 0.6), false, 2.0)
 	txc(th.n, cx, 470, 28, Color.WHITE, FT())
 	txc(({"base": "기본 테마", "ju": "일반 테마", "kro": "크로 테마", "star": "걸작 테마", "lim": "한정 테마"} as Dictionary).get(th.g, ""), cx, 496, 15, tc, F())
-	wtxt(FM(), cx - 230, 524, th.d, 460, 14, 2, Color(1, 1, 1, 0.7))
+	wtxt(FM(), cx - 230, 516, th.d, 460, 14, 2, Color(1, 1, 1, 0.7))
+	txc("음악: " + str(D.BGM_NAME.get(str(D.BGM.get(theme_prev if theme_prev != "" else theme_id, "kroma")), "")), cx, 566, 13, Color("#9ae8ff"), F())
+	if theme_prev != "" and not owns_theme(theme_prev):
+		var price: int = int(D.THEME_PRICE.get(th.g, 400))
+		var b := Rect2(cx - 130, 580, 260, 50)
+		var can: bool = cry() >= price
+		btns.append([b, "buyth_" + theme_prev])
+		box(b, Color("#d9b04e") if can else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can else Color(0, 0, 0, 0), 2.0, 10.0)
+		_cry_icon(b.position + Vector2(56, 25), 10.0)
+		txc("구매  " + str(price), b.get_center().x + 12, b.get_center().y + 7, 19, Color("#2a1a02") if can else Color(1, 1, 1, 0.4), F())
 	# 오른쪽: 탭 + 목록
 	var gx = vs.x * 0.53
 	var tabs: Array = D.THEME_TABS
@@ -6020,6 +6954,13 @@ func _lobby_theme(vs: Vector2, t: float) -> void:
 		_theme_scene(Rect2(inner.position, Vector2(inner.size.x, inner.size.y - 22)), t2, t, 0.45, 2)
 		draw_rect(Rect2(inner.position.x, inner.end.y - 22, inner.size.x, 22), Color(0, 0, 0, 0.7))
 		txc(t2.n, r.get_center().x, inner.end.y - 6, 11, Color.WHITE if on else Color(1, 1, 1, 0.8), F())
+		if not owns_theme(id):
+			draw_rect(Rect2(inner.position, Vector2(inner.size.x, inner.size.y - 22)), Color(0, 0, 0, 0.5))
+			_lock_icon(inner.position + Vector2(inner.size.x / 2.0, 30))
+			_cry_icon(inner.position + Vector2(inner.size.x / 2.0 - 22, 58), 6.0)
+			txc(str(D.THEME_PRICE.get(t2.g, 400)), inner.position.x + inner.size.x / 2.0 + 6, inner.position.y + 63, 12, Color("#bff7ff"), F())
+		if id == theme_prev:
+			draw_rect(r, Color("#5af0ff"), false, 3.0)
 		draw_rect(r, Color(t2.a) if on else Color(1, 1, 1, 0.15), false, 3.0 if on else 1.0)
 		btns.append([r, "theme_" + (id if id != "" else "base")])
 		if r.has_point(mp):
@@ -6032,7 +6973,6 @@ func _lobby_theme(vs: Vector2, t: float) -> void:
 		box(r, Color("#0b1118", 0.97), Color(t3.a), 2.0, 10.0)
 		tx(t3.n, r.position + Vector2(12, 24), 15, Color(t3.a))
 		wtxt(FM(), r.position.x + 12, r.position.y + 46, t3.d, 276, 12, 2, Color(1, 1, 1, 0.8))
-	button(Rect2(cx - 100, vs.y - 86, 200, 54), "to_main", "뒤로")
 
 # 화면 밖 외계 기지 수호자(보스) · 엘리트 위치 화살표
 func _offscreen_arrows(vs: Vector2) -> void:
