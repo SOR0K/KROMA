@@ -452,3 +452,15 @@ const ACH := [
 ]
 # 일일 도전에 붙는 저주 (과부하 저주 중 일부)
 const DAILY_CURSE := ["C_fast", "C_swarm", "C_elite", "C_frenzy", "C_heal", "C_bullet"]
+
+# 스킨은 로봇마다 따로 · 5종 세트로 사면 30% 할인
+const SET_DISC := 0.7
+# ═════════ 배틀패스 (크로마 결정으로 프리미엄 해금) ═════════
+const PASS := {"id": 1, "n": "시즌 1 · 은하 원정", "end": "2027-03-01", "xp": 600, "lv": 30, "price": 1800}
+# [종류, 값]  cry 결정 · box 소로 상자 · theme 테마 · skin 스킨(모든 로봇)
+const PASS_FREE := [["cry", 100], ["box", 1], ["cry", 150], ["cry", 150], ["theme", "t11"], ["cry", 200], ["box", 1], ["cry", 200], ["cry", 250], ["theme", "tk7"],
+	["cry", 250], ["box", 1], ["cry", 300], ["cry", 300], ["skin", "mx1"], ["cry", 300], ["box", 1], ["cry", 350], ["cry", 350], ["theme", "tm11"],
+	["cry", 350], ["box", 1], ["cry", 400], ["cry", 400], ["box", 2], ["cry", 400], ["cry", 450], ["box", 1], ["cry", 500], ["cry", 1000]]
+const PASS_PREM := [["skin", "k11"], ["cry", 200], ["box", 1], ["cry", 250], ["theme", "tk11"], ["cry", 250], ["box", 1], ["cry", 300], ["box", 1], ["skin", "k9"],
+	["cry", 300], ["box", 2], ["cry", 350], ["theme", "tm3"], ["cry", 350], ["box", 1], ["cry", 400], ["box", 1], ["cry", 400], ["skin", "k10"],
+	["cry", 450], ["box", 2], ["cry", 450], ["theme", "tm8"], ["cry", 500], ["box", 2], ["cry", 500], ["box", 2], ["cry", 600], ["skin", "k7"]]
