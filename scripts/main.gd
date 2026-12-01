@@ -104,6 +104,8 @@ var tut_step = 0
 var tut_t = 0.0
 var tut_d = 0.0
 var skin_prev = ""
+var evo_prev = false
+const EVO_T = 780.0   # 13분이 되면 전설 스킨 진화
 var theme_prev = ""
 var sbox_res = {}
 var giveup_t = -99.0
@@ -1128,6 +1130,8 @@ func _weapons(dt: float) -> void:
 					var pc1: Color = Color(SKN().pc[1]) if skin_id != "" else Color("#b0ffb8")
 					if skin_id == "lg_rain":
 						FX.append({"k": "ripple", "p": P.p, "t": 0.6, "r": r})
+						if _evo_on():
+							FX.append({"k": "ripple", "p": P.p, "t": 0.45, "r": r * 0.65})
 					elif skin_id == "lg_petal":
 						FX.append({"k": "petring", "p": P.p, "t": 0.55, "r": r})
 					else:
@@ -1865,6 +1869,15 @@ func _physics_process(dt: float) -> void:
 
 func step(dt: float) -> void:
 	T += dt
+	if T >= EVO_T and not P.get("evo", false) and SKN().get("g", "") == "leg":
+		P.evo = true
+		var es: Dictionary = SKN()
+		banner = {"s": "스킨 진화!", "sub": str(es.n) + " · 진화한 모습으로 바뀌었어요", "t0": T, "c": es.a}
+		FX.append({"k": "ring", "p": P.p, "t": 0.8, "r": 260.0, "c": Color(es.a)})
+		FX.append({"k": "pillar", "p": P.p, "t": 1.2, "c": Color(es.a)})
+		shake = maxf(shake, 0.4)
+		_sfx("awaken", 0.0)
+		_vib(200)
 	if tut:
 		_tut_tick(dt)
 	if mode_min <= 0:
@@ -2295,6 +2308,8 @@ func _press(id: String) -> void:
 			_save_rec()
 		else:
 			theme_prev = tid
+	elif id == "evo_prev":
+		evo_prev = not evo_prev
 	elif id.begins_with("skin_"):
 		var sid = id.substr(5)
 		if sid == "base":
@@ -2931,8 +2946,113 @@ func _cry_badge(p: Vector2) -> void:
 	tx(("∞" if inf_gold else str(cry())), r.position + Vector2(42, 28), 19, Color("#bff7ff"))
 
 # 전설 스킨 장식 (로컬 좌표 · 앞이 +x · 몸 반지름 약 12)
+func _evo_on() -> bool:
+	if scene == "lobby":
+		return evo_prev
+	return not P.is_empty() and bool(P.get("evo", false))
+
+# 진화한 전설 스킨 추가 장식
+func _leg_evo(id: String, t: float, front: bool, p: Vector2, s: float, M: Transform2D) -> void:
+	var U = bx * Transform2D(0.0, Vector2(s, s), 0.0, p)
+	match id:
+		"lg_yone":
+			if not front:
+				draw_circle(Vector2.ZERO, 24.0 + 2.0 * sin(t * 3.0), Color(0.6, 0.45, 1.0, 0.14))
+				for k in 3:
+					draw_arc(Vector2(-3, 0), 21.0 + k * 4.0, PI * 0.55, PI * 1.45, 18, Color(0.75, 0.85, 1.0, 0.5 - k * 0.14), 2.5 - k * 0.6, true)
+				for k in 6:
+					draw_circle(Vector2(-16.0 - k * 7.0, sin(t * 4.0 + k * 0.9) * 4.0), 8.0 - k, Color(0.55, 0.4, 1.0, 0.22 - k * 0.03))
+			else:
+				for sd in [-1.0, 1.0]:
+					draw_colored_polygon(PackedVector2Array([Vector2(2, 7 * sd), Vector2(10, 18 * sd), Vector2(22, 22 * sd), Vector2(13, 13 * sd), Vector2(5, 5 * sd)]), Color("#ffd25a"))
+					draw_colored_polygon(PackedVector2Array([Vector2(10, 18 * sd), Vector2(22, 22 * sd), Vector2(15, 16 * sd)]), Color("#fff1a8"))
+				draw_circle(Vector2(5, 3.5), 4.5 + sin(t * 6.0), Color(0.42, 0.72, 1.0, 0.35))
+				draw_circle(Vector2(-2, -13), 3.0 + sin(t * 9.0), Color(1.0, 0.3, 0.35, 0.6))
+				draw_circle(Vector2(-2, 13), 3.0 + cos(t * 9.0), Color(0.4, 0.7, 1.0, 0.6))
+		"lg_blade":
+			if not front:
+				draw_circle(Vector2.ZERO, 22.0, Color(0.37, 0.88, 0.9, 0.1))
+				for ang in [PI - 1.2, PI + 1.2]:
+					var c: Vector2 = Vector2.from_angle(ang) * (19.0 + sin(t * 2.0 + ang))
+					var dv: Vector2 = Vector2.from_angle(ang)
+					draw_colored_polygon(PackedVector2Array([c + dv * 9.0, c + dv.orthogonal() * 2.0, c - dv * 3.0, c - dv.orthogonal() * 2.0]), Color("#ffffff"))
+					draw_circle(c + dv * 4.0, 5.0, Color(0.37, 0.88, 0.9, 0.25))
+		"lg_stealth":
+			if not front:
+				draw_colored_polygon(PackedVector2Array([Vector2(-10, -3), Vector2(-24 - 4.0 * sin(t * 30.0), 0), Vector2(-10, 3)]), Color(1.0, 0.65, 0.25, 0.85))
+				draw_colored_polygon(PackedVector2Array([Vector2(-10, -1.5), Vector2(-17, 0), Vector2(-10, 1.5)]), Color(1, 1, 0.85))
+			else:
+				for sd in [-1.0, 1.0]:
+					draw_rect(Rect2(-6, 8.5 * sd - 1.2, 10, 2.4), Color("#e8ecf0"))
+					draw_colored_polygon(PackedVector2Array([Vector2(4, 8.5 * sd - 1.2), Vector2(7, 8.5 * sd), Vector2(4, 8.5 * sd + 1.2)]), Color("#ff5a4a"))
+		"lg_mine":
+			if not front:
+				draw_circle(Vector2(-13, 0), 9.0 + sin(t * 8.0), Color(1.0, 0.75, 0.35, 0.22))
+				draw_rect(Rect2(-17, -4, 7, 8), Color("#2a2a2e"))
+				draw_circle(Vector2(-13.5, 0), 2.6, Color("#ffcf7a"))
+			else:
+				draw_colored_polygon(PackedVector2Array([Vector2(8, -6), Vector2(20, 0), Vector2(8, 6)]), Color("#ffcc33"))
+				draw_colored_polygon(PackedVector2Array([Vector2(8, -6), Vector2(20, 0), Vector2(13, 0)]), Color("#fff1a8"))
+				_star5(Vector2(-3, 0), 3.4, Color("#fff4c0"))
+		"lg_rain":
+			draw_set_transform_matrix(U)
+			if not front:
+				for k in 8:
+					var la: float = k * TAU / 8.0 + t * 0.3
+					draw_colored_polygon(_rot_ell(Vector2.from_angle(la) * 14.0, 6.0, 3.0, la), Color("#ffb0cc" if k % 2 else "#ffd8e6", 0.9))
+			else:
+				var rc = [Color("#ff6a6a"), Color("#ffb04a"), Color("#ffe14a"), Color("#6ae08a"), Color("#5ab0ff"), Color("#a07aff")]
+				for k in rc.size():
+					draw_arc(Vector2(0, -16), 17.0 - k * 1.4, PI * 1.05, PI * 1.95, 18, Color(rc[k], 0.7), 1.4, true)
+		"lg_lava":
+			if not front:
+				for k in 7:
+					var fa2: float = k * TAU / 7.0 + t
+					var b0: Vector2 = Vector2.from_angle(fa2) * 13.0
+					draw_colored_polygon(PackedVector2Array([b0 + Vector2.from_angle(fa2 + 1.4) * 3.0, Vector2.from_angle(fa2) * (22.0 + 4.0 * sin(t * 12.0 + k)), b0 - Vector2.from_angle(fa2 + 1.4) * 3.0]), Color(1.0, 0.5, 0.15, 0.7))
+			else:
+				for k in 5:
+					var sa: float = PI * 0.65 + k * PI * 0.175
+					draw_colored_polygon(PackedVector2Array([Vector2.from_angle(sa) * 9.0 + Vector2.from_angle(sa + 1.5) * 2.0, Vector2.from_angle(sa) * 15.0, Vector2.from_angle(sa) * 9.0 - Vector2.from_angle(sa + 1.5) * 2.0]), Color("#ffb03a"))
+		"lg_moon":
+			draw_set_transform_matrix(U)
+			if not front:
+				draw_circle(Vector2.ZERO, 22.0, Color(0.87, 0.9, 1.0, 0.1))
+				draw_arc(Vector2.ZERO, 22.0, 0, TAU, 32, Color(0.9, 0.93, 1.0, 0.5), 1.2, true)
+			else:
+				for k in 4:
+					_star5(Vector2.from_angle(t * 0.9 + k * TAU / 4.0) * 22.0, 2.6, Color("#fffbe0"))
+		"lg_bolt":
+			if not front:
+				draw_circle(Vector2.ZERO, 20.0 + 2.0 * sin(t * 20.0), Color(1.0, 0.9, 0.3, 0.16))
+			var sd3 = int(t * 18.0)
+			for k in 3:
+				var a0 = float((sd3 * 11 + k * 97) % 628) / 100.0
+				var q0 = Vector2.from_angle(a0) * 16.0
+				var zz = PackedVector2Array([q0])
+				for j in 3:
+					q0 += Vector2.from_angle(a0 + (float((sd3 + j * 5 + k) % 5) - 2.0) * 0.7) * 6.0
+					zz.append(q0)
+				draw_polyline(zz, Color(1.0, 1.0, 0.8, 0.85), 1.2)
+		"lg_gem":
+			if front:
+				for k in 2:
+					var c: Vector2 = Vector2.from_angle(-t * 1.2 + k * PI) * 26.0
+					var gc = Color.from_hsv(fmod(t * 0.3 + k * 0.5, 1.0), 0.5, 1.0)
+					draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(3.5, 0), c + Vector2(0, 5), c + Vector2(-3.5, 0)]), gc)
+				for k in 3:
+					var y0: float = -6.0 + k * 6.0
+					draw_colored_polygon(PackedVector2Array([Vector2(-10, y0 - 2.5), Vector2(-16, y0), Vector2(-10, y0 + 2.5)]), Color.from_hsv(k / 3.0, 0.5, 1.0))
+		"lg_petal":
+			draw_set_transform_matrix(U)
+			if not front:
+				draw_circle(Vector2.ZERO, 24.0, Color(1.0, 0.6, 0.75, 0.12))
+				for k in 10:
+					var ang: float = -t * 0.8 + k * TAU / 10.0
+					draw_colored_polygon(_rot_ell(Vector2.from_angle(ang) * 25.0, 4.0, 2.0, ang + PI / 2.0), Color("#ffb0cc", 0.85))
+
 func _leg_decor(id: String, sk: Dictionary, t: float, front: bool, p: Vector2, s: float) -> void:
-	var a := Color(sk.a)
+	var a = Color(sk.a)
 	match id:
 		"lg_yone":
 			if not front:
@@ -2981,11 +3101,11 @@ func _leg_decor(id: String, sk: Dictionary, t: float, front: bool, p: Vector2, s
 				draw_colored_polygon(PackedVector2Array([Vector2(17, 0), Vector2(1, -3), Vector2(-7, -5), Vector2(-7, 5), Vector2(1, 3)]), Color("#4a525e"))
 				draw_colored_polygon(PackedVector2Array([Vector2(11, 0), Vector2(5, -2), Vector2(3, 0), Vector2(5, 2)]), a)
 		"lg_bolt":
-			var sd2 := int(t * 14.0)
+			var sd2 = int(t * 14.0)
 			for k in 3:
-				var a0 := float((sd2 * 7 + k * 53) % 628) / 100.0
-				var q0 := Vector2.from_angle(a0) * 11.0
-				var zz := PackedVector2Array([q0])
+				var a0 = float((sd2 * 7 + k * 53) % 628) / 100.0
+				var q0 = Vector2.from_angle(a0) * 11.0
+				var zz = PackedVector2Array([q0])
 				for j in 3:
 					q0 += Vector2.from_angle(a0 + (float((sd2 + j * 3 + k) % 5) - 2.0) * 0.7) * 5.0
 					zz.append(q0)
@@ -3005,14 +3125,14 @@ func _leg_decor(id: String, sk: Dictionary, t: float, front: bool, p: Vector2, s
 			if front:
 				for k in 3:
 					var c: Vector2 = Vector2.from_angle(t * 1.6 + k * TAU / 3.0) * 20.0
-					var gc := Color.from_hsv(fmod(t * 0.2 + k / 3.0, 1.0), 0.6, 1.0)
+					var gc = Color.from_hsv(fmod(t * 0.2 + k / 3.0, 1.0), 0.6, 1.0)
 					draw_colored_polygon(PackedVector2Array([c + Vector2(0, -4), c + Vector2(3, 0), c + Vector2(0, 4), c + Vector2(-3, 0)]), gc)
 				draw_colored_polygon(PackedVector2Array([Vector2(-6, -4), Vector2(-2, -7), Vector2(2, -4), Vector2(-2, 0)]), Color("#ff4a8a"))
 		"lg_rain":
 			if front:
 				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(s, s), 0.0, p))
 				for k in 7:
-					var ry := -14.0 + fmod(t * 34.0 + k * 5.3, 12.0)
+					var ry = -14.0 + fmod(t * 34.0 + k * 5.3, 12.0)
 					draw_line(Vector2(-10 + k * 3.3, ry), Vector2(-11 + k * 3.3, ry + 3.0), Color(0.7, 0.9, 1.0, 0.8), 0.9)
 				for c in [[-7.0, -20.0, 5.0], [0.0, -22.0, 6.5], [7.0, -20.0, 4.8], [-3.0, -17.5, 4.5], [4.0, -17.5, 4.5]]:
 					draw_circle(Vector2(c[0], c[1]), c[2], Color("#c8d8e0"))
@@ -3028,14 +3148,14 @@ func _leg_decor(id: String, sk: Dictionary, t: float, front: bool, p: Vector2, s
 func _spring_draw(c: Vector2) -> void:
 	draw_colored_polygon(_ell(c + Vector2(0, 16), 26, 8), Color("#4ab0c8"))
 	draw_colored_polygon(_ell(c + Vector2(0, 16), 20, 5.5), Color("#7ad8ea"))
-	var q := fmod(T * 0.8, 1.0)
+	var q = fmod(T * 0.8, 1.0)
 	draw_arc(c + Vector2(0, 16), 6.0 + q * 18.0, 0, TAU, 20, Color(1, 1, 1, 0.6 * (1.0 - q)), 1.2)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-20, 14), c + Vector2(-16, -14), c + Vector2(-4, -26), c + Vector2(12, -22), c + Vector2(20, -8), c + Vector2(18, 12)]), Color("#3a4a48"))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -14), c + Vector2(-4, -26), c + Vector2(0, -18), c + Vector2(-10, -6)]), Color("#5a6e6a"))
 	for k in 3:
 		draw_rect(Rect2(c.x - 3 + k * 2.0, c.y - 20, 2.0, 34), Color(0.75, 0.94, 1.0, 0.55 + 0.1 * k))
 	for k in 3:
-		var y := fmod(T * 40.0 + k * 11.0, 34.0)
+		var y = fmod(T * 40.0 + k * 11.0, 34.0)
 		draw_rect(Rect2(c.x - 4 + k * 3.0, c.y - 20 + y, 1.4, 5), Color(1, 1, 1, 0.8))
 	for d in [Vector2(10, -26), Vector2(16, -30), Vector2(20, -24), Vector2(13, -20)]:
 		draw_circle(c + d, 3.2, Color("#ffb0cc"))
@@ -3619,7 +3739,7 @@ func _lobby_pass(vs: Vector2, t: float) -> void:
 	# 페이지
 	for k in 2:
 		var on2: bool = bp_page > 0 if k == 0 else bp_page < pages - 1
-		var pr2 := Rect2(vs.x / 2.0 + (-150.0 if k == 0 else 98.0), 494, 52, 36)
+		var pr2 = Rect2(vs.x / 2.0 + (-150.0 if k == 0 else 98.0), 494, 52, 36)
 		if on2:
 			btns.append([pr2, "bp_prev" if k == 0 else "bp_next"])
 		box(pr2, Color(0.08, 0.11, 0.15, 0.95), Color(1, 1, 1, 0.2 if on2 else 0.06), 1.5, 8.0)
@@ -4762,6 +4882,9 @@ func _world(vs: Vector2) -> void:
 			"swing":
 				var q: float = f.t / 0.2
 				var pr: float = 1.0 - q
+				if skin_id == "lg_yone" and P.ch == "guard" and _evo_on():
+					for k in 2:
+						draw_arc(f.p, f.r * (1.05 + k * 0.12) * (0.7 + 0.3 * pr), f.a - 0.9, f.a + 0.9, 20, Color(0.85, 0.92, 1.0, 0.55 * q - k * 0.15), 9.0 - k * 4.0, true)
 				var sk: Dictionary = SKN()
 				var sc: Color = Color(sk.a) if not sk.is_empty() else Color(0.75, 0.88, 1.0)
 				var a0: float = f.a - 1.15
@@ -5216,7 +5339,7 @@ func _hud(vs: Vector2) -> void:
 	var ph = 62.0 + lines.size() * 22.0 + 12.0
 	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.78), Color(1, 1, 1, 0.1), 1.0, 10.0)
 	var ttl: String = C.n + " · " + pt
-	var tsz := 15
+	var tsz = 15
 	while tsz > 10 and F().get_string_size(ttl, HORIZONTAL_ALIGNMENT_LEFT, -1, tsz).x > 182.0:
 		tsz -= 1
 	tx(ttl, Vector2(26, 46), tsz, Color(C.col))
@@ -6413,12 +6536,12 @@ func SKN() -> Dictionary:
 
 # 로봇을 바꾸면 다른 로봇 전용 스킨 미리보기는 지워요
 func _prev_fix() -> void:
-	var d := _skin_of(skin_prev)
+	var d = _skin_of(skin_prev)
 	if d.has("only") and d.only != sel_char:
 		skin_prev = ""
 
 func _star5(c: Vector2, r: float, col: Color) -> void:
-	var pts := PackedVector2Array()
+	var pts = PackedVector2Array()
 	for k in 10:
 		pts.append(c + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * (r if k % 2 == 0 else r * 0.45))
 	draw_colored_polygon(pts, col)
@@ -6444,6 +6567,9 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 		return
 	if sk.get("g", "") == "leg":
 		_leg_decor(id, sk, t, front, p, s)
+		if _evo_on():
+			draw_set_transform_matrix(M)
+			_leg_evo(id, t, front, p, s, M)
 		draw_set_transform_matrix(bx)
 		return
 	match id:
@@ -6771,7 +6897,12 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 	txc(nm, cx, 486, 28, Color.WHITE, FT())
 	if not sk.is_empty():
 		txc(D.SKIN_TIER[sk.g][0] + " 스킨", cx, 512, 15, tc, F())
-		wtxt(FM(), cx - 200, 540, sk.d, 400, 14, 2, Color(1, 1, 1, 0.7))
+		wtxt(FM(), cx - 200, 540, sk.d + (" · 판에서 13분을 버티면 진화" if sk.g == "leg" else ""), 400, 14, 2, Color(1, 1, 1, 0.7))
+		if sk.g == "leg":
+			var er = Rect2(pr.end.x - 132, 168, 120, 34)
+			btns.append([er, "evo_prev"])
+			box(er, Color("#3a1a08") if evo_prev else Color(0.08, 0.11, 0.15, 0.95), Color("#ff7a3a") if evo_prev else Color(1, 0.5, 0.25, 0.4), 2.0, 10.0)
+			txc("진화 모습" if not evo_prev else "진화 전 모습", er.get_center().x, er.get_center().y + 5, 13, Color("#ffb07a"), F())
 	else:
 		txc("기본 색 · 기본 탄환", cx, 512, 15, Color(1, 1, 1, 0.55), F())
 	if skin_prev != "" and owns_skin(skin_prev) == false and not D.MAS_SKIN.has(skin_prev):
