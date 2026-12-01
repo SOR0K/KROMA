@@ -107,6 +107,7 @@ const SAVE_P = "user://kroma.save"
 const RUN_P = "user://kroma_run.save"   # 진행 중인 판 (중간에 나가도 이어하기)
 var run_info = {}                      # 로비 이어하기 버튼용 요약
 var save_acc = 0.0
+var save_note = -99.0
 
 func _ready() -> void:
 	get_window().content_scale_size = Vector2i(1280, 720)
@@ -1760,6 +1761,9 @@ func _press(id: String) -> void:
 		_save_rec()
 	elif id == "play":
 		lpage = "char"
+	elif id == "save":
+		_run_save()
+		save_note = Time.get_ticks_msec() * 0.001
 	elif id == "cont":
 		_run_load()
 	elif id == "to_char":
@@ -2814,8 +2818,12 @@ func _pause_ui(vs: Vector2) -> void:
 		var t: Array = order[tip]
 		var p = Vector2(x0 + (tip % cols) * cw, 150 + int(tip / cols) * 30)
 		_aug_tip(Vector2(p.x + 20, p.y + 26), t, int(cnt[t[0]]), vs)
-	button(Rect2(vs.x / 2.0 - 250, vs.y - 90, 240, 54), "resume", "계속하기", true)
-	button(Rect2(vs.x / 2.0 + 10, vs.y - 90, 240, 54), "quit", "로비로 나가기")
+	button(Rect2(vs.x / 2.0 - 380, vs.y - 90, 240, 54), "resume", "계속하기", true)
+	button(Rect2(vs.x / 2.0 - 120, vs.y - 90, 240, 54), "save", "저장하기")
+	button(Rect2(vs.x / 2.0 + 140, vs.y - 90, 240, 54), "quit", "저장하고 나가기")
+	var sn = Time.get_ticks_msec() * 0.001 - save_note
+	if sn < 2.5:
+		txc("저장했어요  ·  " + _mmss(T) + "  ·  Lv " + str(lvl) + "   (로비에서 이어하기)", vs.x / 2.0, vs.y - 104, 15, Color(0.55, 1.0, 0.7, clampf(2.5 - sn, 0.0, 1.0)), F())
 
 # ═════════ 로비: 메인 → 루미 → 로봇 → 출격 ═════════
 func _lobby(vs: Vector2) -> void:
