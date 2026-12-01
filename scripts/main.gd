@@ -650,9 +650,9 @@ func _mk_enemy(t: String, p: Vector2) -> Dictionary:
 	var dm: float = base[3] * dscale()
 	var sp: float = base[1] * (1.0 + te() / 2400.0)
 	if ovl > 0:
-		hp *= pow(1.3, ovl)
-		dm *= pow(1.2, ovl)
-		sp *= (1.08 + 0.03 * ovl) * (1.2 if CU.has("C_fast") else 1.0)
+		hp *= pow(1.22, ovl)
+		dm *= pow(1.15, ovl)
+		sp *= (1.05 + 0.03 * ovl) * (1.2 if CU.has("C_fast") else 1.0)
 	var pct: float = {"grunt": 0.005, "runner": 0.005, "tank": 0.01, "spit": 0.005, "elite": 0.015, "boss": 0.03}[t]
 	return {"id": uid, "t": t, "p": p, "hp": hp, "mh": hp, "sp": sp, "r": base[2], "dmg": dm, "xp": base[4], "col": Color(base[5]), "pct": pct, "agg": ovl > 0,
 		"cd": 0.0, "scd": rng.randf_range(1.0, 2.5), "kb": Vector2.ZERO, "slow": 0.0, "frz": 0.0, "burn": 0.0, "bdmg": 0.0, "flash": 0.0, "hl": {}}
@@ -2330,7 +2330,7 @@ func _ovl_cine_ui(vs: Vector2) -> void:
 		txc(st, vs.x / 2.0 + randf_range(-4, 4) * (1.0 - q), ty + randf_range(-3, 3) * (1.0 - q), fs, Color(1.0, 0.2 + g * 0.25, 0.2 + g * 0.2, 0.35 if g < 2 else 1.0), FT())
 	txc(banner.get("sub", ""), vs.x / 2.0, ty + 56, 20, Color(1.0, 0.85, 0.8, clampf(q * 3.0 - 0.6, 0.0, 1.0)), F())
 	if ovl > 1:
-		txc("적 체력 ×" + String.num(pow(1.3, ovl), 1) + "  ·  공격력 ×" + String.num(pow(1.2, ovl), 1), vs.x / 2.0, ty + 88, 15, Color(1, 1, 1, clampf(q * 3.0 - 0.8, 0.0, 0.7)), FM())
+		txc("적 체력 ×" + String.num(pow(1.22, ovl), 1) + "  ·  공격력 ×" + String.num(pow(1.15, ovl), 1), vs.x / 2.0, ty + 88, 15, Color(1, 1, 1, clampf(q * 3.0 - 0.8, 0.0, 0.7)), FM())
 
 # 테스트: 시간 +5분
 func _skip5() -> void:
