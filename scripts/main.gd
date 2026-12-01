@@ -76,6 +76,20 @@ var pack_t = 8.0
 var mv = Vector2.ZERO
 var face = Vector2.RIGHT
 var hov_aug = -1
+# ── 과부하 (무제한 20분~) · 최종 보스 (시간 모드 마지막 1분) ──
+var ovl = 0                  # 과부하 단계
+var ovl_cine = 0.0           # 진입 연출 남은 시간
+var ovl_cine_max = 1.0
+var CU = {}                  # 저주
+var fin_on = false
+var shake = 0.0
+var hole_t = 8.0
+var storm_t = 1.0
+var tstop_t = 20.0
+var NQ: Array = []           # 연쇄 폭발 대기
+var SPQ: Array = []          # 보스가 부른 졸개 대기
+var banner = {}              # 큰 알림 (최종 수호자 등)
+const FIN_HP = 3.5
 
 # ── 입력 ──
 var joy_on = false
@@ -179,6 +193,17 @@ func start(ch: String) -> void:
 	mine_t = 8.0
 	pack_t = 6.0
 	syn = {}
+	ovl = 0
+	ovl_cine = 0.0
+	CU = {}
+	fin_on = false
+	shake = 0.0
+	hole_t = 8.0
+	storm_t = 1.0
+	tstop_t = 20.0
+	NQ.clear()
+	SPQ.clear()
+	banner = {}
 	face = Vector2.RIGHT
 	cam.position = Vector2.ZERO
 	cam.zoom = Vector2(0.85, 0.85) if touch_ui else Vector2.ONE
@@ -499,6 +524,12 @@ func _kill(e: Dictionary) -> void:
 	kills += 1
 	if e.has("ls") and DMG.has(e.ls):
 		DMG[e.ls].k += 1
+	if CA.has("X_blood") and float(P.get("blood", 0.0)) < 1.0:
+		P.blood = float(P.get("blood", 0.0)) + 0.001
+		ST.ad += 0.001
+		ST.ap += 0.001
+	if CA.has("X_nova") and rng.randf() < 0.2 and NQ.size() < 30:
+		NQ.append(e.p)
 	if P.ch == "runner" and LU.has("k_gale"):
 		P.stk = minf(float(run_max()), P.stk + 1.0)
 	var g: float = e.xp * ST.xpm * (1.0 + 0.05 * SQ.filter(func(b): return b.k == "collect").size())
@@ -530,7 +561,7 @@ func add_gold(v: int) -> void:
 	gold += g
 	TXT.append({"p": P.p + Vector2(0, -44), "s": "+" + str(g) + " G", "t": 1.0, "c": Color("#ffd76a")})
 
-func hurt_player(d: float) -> void:
+func hurt_player(d: float, pct: float = 0.0) -> void:
 	if won or P.hp <= 0:
 		return
 	var dg: float = ST.dodge + (0.15 if (P.ch == "runner" and CA.has("r_dodge") and mv.length() > 0.1) else 0.0)
@@ -538,7 +569,10 @@ func hurt_player(d: float) -> void:
 		TXT.append({"p": P.p + Vector2(0, -30), "s": "회피", "t": 0.5, "c": Color("#9ae0ff")})
 		return
 	var ar: float = ST.armor + (3.0 if syn_n("steel") >= 3 else 0.0) + (3.0 if (LU.has("s_stop") and mv.length() < 0.1) else 0.0)
-	var x = maxf(1.0, d * ST.dmg_in * (1.25 if CA.has("L_berserk") else 1.0) - ar)
+	if CU.has("C_pierce"):
+		ar *= 0.5
+	var red: float = clampf(ar / (ar + 25.0), 0.0, 0.7) if ar > 0.0 else 0.0
+	var x = maxf(1.0, (d * (1.0 - red) + P.mh * pct) * ST.dmg_in * (1.25 if CA.has("L_berserk") else 1.0))
 	if CA.has("g_dr"):
 		x *= 0.92
 	if P.on_mine != null and CA.has("m_safe"):
@@ -560,6 +594,15 @@ func hurt_player(d: float) -> void:
 			_whirl()
 			if CA.has("g_dbl"):
 				P.dbl = 0.4
+	if P.hp <= 0 and CA.has("X_undying") and not P.get("undy", false):
+		P.undy = true
+		P.hp = P.mh
+		shake = 0.8
+		FX.append({"k": "ring", "p": P.p, "t": 0.8, "r": 900.0, "c": Color("#ff4a5a")})
+		for q in near(P.p, 900.0):
+			hurt(q, q.mh * (0.15 if q.t == "boss" else 2.0), "syn")
+		msg("불사 회로 가동!")
+		return
 	if P.hp <= 0:
 		if CA.has("L_rev") and revives < 1 + (1 if syn_n("light") >= 5 else 0):
 			revives += 1
@@ -583,7 +626,7 @@ func _whirl() -> void:
 	cur_src = keep_src
 
 func _whirl_hit(r: float) -> void:
-	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0)
+	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0) * (2.0 if CA.has("X_g") else 1.0)
 	for q in near(P.p, r):
 		hurt(q, dm, "p")
 		q.kb = ((q.p as Vector2) - P.p).normalized() * 420.0
@@ -600,7 +643,14 @@ func _mk_enemy(t: String, p: Vector2) -> Dictionary:
 	var base = {"grunt": [10.0, 62.0, 13.0, 6.0, 1.0, "#c24b68"], "runner": [6.0, 100.0, 10.0, 5.0, 1.0, "#e0703a"], "tank": [46.0, 44.0, 22.0, 12.0, 3.0, "#8a3a5a"],
 		"spit": [14.0, 56.0, 13.0, 6.0, 2.0, "#c98a46"], "elite": [140.0, 68.0, 20.0, 14.0, 12.0, "#9a5ad0"], "boss": [1100.0, 56.0, 46.0, 24.0, 40.0, "#ff3a5a"]}[t]
 	var hp: float = base[0] * h * (1.0 + 0.6 * bosses_done if t == "boss" else 1.0)
-	return {"id": uid, "t": t, "p": p, "hp": hp, "mh": hp, "sp": base[1] * (1.0 + te() / 2400.0), "r": base[2], "dmg": base[3] * dscale(), "xp": base[4], "col": Color(base[5]),
+	var dm: float = base[3] * dscale()
+	var sp: float = base[1] * (1.0 + te() / 2400.0)
+	if ovl > 0:
+		hp *= pow(1.3, ovl)
+		dm *= pow(1.2, ovl)
+		sp *= (1.08 + 0.03 * ovl) * (1.2 if CU.has("C_fast") else 1.0)
+	var pct: float = {"grunt": 0.005, "runner": 0.005, "tank": 0.01, "spit": 0.005, "elite": 0.015, "boss": 0.03}[t]
+	return {"id": uid, "t": t, "p": p, "hp": hp, "mh": hp, "sp": sp, "r": base[2], "dmg": dm, "xp": base[4], "col": Color(base[5]), "pct": pct, "agg": ovl > 0,
 		"cd": 0.0, "scd": rng.randf_range(1.0, 2.5), "kb": Vector2.ZERO, "slow": 0.0, "frz": 0.0, "burn": 0.0, "bdmg": 0.0, "flash": 0.0, "hl": {}}
 
 func _spawn_pos() -> Vector2:
@@ -608,9 +658,11 @@ func _spawn_pos() -> Vector2:
 	return P.p + Vector2.from_angle(rng.randf() * TAU) * (vs.length() * 0.55 + 40.0)
 
 func _director(dt: float) -> void:
-	var cap = 200 if touch_ui else 260
+	if fin_on:
+		return
+	var cap = (200 if touch_ui else 260) + (40 if ovl > 0 else 0)
 	var x := te()
-	var rate = minf(7.5, 0.8 + x * 0.0068)
+	var rate = minf(7.5, 0.8 + x * 0.0068) * (1.0 + 0.15 * ovl) * (1.4 if CU.has("C_swarm") else 1.0)
 	spawn_acc += rate * dt
 	while spawn_acc >= 1.0:
 		spawn_acc -= 1.0
@@ -626,9 +678,9 @@ func _director(dt: float) -> void:
 			t = "spit"
 		E.append(_mk_enemy(t, _spawn_pos()))
 	if x >= next_elite:
-		next_elite += 50.0
+		next_elite += 25.0 if CU.has("C_elite") else 50.0
 		E.append(_mk_enemy("elite", _spawn_pos()))
-	var bt = [300.0, 600.0, 900.0, 1140.0]
+	var bt = [300.0, 600.0, 900.0]
 	var nb: float = (bosses_done + 1) * 300.0 if mode_min <= 0 else (bt[bosses_done] if bosses_done < bt.size() else INF)
 	if x >= nb:
 		E.append(_mk_enemy("boss", _spawn_pos()))
@@ -652,11 +704,38 @@ func _enemies(dt: float) -> void:
 			continue
 		e.slow = maxf(0.0, e.slow - dt)
 		var sp: float = e.sp * (0.6 if e.slow > 0.0 else 1.0) * tslow
+		var spec := false
+		if e.get("fin", false):
+			var rage: bool = e.hp < e.mh * 0.5
+			e.bz = 1.0 + maxf(0.0, T - win_t()) / 6.0
+			sp *= minf(2.5, float(e.bz)) * (1.2 if rage else 1.0)
+			e.dcd -= dt
+			e.smn -= dt
+			if e.dst > 0.0:
+				e.dst -= dt
+				e.p += e.dv * dt
+				spec = true
+			elif e.dwu > 0.0:
+				e.dwu -= dt
+				spec = true
+				if e.dwu <= 0.0:
+					e.dst = 0.55
+					e.dv = (P.p - (e.p as Vector2)).normalized() * 950.0
+			elif e.dcd <= 0.0:
+				e.dcd = 3.5 if rage else 5.5
+				e.dwu = 0.7
+				spec = true
+			if e.smn <= 0.0:
+				e.smn = 6.0 if rage else 9.0
+				for i in 5:
+					SPQ.append((e.p as Vector2) + Vector2.from_angle(i * TAU / 5.0) * 110.0)
 		var dv: Vector2 = P.p - (e.p as Vector2)
 		var d = dv.length()
 		if e.t == "spit" and d < 260.0:
 			dv = -dv
-		if e.kb.length() > 5.0:
+		if spec:
+			pass
+		elif e.kb.length() > 5.0:
 			e.p += e.kb * dt
 			e.kb = e.kb.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
 		elif d > 1.0:
@@ -665,18 +744,31 @@ func _enemies(dt: float) -> void:
 			e.p = _spawn_pos()
 		e.cd -= dt
 		if d < e.r + 16.0 and e.cd <= 0.0:
-			e.cd = 0.6
-			hurt_player(e.dmg)
-		if e.t == "spit" or e.t == "boss":
+			e.cd = 0.6 / (1.4 if CU.has("C_frenzy") else 1.0)
+			hurt_player(e.dmg * float(e.get("bz", 1.0)), float(e.get("pct", 0.0)))
+		if e.t == "spit" or e.t == "boss" or (e.t == "elite" and CU.has("C_bullet")):
 			e.scd -= dt
 			if e.scd <= 0.0:
 				if e.t == "spit":
 					e.scd = 2.6
-					EB.append({"p": e.p, "v": (P.p - (e.p as Vector2)).normalized() * 210.0, "dmg": e.dmg * 1.3, "t": 4.0})
+					EB.append({"p": e.p, "v": (P.p - (e.p as Vector2)).normalized() * 210.0, "dmg": e.dmg * 1.3, "t": 4.0, "pct": 0.005})
+				elif e.t == "elite":
+					e.scd = 4.0
+					for i in 8:
+						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 8.0 + T) * 180.0, "dmg": e.dmg * 0.4, "t": 4.0, "pct": 0.01})
+				elif e.get("fin", false):
+					var rg: bool = e.hp < e.mh * 0.5
+					e.scd = 1.8 if rg else 2.6
+					var nb := 30 if rg else 24
+					for i in nb:
+						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / nb + T * (1.0 if int(T) % 2 == 0 else -1.0)) * (220.0 if rg else 190.0), "dmg": e.dmg * 0.3 * float(e.get("bz", 1.0)), "t": 5.0, "pct": 0.006, "fin": true})
 				else:
 					e.scd = 3.5
 					for i in 18:
-						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg * 0.35, "t": 5.0})
+						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg * 0.35, "t": 5.0, "pct": 0.005})
+	for sp2 in SPQ:
+		E.append(_mk_enemy("grunt", sp2))
+	SPQ.clear()
 	for k in grid:
 		var L: Array = grid[k]
 		if L.size() < 2:
@@ -739,7 +831,7 @@ func _basic(dt: float) -> void:
 	else:
 		var full: bool = P.ch == "snipe" and P.focus >= 0.99
 		var n = 1 + int(ST.extra_shot) + (1 if full and CA.has("s_multi") else 0)
-		var pierce = (int(OH.get("o_pierce", 0))) + (2 if full and CA.has("s_pierce") else 0)
+		var pierce = (int(OH.get("o_pierce", 0))) + (2 if full and CA.has("s_pierce") else 0) + (99 if CA.has("X_s") else 0)
 		var col: Color = Color(D.CHARS[P.ch].col).lightened(0.4)
 		for i in n:
 			var sp = (i - (n - 1) / 2.0) * 0.12
@@ -840,7 +932,7 @@ func _weapons(dt: float) -> void:
 			"missile":
 				var sig: bool = P.ch == "runner"
 				if _wcd("missile", (1.2 - 0.1 * L) / (aspd_mul() * 2.3 if sig else 1.0), dt):
-					for i in (2 if sig else 1) + L / 2:
+					for i in (2 if sig else 1) + L / 2 + (2 if CA.has("X_r") else 0):
 						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm), {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": (66.0 if sig else 50.0) * area(), "atk": sig})
 			"shard", "pick":
 				var cdv = (1.0 - 0.08 * L) if id == "shard" else (0.9 - 0.06 * L)
@@ -890,7 +982,7 @@ func _weapons(dt: float) -> void:
 					MN.append({"p": P.p, "t": 0.0, "L": L})
 			"pulse":
 				if _wcd("pulse", 1.3 - 0.1 * L, dt):
-					var r = (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0)
+					var r = (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0) * (1.4 if CA.has("X_d") else 1.0)
 					var pc1: Color = Color(SKN().pc[1]) if skin_id != "" else Color("#b0ffb8")
 					FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": r, "c": pc1})
 					FX.append({"k": "ring", "p": P.p, "t": 0.25, "r": r * 0.6, "c": pc1.lightened(0.6)})
@@ -976,7 +1068,7 @@ func _projectiles(dt: float) -> void:
 		b.t -= dt
 		b.p += b.v * dt
 		if (b.p as Vector2).distance_to(P.p) < 14.0:
-			hurt_player(b.dmg)
+			hurt_player(b.dmg, float(b.get("pct", 0.0)))
 			b.t = 0.0
 	EB = EB.filter(func(b): return b.t > 0.0)
 
@@ -1208,11 +1300,12 @@ func _passives(dt: float) -> void:
 
 func _mine_reward(q: Dictionary) -> void:
 	cur_src = "mineb"
-	if CA.has("m_blast"):
-		FX.append({"k": "ring", "p": q.p, "t": 0.5, "r": 180.0, "c": Color("#f2a64e")})
-		for e in near(q.p, 180.0):
+	if CA.has("m_blast") or CA.has("X_m"):
+		var br: float = 260.0 if CA.has("X_m") else 180.0
+		FX.append({"k": "ring", "p": q.p, "t": 0.5, "r": br, "c": Color("#f2a64e")})
+		for e in near(q.p, br):
 			magf = 0.5
-			hurt(e, (50.0 + 8.0 * lvl) * kmul(0.5, 0.5))
+			hurt(e, (50.0 + 8.0 * lvl) * kmul(0.5, 0.5) * (2.0 if CA.has("X_m") else 1.0))
 			magf = 1.0
 	if CA.has("m_ap"):
 		add_stat("ap", 0.05 / eff("ap"))
@@ -1280,8 +1373,14 @@ func _pool() -> Array:
 	return o
 
 func _open_cards(title: String, mn: int = 0) -> void:
-	var pool = _pool()
 	cards = []
+	if ovl > 0:
+		for k in 3:
+			cards.append(_ovl_xcard() if rng.randf() < 0.15 else _ovl_ocard())
+		card_title = title
+		card_t = 0.0
+		return
+	var pool = _pool()
 	for k in 3:
 		cards.append(_one_card(pool, mn))
 	card_title = title
@@ -1320,7 +1419,7 @@ func reroll(i: int) -> void:
 	var old: Dictionary = cards[i]
 	var nc = old
 	for t in 10:
-		nc = _one_card(pool)
+		nc = (_ovl_xcard() if old.ty == "X" else _ovl_ocard()) if old.ty in ["O", "X"] else _one_card(pool)
 		if not (nc.ty == old.ty and nc.get("id", "") == old.get("id", "")):
 			break
 	cards[i] = nc
@@ -1328,7 +1427,7 @@ func reroll(i: int) -> void:
 
 func card_text(c: Dictionary) -> Array:
 	var r: int = c.r
-	var add: int = [1, 2, 3, 3][r]
+	var add: int = [1, 2, 3, 3, 1][r]
 	var star = " ★" if c.ty in ["s", "o", "w"] and eff(_ck(c)) > 1.0 else ""
 	match c.ty:
 		"w":
@@ -1353,6 +1452,11 @@ func card_text(c: Dictionary) -> Array:
 			return [D.CHARS[P.ch].n + " 전용", c.n, c.d, ""]
 		"L":
 			return ["전설", c.n, c.d, ""]
+		"O":
+			var hv: int = int(CA.get(c.id, 0))
+			return ["과부하 강화", c.n, c.d + ("  (보유 " + str(hv) + ")" if hv > 0 else ""), ""]
+		"X":
+			return ["과부하 변신", c.n, c.d, ""]
 	return ["", c.n, c.d, ""]
 
 func _ck(c: Dictionary) -> String:
@@ -1366,7 +1470,7 @@ func pick_card(i: int) -> void:
 	if i < 0 or i >= cards.size():
 		return
 	var c: Dictionary = cards[i]
-	var add: int = [1, 2, 3, 3][int(c.r)]
+	var add: int = [1, 2, 3, 3, 1][int(c.r)]
 	var info = card_text(c)
 	taken.append([info[1].replace(" ★", ""), int(c.r), c.ty, c.get("id", ""), info[2], info[0]])
 	add_gold(int(D.RAR[int(c.r)].gold))
@@ -1420,6 +1524,12 @@ func pick_card(i: int) -> void:
 						b.star = mini(3, int(b.star) + 1)
 				"L_gold":
 					ST.goldm += 0.3
+		"O":
+			CA[c.id] = int(CA.get(c.id, 0)) + 1
+			_apply_ovl(c)
+		"X":
+			CA[c.id] = 1
+			_apply_ovl(c)
 		"heal":
 			heal(P.mh * 0.5)
 	_calc_syn()
@@ -1462,6 +1572,12 @@ func _physics_process(dt: float) -> void:
 		if not cards.is_empty():
 			card_t += dt
 		return
+	if ovl_cine > 0.0:
+		ovl_cine -= dt
+		shake = maxf(shake, 0.35 * ovl_cine / ovl_cine_max + 0.1)
+		if ovl_cine <= 0.0:
+			_open_ovl_x()
+		return
 	if pend > 0:
 		pend -= 1
 		_open_cards("레벨 업!  Lv " + str(lvl - pend))
@@ -1470,6 +1586,10 @@ func _physics_process(dt: float) -> void:
 
 func step(dt: float) -> void:
 	T += dt
+	if mode_min <= 0:
+		var want: int = 0 if T < 1200.0 else 1 + int((T - 1200.0) / 300.0)
+		if want > ovl:
+			_ovl_up(want)
 	save_acc += dt
 	if save_acc >= 15.0:
 		save_acc = 0.0
@@ -1512,6 +1632,7 @@ func step(dt: float) -> void:
 			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 700.0, "c": Color("#ffcc33")})
 			for e in near(P.p, 700.0):
 				hurt(e, 60.0 * maxf(dmg_ad(), dmg_ap()) * (1.0 + T / 300.0), "syn")
+	_ovl_powers(dt)
 	E = E.filter(func(e): return e.hp > 0)
 	for f in FX:
 		f.t -= dt
@@ -1522,7 +1643,9 @@ func step(dt: float) -> void:
 	TXT = TXT.filter(func(q): return q.t > 0.0)
 	msg_t = maxf(0.0, msg_t - dt)
 	cam.position = cam.position.lerp(P.p, minf(1.0, dt * 8.0))
-	if T >= win_t() and not won:
+	if mode_min > 0 and not fin_on and T >= win_t() - 60.0:
+		_final_start()
+	if fin_on and not won and P.hp > 0 and not E.any(func(q): return q.get("fin", false)):
 		_end(true)
 
 func _end(win: bool) -> void:
@@ -1761,6 +1884,8 @@ func _press(id: String) -> void:
 		_save_rec()
 	elif id == "play":
 		lpage = "char"
+	elif id == "skip5":
+		_skip5()
 	elif id == "save":
 		_run_save()
 		save_note = Time.get_ticks_msec() * 0.001
@@ -1900,7 +2025,7 @@ func _notification(what: int) -> void:
 
 # ═════════ 판 저장 · 이어하기 (적 · 탄환은 저장 안 함 · 보스 · 엘리트는 다시 나타남) ═════════
 const RUN_KEYS = ["T", "ST", "W", "WS", "SL", "OH", "CA", "LU", "INV", "lvl", "xp", "kills", "gold", "pend", "cards", "card_title", "rerolls", "taken",
-	"spawn_acc", "next_elite", "bosses_done", "bolt_t", "nova_t", "surge_t", "dash_t", "syn", "revives", "mine_t", "pack_t", "DMG", "uid", "magf", "face", "mode_min"]
+	"spawn_acc", "next_elite", "bosses_done", "bolt_t", "nova_t", "surge_t", "dash_t", "syn", "revives", "mine_t", "pack_t", "DMG", "uid", "magf", "face", "mode_min", "ovl", "CU", "fin_on", "hole_t", "storm_t", "tstop_t"]
 
 func _run_save() -> void:
 	if scene != "game" or selftest or ext or auto or won or P.is_empty() or float(P.get("hp", 0.0)) <= 0.0:
@@ -1972,12 +2097,245 @@ func _run_load() -> void:
 	bosses_done = bd
 	for i in int(d.get("elite", 0)):
 		E.append(_mk_enemy("elite", _spawn_pos()))
+	if fin_on:
+		fin_on = false
+		T = minf(T, win_t() - 61.0)
+		E = E.filter(func(q): return q.t != "boss")
 	_calc_syn()
 	paused = true
 	_run_save()
 	msg("이어서 시작해요")
 
+# ═════════ 과부하 · 최종 보스 ═════════
+func _ovl_up(n: int) -> void:
+	ovl = n
+	var cn := ""
+	if ovl >= 2:
+		var L: Array = D.CURSES.filter(func(a): return not CU.has(a[0]))
+		if not L.is_empty():
+			var a: Array = L[rng.randi() % L.size()]
+			CU[a[0]] = true
+			cn = a[1]
+			if a[0] == "C_heal":
+				ST.heal *= 0.5
+	for e in E:
+		e.kb = ((e.p as Vector2) - P.p).normalized() * (700.0 if ovl == 1 else 400.0)
+		e.agg = true
+	EB.clear()
+	FX.append({"k": "ring", "p": P.p, "t": 0.9, "r": 900.0, "c": Color("#ff4a5a")})
+	shake = 1.0 if ovl == 1 else 0.6
+	ovl_cine = 3.0 if ovl == 1 else 1.8
+	ovl_cine_max = ovl_cine
+	banner = {"s": "과 부 하" if ovl == 1 else "과부하 " + str(ovl) + "단계", "sub": ("적이 폭주합니다 · 이제부터 과부하 증강만 등장합니다" if ovl == 1 else "저주: " + cn), "t0": T, "c": "#ff4a5a"}
+	if ext:
+		ovl_cine = 0.0
+		_open_ovl_x()
+
+func _ovl_xcard() -> Dictionary:
+	var xs: Array = D.OVL_X.filter(func(a): return not CA.has(a[0]) and (a[3] == "" or a[3] == P.ch) and not cards.any(func(c): return c.get("id", "") == a[0]))
+	if xs.is_empty():
+		return _ovl_ocard()
+	var a: Array = xs[rng.randi() % xs.size()]
+	return {"ty": "X", "id": a[0], "n": a[1], "d": a[2], "r": 4}
+
+func _ovl_ocard() -> Dictionary:
+	var os: Array = D.OVL_UP.filter(func(a): return not cards.any(func(c): return c.get("id", "") == a[0]))
+	var a: Array = os[rng.randi() % os.size()]
+	return {"ty": "O", "id": a[0], "n": a[1], "d": a[2], "r": 4, "k": a[3]}
+
+func _open_ovl_x() -> void:
+	cards = []
+	for k in 3:
+		cards.append(_ovl_xcard())
+	card_title = "과부하 " + str(ovl) + "단계 · 변신 증강"
+	card_t = 0.0
+
+func _apply_ovl(c: Dictionary) -> void:
+	var id: String = c.id
+	match id:
+		"O_ad": ST.ad += 0.3
+		"O_ap": ST.ap += 0.3
+		"O_as": ST.aspd += 0.25
+		"O_cd": ST.cdm = maxf(0.25, ST.cdm * 0.88)
+		"O_hp":
+			P.mh += 150.0
+			P.hp = P.mh
+		"O_ar":
+			ST.armor += 6.0
+			ST.dmg_in *= 0.95
+		"O_area": ST.area += 0.2
+		"O_sq":
+			ST.sqatk += 0.4
+			ST.sqcap = int(ST.sqcap) + 2
+		"O_crit":
+			ST.crit += 0.1
+			ST.critd += 0.4
+		"O_ls":
+			ST.ls += 0.02
+			ST.regen += 3.0
+		"O_spd":
+			ST.spd += 0.12
+			ST.dodge = minf(0.6, ST.dodge + 0.04)
+		"X_clock":
+			ST.aspd *= 2.0
+			P.mh *= 0.8
+			P.hp = minf(P.hp, P.mh)
+		"X_legion":
+			for b in SQ:
+				b.star = mini(3, int(b.star) + 1)
+			ST.sqcap = int(ST.sqcap) + 6
+		"X_fusion":
+			ST.ap += 1.0
+			ST.cdm *= 1.3
+		"X_blood": ST.heal *= 0.5
+		"X_titan":
+			P.mh *= 1.5
+			P.hp = minf(P.mh, P.hp * 1.5)
+			ST.dmg_in *= 0.85
+			ST.spd *= 0.85
+		"X_mirror":
+			ST.reflect += 0.7
+			ST.dmg_in *= 0.9
+		"X_g": ST.rage_need = maxi(2, int(ST.rage_need) - 2)
+		"X_s": ST.rng += 0.3
+		"X_m":
+			for i in 3:
+				PK.append({"k": "mine", "p": P.p + Vector2.from_angle(i * TAU / 3.0 + rng.randf()) * rng.randf_range(250, 450), "t": 0.0, "prog": 0.0, "jack": rng.randf() < 0.3})
+		"X_d": ST.heal *= 2.0
+
+# 변신형 증강의 주기 효과
+func _ovl_powers(dt: float) -> void:
+	var pw: float = maxf(dmg_ad(), dmg_ap()) * (1.0 + T / 300.0)
+	if CA.has("X_hole"):
+		hole_t -= dt
+		if hole_t <= 0.0:
+			hole_t = 8.0
+			var c: Vector2 = P.p + face * 160.0
+			var L = near(P.p, 520.0)
+			for q in L:
+				if q.t != "boss":
+					q.p = (q.p as Vector2).lerp(c, 0.85)
+			FX.append({"k": "ring", "p": c, "t": 0.7, "r": 260.0, "c": Color("#8a3aff")})
+			FX.append({"k": "ring", "p": c, "t": 0.4, "r": 120.0, "c": Color("#f0e0ff")})
+			for q in near(c, 260.0):
+				hurt(q, 90.0 * pw, "syn")
+	if CA.has("X_storm"):
+		storm_t -= dt
+		if storm_t <= 0.0:
+			storm_t = 1.0
+			var L = near(P.p, 480.0)
+			L.shuffle()
+			for i in mini(4, L.size()):
+				FX.append({"k": "strike", "p": L[i].p, "t": 0.35})
+				hurt(L[i], 35.0 * pw, "syn")
+	if CA.has("X_time"):
+		tstop_t -= dt
+		if tstop_t <= 0.0:
+			tstop_t = 20.0
+			for q in E:
+				q.frz = maxf(q.frz, 3.0)
+			FX.append({"k": "ring", "p": P.p, "t": 0.8, "r": 1200.0, "c": Color("#bfe8ff")})
+	if not NQ.is_empty():
+		var L: Array = NQ.duplicate()
+		NQ.clear()
+		for np in L:
+			FX.append({"k": "ring", "p": np, "t": 0.35, "r": 120.0, "c": Color("#ff8a3a")})
+			for q in near(np, 120.0):
+				hurt(q, 40.0 * pw, "syn")
+
+func _final_start() -> void:
+	fin_on = true
+	shake = 1.0
+	FX.append({"k": "ring", "p": P.p, "t": 1.0, "r": 1400.0, "c": Color("#ffe9a0")})
+	var n := 0
+	for e in E:
+		if n < 60:
+			FX.append({"k": "ring", "p": e.p, "t": 0.4, "r": 26.0, "c": Color("#ffffff")})
+		n += 1
+	E.clear()
+	EB.clear()
+	var e := _mk_enemy("boss", P.p + Vector2.from_angle(rng.randf() * TAU) * 430.0)
+	e.fin = true
+	e.r = 72.0
+	e.hp *= FIN_HP
+	e.mh = e.hp
+	e.dmg *= 1.2
+	e.pct = 0.035
+	e.xp = 0.0
+	e.dcd = 4.0
+	e.dwu = 0.0
+	e.dst = 0.0
+	e.dv = Vector2.ZERO
+	e.smn = 7.0
+	e.bz = 1.0
+	E.append(e)
+	banner = {"s": "최종 수호자", "sub": "처치하면 승리 · 1분이 지나면 폭주합니다", "t0": T, "c": "#ffcc55"}
+
+# 과부하 화면 효과 (테두리 맥박 · 불티)
+func _ovl_screen(vs: Vector2) -> void:
+	var tm := Time.get_ticks_msec() * 0.001
+	var col := Color(1.0, 0.1, 0.15) if ovl > 0 else Color(1.0, 0.75, 0.25)
+	var pu := 0.5 + 0.5 * sin(tm * (3.0 + ovl * 0.4))
+	var k := (0.10 + 0.02 * mini(ovl, 6)) * (0.6 + 0.4 * pu)
+	for i in 6:
+		var w := 14.0 + i * 14.0
+		var a := k * (1.0 - i / 6.0)
+		draw_rect(Rect2(0, 0, vs.x, w), Color(col, a * 0.5))
+		draw_rect(Rect2(0, vs.y - w, vs.x, w), Color(col, a * 0.5))
+		draw_rect(Rect2(0, 0, w, vs.y), Color(col, a * 0.5))
+		draw_rect(Rect2(vs.x - w, 0, w, vs.y), Color(col, a * 0.5))
+	if ovl > 0:
+		for i in 46:
+			var sx := fmod(i * 137.0 + cam.position.x * -0.2, vs.x + 40.0) - 20.0
+			if sx < 0.0:
+				sx += vs.x
+			var sy := vs.y - fmod(tm * (40.0 + (i % 7) * 12.0) + i * 211.0, vs.y + 40.0)
+			draw_circle(Vector2(sx + sin(tm * 2.0 + i) * 8.0, sy), 1.5 + (i % 3), Color(1.0, 0.45 + (i % 4) * 0.1, 0.2, 0.55))
+
+# 과부하 진입 연출 (멈춤 · 균열 · 큰 글자)
+func _ovl_cine_ui(vs: Vector2) -> void:
+	var q = 1.0 - ovl_cine / ovl_cine_max
+	var tm := Time.get_ticks_msec() * 0.001
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.15, 0.0, 0.02, 0.35 * minf(1.0, q * 3.0)))
+	# 가장자리에서 번지는 균열
+	var n := 14
+	for i in n:
+		var a := i * TAU / n + 0.3
+		var o := vs / 2.0 + Vector2(cos(a) * vs.x * 0.62, sin(a) * vs.y * 0.62)
+		var pts := PackedVector2Array([o])
+		var cur := o
+		var dir := (vs / 2.0 - o).normalized()
+		var segs := int(clampf(q * 2.2, 0.0, 1.0) * 7.0)
+		for j in segs:
+			cur += dir.rotated((float((i * 7 + j * 3) % 5) - 2.0) * 0.35) * 46.0
+			pts.append(cur)
+		if pts.size() > 1:
+			draw_polyline(pts, Color(1.0, 0.15, 0.1, 0.25), 10.0)
+			draw_polyline(pts, Color(1.0, 0.5, 0.4, 0.95), 2.5)
+	var st: String = banner.get("s", "과 부 하")
+	var sc := 1.0 + maxf(0.0, 0.35 - q) * 2.0
+	var ty := vs.y * 0.42
+	var fs := int((96 if ovl == 1 else 64) * sc)
+	for g in 3:
+		txc(st, vs.x / 2.0 + randf_range(-4, 4) * (1.0 - q), ty + randf_range(-3, 3) * (1.0 - q), fs, Color(1.0, 0.2 + g * 0.25, 0.2 + g * 0.2, 0.35 if g < 2 else 1.0), FT())
+	txc(banner.get("sub", ""), vs.x / 2.0, ty + 56, 20, Color(1.0, 0.85, 0.8, clampf(q * 3.0 - 0.6, 0.0, 1.0)), F())
+	if ovl > 1:
+		txc("적 체력 ×" + String.num(pow(1.3, ovl), 1) + "  ·  공격력 ×" + String.num(pow(1.2, ovl), 1), vs.x / 2.0, ty + 88, 15, Color(1, 1, 1, clampf(q * 3.0 - 0.8, 0.0, 0.7)), FM())
+
+# 테스트: 시간 +5분
+func _skip5() -> void:
+	T += 300.0
+	next_elite = maxf(next_elite, te())
+	if mode_min > 0 and T >= win_t() - 60.0:
+		T = win_t() - 60.5
+	msg("테스트: 시간 +5분")
+
 func _process(_dt: float) -> void:
+	if shake > 0.0 and cam != null:
+		shake = maxf(0.0, shake - _dt * 1.2)
+		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 22.0 * shake
+	elif cam != null and cam.offset != Vector2.ZERO:
+		cam.offset = Vector2.ZERO
 	queue_redraw()
 
 # ═════════ 그리기 ═════════
@@ -1995,6 +2353,8 @@ func _draw() -> void:
 	bx = get_canvas_transform().affine_inverse()
 	draw_set_transform_matrix(bx)
 	_amb_draw(TH(), Vector2.ZERO, vs.x, vs.y, cam.position.x, cam.position.y)
+	if ovl > 0 or fin_on:
+		_ovl_screen(vs)
 	if not cine and scene != "end":
 		_hud(vs)
 	if not cards.is_empty():
@@ -2005,6 +2365,8 @@ func _draw() -> void:
 		_pause_ui(vs)
 	if scene == "end":
 		_end_ui(vs)
+	elif ovl_cine > 0.0:
+		_ovl_cine_ui(vs)
 
 const FONT_B = preload("res://fonts/NotoSansKR-Bold.otf")
 const FONT_K = preload("res://fonts/NotoSansKR-Black.otf")
@@ -2125,6 +2487,8 @@ func _ell(c: Vector2, rx: float, ry: float, n = 14) -> PackedVector2Array:
 
 func _world(vs: Vector2) -> void:
 	_ground(vs)
+	if ovl > 0:
+		_ovl_ground(vs)
 	# 줍는 것
 	for q in PK:
 		match q.k:
@@ -2182,7 +2546,25 @@ func _world(vs: Vector2) -> void:
 		var col: Color = Color.WHITE if e.flash > 0.0 else _enemy_col(THd, e.t, e.col)
 		if e.frz > 0.0:
 			col = Color("#bfe8ff")
-		enemy_art(p, e.t, r, col, (P.p - p).angle(), THd, tmn, int(e.id))
+		var ea: float = (P.p - p).angle()
+		if e.get("agg", false):
+			draw_circle(p, r * 1.45, Color(1.0, 0.1, 0.15, 0.12 + 0.06 * sin(tmn * 8.0 + e.id)))
+			var bk := Vector2.from_angle(ea) * -r * 0.7
+			draw_circle(p + bk, r * 0.85, Color(1.0, 0.2, 0.2, 0.12))
+			draw_circle(p + bk * 1.8, r * 0.6, Color(1.0, 0.2, 0.2, 0.06))
+		if e.get("fin", false):
+			draw_circle(p, r * 1.6, Color(1.0, 0.8, 0.3, 0.10 + 0.05 * sin(tmn * 4.0)))
+			draw_arc(p, r * 1.35, tmn, tmn + TAU * 0.8, 40, Color("#ffcc55"), 3.0)
+			if e.get("dwu", 0.0) > 0.0:
+				var dd: Vector2 = (P.p - p).normalized()
+				draw_line(p, p + dd * 700.0, Color(1.0, 0.25, 0.2, 0.15 + 0.2 * (1.0 - e.dwu / 0.7)), r * 0.9)
+				draw_line(p, p + dd * 700.0, Color(1.0, 0.4, 0.3, 0.6), 2.0)
+		enemy_art(p, e.t, r, col, ea, THd, tmn, int(e.id))
+		if e.get("agg", false):
+			for sd in [-1.0, 1.0]:
+				var ep: Vector2 = p + Vector2.from_angle(ea) * r * 0.45 + Vector2.from_angle(ea + PI / 2.0) * r * 0.28 * sd
+				draw_circle(ep, maxf(2.0, r * 0.13), Color(1.0, 0.15, 0.1, 0.9))
+				draw_circle(ep, maxf(1.0, r * 0.06), Color(1.0, 0.85, 0.7))
 		if e.burn > 0.0:
 			draw_circle(p + Vector2(0, -r), 3.0, Color("#ff7a3a"))
 		var big: bool = e.t == "elite" or e.t == "boss"
@@ -2223,11 +2605,28 @@ func _world(vs: Vector2) -> void:
 		for i in need_r:
 			draw_circle(P.p + Vector2(-((need_r - 1) * 8) / 2.0 + i * 8, 42), 3.0, Color("#ff7a3a") if i < P.rage else Color(1, 1, 1, 0.2))
 	var SKd = SKN()
+	var tq := Time.get_ticks_msec() * 0.001
+	if ovl > 0:
+		for k in 3:
+			draw_circle(P.p - face * (10.0 + k * 12.0) * (1.0 if mv.length() > 0.1 else 0.0), 30.0 - k * 6.0, Color(1.0, 0.15, 0.2, 0.10))
+		draw_circle(P.p, 48.0 + 5.0 * sin(tq * 6.0), Color(1.0, 0.12, 0.18, 0.16))
+		draw_arc(P.p, 46.0, tq * 3.0, tq * 3.0 + TAU * 0.7, 36, Color(1.0, 0.35, 0.3, 0.8), 2.5, true)
 	if not SKd.is_empty():
 		skin_decor(P.p, face.angle(), HERO_S, SKd, skin_id, Time.get_ticks_msec() * 0.001, false)
 	bot_art(P.p, P.ch, face.angle(), HERO_S, Color("#ffffff") if P.hurt_t > 0.0 else Color(C.col), 1, SKd)
 	if not SKd.is_empty():
 		skin_decor(P.p, face.angle(), HERO_S, SKd, skin_id, Time.get_ticks_msec() * 0.001, true)
+	if ovl > 0:
+		draw_circle(P.p, 9.0, Color(1.0, 0.5, 0.4, 0.55 + 0.3 * sin(tq * 9.0)))
+		for k in 3:
+			var sd := int(tq * 12.0) * 7 + k * 31
+			var a0 := float(sd % 628) / 100.0
+			var q0 = P.p + Vector2.from_angle(a0) * 40.0
+			var zz := PackedVector2Array([q0])
+			for j in 3:
+				q0 += Vector2.from_angle(a0 + (float((sd >> j) % 5) - 2.0) * 0.6) * 9.0
+				zz.append(q0)
+			draw_polyline(zz, Color(1.0, 0.75, 0.7, 0.9), 1.8)
 	# 투사체
 	var SKp = SKN()
 	for b in PR:
@@ -2352,6 +2751,13 @@ func _cards_ui(vs: Vector2) -> void:
 				draw_arc(ic, 18, 0, TAU, 24, icol, 4.0)
 				draw_circle(ic, 6, icol)
 			"c": bot_art(ic, P.ch, -PI / 2.0, 2.3, Color(D.CHARS[P.ch].col))
+			"O":
+				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * 3.2, 0.0, ic))
+				_stat_icon(Vector2.ZERO, str(c.get("k", "ad")), Color("#ff6a5a"))
+				draw_set_transform_matrix(bx)
+				draw_arc(ic, 50, 0, TAU, 40, Color(1.0, 0.3, 0.3, 0.5 + 0.3 * sin(T * 5.0)), 3.0)
+			"X":
+				_ovl_glyph(ic, 46.0)
 			"L":
 				var st = PackedVector2Array()
 				for k in 10:
@@ -2390,7 +2796,7 @@ func _cards_ui(vs: Vector2) -> void:
 # 롤 증강처럼 등급별 테두리 (실버 · 골드 · 프리즘 · 전설)
 
 # 롤 증강처럼 등급별 테두리 (실버 · 골드 · 프리즘 · 전설)
-const FRAME = [["#eef1f5", "#8a94a2", "#dfe4ea", "#6a7482"], ["#fff1b0", "#c9962e", "#ffe08a", "#8a5a14"], [], ["#7ff0ff", "#1a6aa8", "#ffcc66", "#ff5a3a"]]
+const FRAME = [["#eef1f5", "#8a94a2", "#dfe4ea", "#6a7482"], ["#fff1b0", "#c9962e", "#ffe08a", "#8a5a14"], [], ["#7ff0ff", "#1a6aa8", "#ffcc66", "#ff5a3a"], ["#ffb0a0", "#d01a2a", "#ff5a3a", "#3a0a12"]]
 
 func _fcol(tier: int, s: float) -> Color:
 	if tier == 2:
@@ -2434,6 +2840,10 @@ func _card_frame(r: Rect2, tier: int, hv: bool) -> void:
 			var a = Vector2(clampf(xt, ir.position.x + 4, ir.end.x - 4), ir.position.y + 6)
 			var b = Vector2(clampf(xt - ir.size.y * 0.5, ir.position.x + 4, ir.end.x - 4), ir.end.y - 6)
 			draw_line(a, b, Color.from_hsv(fmod(k * 0.11 + T * 0.1, 1.0), 0.5, 1.0, 0.07), 14.0)
+	if tier == 4:
+		for k in 6:
+			var yy = ir.position.y + fmod(T * 60.0 + k * ir.size.y / 6.0, ir.size.y)
+			draw_line(Vector2(ir.position.x + 6, yy), Vector2(ir.end.x - 6, yy - 30), Color(1.0, 0.2, 0.25, 0.08), 6.0)
 	if tier == 3:
 		for k in 5:
 			draw_circle(r.position + Vector2(r.size.x / 2.0, r.size.y * 0.27), 40.0 + k * 22.0, Color(0.35, 0.85, 1.0, 0.05))
@@ -2558,6 +2968,18 @@ func _shot(name: String) -> void:
 
 
 # ── 증강 작은 아이콘 (화면 정보 · 일시정지) ──
+# 과부하 변신 문양: 붉은 육각 코어 + 번개
+func _ovl_glyph(c: Vector2, r: float) -> void:
+	var hx = PackedVector2Array()
+	for k in 6:
+		hx.append(c + Vector2.from_angle(k * TAU / 6.0 + T * 0.4) * r)
+	draw_colored_polygon(hx, Color("#3a0a12"))
+	hx.append(hx[0])
+	draw_polyline(hx, Color("#ff4a5a"), 3.0)
+	draw_circle(c, r * 0.42, Color(1.0, 0.3, 0.3, 0.35 + 0.2 * sin(T * 6.0)))
+	var s := r / 46.0
+	draw_colored_polygon(PackedVector2Array([c + Vector2(6, -30) * s, c + Vector2(-14, 4) * s, c + Vector2(0, 4) * s, c + Vector2(-6, 30) * s, c + Vector2(14, -6) * s, c + Vector2(0, -6) * s]), Color("#ffe0d0"))
+
 func _aug_icon(p: Vector2, s: float, t: Array) -> void:
 	var rc = Color(D.RAR[int(t[1])].c)
 	var r = Rect2(p - Vector2(s, s) / 2.0, Vector2(s, s))
@@ -2573,6 +2995,18 @@ func _aug_icon(p: Vector2, s: float, t: Array) -> void:
 		return
 	if t[2] == "b" and D.BOTS.has(t[3]):
 		bot_art(c, t[3], -PI / 2.0, s / 34.0, Color(D.BOTS[t[3]].col))
+		return
+	if t[2] == "X":
+		_ovl_glyph(c, s * 0.42)
+		return
+	if t[2] == "O":
+		var ok: String = "ad"
+		for a in D.OVL_UP:
+			if a[0] == t[3]:
+				ok = a[3]
+		draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * (s / 17.0), 0.0, c))
+		_stat_icon(Vector2.ZERO, ok, rc)
+		draw_set_transform_matrix(bx)
 		return
 	if t[2] == "s" and D.STATS.has(t[3]):
 		draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * (s / 17.0), 0.0, c))
@@ -2604,7 +3038,37 @@ func _hud(vs: Vector2) -> void:
 	# 경험치 · 시간
 	box(Rect2(vs.x / 2.0 - 80, 14, 160, 62), Color(0.03, 0.05, 0.08, 0.6), Color(0, 0, 0, 0), 0.0, 14.0)
 	txc("%d:%02d" % [int(T / 60.0), int(T) % 60], vs.x / 2.0, 46, 30, Color.WHITE, FT())
-	txc((mode_name(mode_min) + " 모드 · Lv " + str(lvl)) if mode_min > 0 else ("무제한 · 최고 " + _mmss(float(REC.get(P.ch, {}).get("best_0", 0.0))) + " · Lv " + str(lvl)), vs.x / 2.0, 68, 13, Color(1, 1, 1, 0.7))
+	var sub_t: String = (mode_name(mode_min) + " 모드 · Lv " + str(lvl)) if mode_min > 0 else ("무제한 · 최고 " + _mmss(float(REC.get(P.ch, {}).get("best_0", 0.0))) + " · Lv " + str(lvl))
+	if ovl > 0:
+		sub_t = "과부하 " + str(ovl) + "단계 · Lv " + str(lvl)
+	txc(sub_t, vs.x / 2.0, 68, 13, Color("#ff8a7a") if ovl > 0 else Color(1, 1, 1, 0.7))
+	if ovl > 0 and not CU.is_empty():
+		var cl: Array = []
+		for a in D.CURSES:
+			if CU.has(a[0]):
+				cl.append(a[1])
+		txc("저주  " + " · ".join(cl), vs.x / 2.0, 94, 12, Color(1.0, 0.55, 0.5, 0.85), F())
+	if fin_on:
+		var fe = null
+		for q in E:
+			if q.get("fin", false):
+				fe = q
+		if fe != null:
+			var bw := minf(560.0, vs.x * 0.5)
+			var br := Rect2(vs.x / 2.0 - bw / 2.0, 104, bw, 16)
+			var ot: float = T - win_t()
+			txc("최종 수호자" + ("   폭주 +" + _mmss(ot) if ot > 0.0 else "   " + _mmss(maxf(0.0, -ot)) + " 안에 처치"), vs.x / 2.0, 98, 14, Color("#ff5a4a") if ot > 0.0 else Color("#ffcc55"), F())
+			draw_rect(br.grow(2.0), Color(0, 0, 0, 0.7))
+			draw_rect(Rect2(br.position, Vector2(bw * clampf(fe.hp / fe.mh, 0.0, 1.0), br.size.y)), Color("#ff3a4a") if ot > 0.0 else Color("#ffb03a"))
+			draw_line(Vector2(br.position.x + bw * 0.5, br.position.y), Vector2(br.position.x + bw * 0.5, br.end.y), Color(0, 0, 0, 0.6), 2.0)
+	if not banner.is_empty() and ovl_cine <= 0.0:
+		var bt: float = T - float(banner.get("t0", -99.0))
+		if bt >= 0.0 and bt < 3.0:
+			var ba := clampf(minf(bt * 4.0, (3.0 - bt) * 2.0), 0.0, 1.0)
+			var bc := Color(banner.c)
+			draw_rect(Rect2(0, vs.y * 0.3 - 50, vs.x, 100), Color(0, 0, 0, 0.45 * ba))
+			txc(banner.s, vs.x / 2.0, vs.y * 0.3 + 10, 54, Color(bc, ba), FT())
+			txc(banner.sub, vs.x / 2.0, vs.y * 0.3 + 40, 16, Color(1, 1, 1, 0.85 * ba), F())
 	# 오른쪽 위: 처치 · 돈 · 상점 · 일시정지
 	button(Rect2(vs.x - 60, 20, 44, 40), "pause", "Ⅱ", false, 18)
 	var sb = Rect2(vs.x - 196, 20, 128, 40)
@@ -2818,6 +3282,8 @@ func _pause_ui(vs: Vector2) -> void:
 		var t: Array = order[tip]
 		var p = Vector2(x0 + (tip % cols) * cw, 150 + int(tip / cols) * 30)
 		_aug_tip(Vector2(p.x + 20, p.y + 26), t, int(cnt[t[0]]), vs)
+	if inf_gold:
+		button(Rect2(20, vs.y - 90, 150, 54), "skip5", "+5분 (테스트)", false, 16)
 	button(Rect2(vs.x / 2.0 - 380, vs.y - 90, 240, 54), "resume", "계속하기", true)
 	button(Rect2(vs.x / 2.0 - 120, vs.y - 90, 240, 54), "save", "저장하기")
 	button(Rect2(vs.x / 2.0 + 140, vs.y - 90, 240, 54), "quit", "저장하고 나가기")
@@ -2876,7 +3342,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		box(pr, Color("#101822"), Color(1, 1, 1, 0.18), 1.5, 16.0)
 		txc("설정", pr.get_center().x, pr.position.y + 46, 28, Color("#ffe9a0"), FT())
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 72, 400, 64), "dmg_nums", "피해 숫자 표시", "적을 때릴 때마다 피해 숫자가 떠요", dmg_nums)
-		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "inf_gold", "테스트: 무한 골드", "상점에서 돈이 줄지 않아요", inf_gold)
+		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "inf_gold", "테스트 모드", "무한 골드 · 일시정지에서 시간 +5분", inf_gold)
 		button(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 44), "einfo", "적 정보 · 체력과 공격력 보기", false, 16)
 		button(Rect2(pr.get_center().x - 90, pr.end.y - 70, 180, 50), "set_x", "닫기", true, 18)
 		if einfo_open:
@@ -4260,7 +4726,7 @@ func src_col(k: String) -> Color:
 
 # 일시정지: 증강 효과 말풍선
 func _aug_tip(at: Vector2, t: Array, n: int, vs: Vector2) -> void:
-	var cat := {"w": "무기", "s": "능력", "o": "평타 강화", "b": "로봇 동료", "c": "전용 증강", "L": "전설"}
+	var cat := {"w": "무기", "s": "능력", "o": "평타 강화", "b": "로봇 동료", "c": "전용 증강", "L": "전설", "O": "과부하 강화", "X": "과부하 변신"}
 	var ty: String = t[2]
 	var id: String = t[3]
 	var ds := ""
@@ -4653,6 +5119,33 @@ func _ground_area(th: Dictionary, r: Rect2, tm: float, s: float = 96.0, off: Vec
 						var a = tr.position + Vector2(h % 60 + 10, (h / 7) % 60 + 10)
 						draw_line(a, a + Vector2(26, 10), Color(o2, 0.12 + 0.08 * sin(tm * 1.5 + h)), 2.0)
 						draw_line(a + Vector2(26, 10), a + Vector2(40, 4), Color(o2, 0.12 + 0.08 * sin(tm * 1.5 + h)), 2.0)
+
+func _ovl_ground(vs: Vector2) -> void:
+	var z = cam.zoom.x
+	var half = vs / z / 2.0
+	var c = cam.position
+	var tm = Time.get_ticks_msec() * 0.001
+	var k := clampf(0.10 + ovl * 0.03, 0.0, 0.32)
+	draw_rect(Rect2(c - half - Vector2(60, 60), half * 2.0 + Vector2(120, 120)), Color(0.35, 0.0, 0.04, k))
+	var cs := 220.0
+	var x0 := floorf((c.x - half.x) / cs) - 1
+	var y0 := floorf((c.y - half.y) / cs) - 1
+	for gx in range(int(x0), int(x0) + int(half.x * 2.0 / cs) + 3):
+		for gy in range(int(y0), int(y0) + int(half.y * 2.0 / cs) + 3):
+			var h := absi((gx * 73856093) ^ (gy * 19349663))
+			if h % 3 != 0:
+				continue
+			var o := Vector2(gx * cs + float(h % 97) / 97.0 * cs, gy * cs + float(h % 89) / 89.0 * cs)
+			var pts := PackedVector2Array([o])
+			var a := float(h % 628) / 100.0
+			var q := o
+			for j in 4:
+				a += (float((h >> (j * 3)) % 7) - 3.0) * 0.35
+				q += Vector2.from_angle(a) * (26.0 + float((h >> j) % 20))
+				pts.append(q)
+			var gl := 0.45 + 0.35 * sin(tm * 2.5 + float(h % 50))
+			draw_polyline(pts, Color(1.0, 0.15, 0.12, 0.18 * gl), 9.0)
+			draw_polyline(pts, Color(1.0, 0.35, 0.25, 0.75 * gl), 2.0)
 
 func _ground(vs: Vector2) -> void:
 	var z = cam.zoom.x
@@ -5160,7 +5653,7 @@ func _offscreen_arrows(vs: Vector2) -> void:
 		draw_colored_polygon(PackedVector2Array([tip, ap + dir * (sz + 2.0) + dir.orthogonal() * 10.0, ap + dir * (sz + 2.0) - dir.orthogonal() * 10.0]), col)
 		enemy_art(ap, e.t, sz * 0.62, _enemy_col(TH(), e.t, e.col), dir.angle(), TH(), tm, int(e.id))
 		var dist := int((e.p as Vector2).distance_to(P.p) / 10.0)
-		var lab := ("기지 수호자 " if boss else "엘리트 ") + str(dist) + "m"
+		var lab := (("최종 수호자 " if e.get("fin", false) else "기지 수호자 ") if boss else "엘리트 ") + str(dist) + "m"
 		txc(lab, ap.x, ap.y + sz + 18.0, 13 if boss else 11, col, F())
 
 	# 마이너 광산 (화면 밖이면 화살표)
