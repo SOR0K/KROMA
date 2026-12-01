@@ -2849,69 +2849,44 @@ func _lumi_hit(c: Vector2, r: float, press: String, info: String, mp: Vector2) -
 		lumi_hov = info
 
 func _lobby_char(vs: Vector2, t: float) -> void:
-	txc("로봇 고르기", vs.x / 2.0, 60, 34, Color("#ffe9a0"), FT())
+	txc("로봇 고르기", vs.x / 2.0, 50, 32, Color("#ffe9a0"), FT())
 	var n = D.CHAR_ORDER.size()
-	var cw = minf(220.0, (vs.x - 60.0) / n - 12.0)
-	var ch := 372.0
+	var cw = minf(206.0, (vs.x - 80.0) / n - 12.0)
+	var ch := 150.0
 	var x0 = vs.x / 2.0 - (cw * n + 12.0 * (n - 1)) / 2.0
 	for i in n:
 		var id: String = D.CHAR_ORDER[i]
 		var C: Dictionary = D.CHARS[id]
 		var on = id == sel_char
-		var r := Rect2(x0 + i * (cw + 12.0), 84, cw, ch)
+		var r := Rect2(x0 + i * (cw + 12.0), 70, cw, ch)
 		btns.append([r, "ch_" + id])
 		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
-		txc(C.role, r.get_center().x, r.position.y + 28, 14, Color(C.col), F())
-		bot_art(r.position + Vector2(cw / 2.0, 90), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 3.0 if on else 2.6, Color(C.col), 1, SKN())
-		txc(C.n, r.get_center().x, r.position.y + 156, 25, Color.WHITE, FT())
-		wtxt(FM(), r.position.x + 10, r.position.y + 182, C.p, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
-		var effn = {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "적중 강화", "weapon": "무기", "rage": "분쇄", "apen": "마법 관통"}
-		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
-		txc("★ 잘 맞는 능력", r.get_center().x, r.end.y - 120, 11, Color("#ffd76a", 0.75), F())
-		wtxt(F(), r.position.x + 10, r.end.y - 102, " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
-		var kit: Array = D.KIT[id]
-		for ki in kit.size():
-			var kk: Array = kit[ki]
-			var ky: float = r.end.y - 54.0 + ki * 17.0
-			tx(kk[0], Vector2(r.position.x + 10, ky), 12, Color(1, 1, 1, 0.85))
-			var cs: Array = []
-			if kk[2] > 0.0:
-				cs.append(["공 " + str(int(kk[2] * 100.0)) + "%", Color("#ff9a4a")])
-			if kk[3] > 0.0:
-				cs.append(["마 " + str(int(kk[3] * 100.0)) + "%", Color("#b07aff")])
-			if str(kk[4]).begins_with("+ 최대 체력"):
-				cs.append(["체 +", Color("#4cd06a")])
-			if cs.is_empty():
-				cs.append([str(kk[4]) if str(kk[4]) != "" else "계수 없음", Color(1, 1, 1, 0.5)])
-			var xr: float = r.end.x - 10.0
-			for ci in range(cs.size() - 1, -1, -1):
-				var w: float = F().get_string_size(cs[ci][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-				tx(cs[ci][0], Vector2(xr - w, ky), 12, cs[ci][1])
-				xr -= w + 6.0
-		draw_line(Vector2(r.position.x + 10, r.end.y - 74), Vector2(r.end.x - 10, r.end.y - 74), Color(1, 1, 1, 0.1), 1.0)
+		bot_art(r.position + Vector2(cw / 2.0, 56), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 2.4 if on else 2.1, Color(C.col), 1, SKN())
+		txc(C.n, r.get_center().x, r.position.y + 118, 22, Color.WHITE if on else Color(1, 1, 1, 0.75), FT())
+		txc(C.role, r.get_center().x, r.position.y + 138, 12, Color(C.col), F())
+	_char_detail(Rect2(x0, 232, cw * n + 12.0 * (n - 1), 272), sel_char, t)
 	var C: Dictionary = D.CHARS[sel_char]
-	txc("TIP  " + C.tip, vs.x / 2.0, 478, 16, Color(C.col), F())
+	pass
 	var M: Dictionary = D.LUMI[LS.main]
 	var ltxt: String = ("추천 루미" if lumi_rec_on(sel_char) else "내 루미") + "  ·  " + M.n + " — " + lumi_find(LS.key)[2][1] + ", " + lumi_find(LS.a)[2][1] + ", " + lumi_find(LS.b)[2][1] + "  ·  보조 " + lumi_find(LS.s)[2][1]
 	var lw: float = F().get_string_size(ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 497), LS.main, 12.0, Color(M.c))
-	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 497), LS.key, 12.0, Color(M.c))
-	txc(ltxt, vs.x / 2.0 + 10, 502, 14, Color(M.c))
-	button(Rect2(vs.x / 2.0 - 260, 516, 200, 54), "to_main", "뒤로")
-	button(Rect2(vs.x / 2.0 - 40, 516, 300, 54), "to_lumi", "다음: 루미 고르기", true, 22)
-	tx("모드", Vector2(vs.x / 2.0 - 330, 608), 16, Color(1, 1, 1, 0.7))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 519), LS.main, 12.0, Color(M.c))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 519), LS.key, 12.0, Color(M.c))
+	txc(ltxt, vs.x / 2.0 + 10, 524, 14, Color(M.c))
+	button(Rect2(vs.x / 2.0 - 260, 536, 200, 46), "to_main", "뒤로")
+	button(Rect2(vs.x / 2.0 - 40, 536, 300, 46), "to_lumi", "다음: 루미 고르기", true, 20)
+	tx("모드", Vector2(vs.x / 2.0 - 330, 618), 16, Color(1, 1, 1, 0.7))
 	var mds := [20, 30, 50, 60, 0]
 	for i in mds.size():
-		var mr := Rect2(vs.x / 2.0 - 280 + i * 116, 582, 108, 36)
+		var mr := Rect2(vs.x / 2.0 - 280 + i * 116, 594, 108, 34)
 		var on: bool = mode_min == mds[i]
 		btns.append([mr, "mode_" + str(mds[i])])
 		box(mr, Color("#16202c") if on else Color("#0e141c"), Color("#5ad8ff") if on else Color(1, 1, 1, 0.15), 2.0 if on else 1.0, 10.0)
 		txc(mode_name(mds[i]), mr.get_center().x, mr.get_center().y + 6, 16, Color.WHITE if on else Color(1, 1, 1, 0.6), F())
 	var Rr: Dictionary = REC.get(sel_char, {})
 	var bst: float = float(Rr.get("best_" + str(mode_min), 0.0))
-	txc(("쓰러질 때까지 버텨요 · 적은 끝없이 강해져요" if mode_min <= 0 else mode_name(mode_min) + " 버티면 승리 · 판이 길수록 적이 천천히 강해져요") + "   ·   " + D.CHARS[sel_char].n + " 최고 기록 " + (_mmss(bst) if bst > 0.0 else "없음"), vs.x / 2.0, 640, 13, Color("#9ae8ff"))
-	txc("★ 잘 맞는 능력은 효과가 1.5배예요 (대신 증강 카드로는 조금 덜 나와요)", vs.x / 2.0, 664, 12, Color(1, 1, 1, 0.45))
-	txc("공 = 공격력 계수 · 마 = 마법력 계수 · 체 = 최대 체력 비례  ·  계수가 없는 능력은 그 스킬을 세게 하지 못해요", vs.x / 2.0, 684, 12, Color(1, 1, 1, 0.45))
+	txc(("쓰러질 때까지 버텨요 · 적은 끝없이 강해져요" if mode_min <= 0 else mode_name(mode_min) + " 버티면 승리 · 판이 길수록 적이 천천히 강해져요") + "   ·   " + D.CHARS[sel_char].n + " 최고 기록 " + (_mmss(bst) if bst > 0.0 else "없음"), vs.x / 2.0, 650, 13, Color("#9ae8ff"))
+	txc("(+% 공격력) · (+% 마법력)은 스킬 계수예요. 해당 능력을 올린 만큼 스킬 피해가 함께 오릅니다.  ·  ★ 특화 능력은 효과 1.5배 (대신 증강 카드로 덜 나와요)", vs.x / 2.0, 680, 12, Color(1, 1, 1, 0.45))
 
 # ═════════ 자동 점검 (--selftest) ═════════
 func _selftest() -> void:
@@ -2951,6 +2926,10 @@ func _selftest() -> void:
 	skin_id = ""
 	lpage = "char"
 	await _shot("00c_char_base")
+	for sc2 in ["runner", "miner", "medic"]:
+		sel_char = sc2
+		await _shot("00c_char_" + sc2)
+	sel_char = "guard"
 	for sc in D.CHAR_ORDER:
 		sel_char = sc
 		lpage = "skin"
@@ -5016,3 +4995,144 @@ func item_icon(c: Vector2, id: String, sc: float) -> void:
 		_:
 			draw_circle(Vector2.ZERO, 10, col)
 	draw_set_transform_matrix(bx)
+
+# ═════════ 로봇 상세 (게임 스킬 툴팁처럼) ═════════
+func _char_detail(r: Rect2, id: String, t: float) -> void:
+	var C: Dictionary = D.CHARS[id]
+	var col := Color(C.col)
+	box(r, Color(0.05, 0.07, 0.1, 0.9), Color(col, 0.45), 1.5, 14.0)
+	# 왼쪽: 기본 능력치 · 특화 · 팁
+	var lx := r.position.x + 20.0
+	var lw := 250.0
+	var dt: Array = D.DMG_TYPE[id]
+	tx(C.n, Vector2(lx, r.position.y + 36), 26, Color.WHITE)
+	var nw: float = F().get_string_size(C.n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	var chip := Rect2(lx + nw + 10, r.position.y + 16, 52, 24)
+	box(chip, Color(Color(dt[1]), 0.18), Color(dt[1]), 1.5, 8.0)
+	txc(dt[0], chip.get_center().x, chip.get_center().y + 5, 13, Color(dt[1]), F())
+	tx(C.role, Vector2(lx, r.position.y + 58), 13, col)
+	var A: Dictionary = C.atk
+	var rows := [["체력", str(int(C.hp)), Color("#4cd06a"), "hp"], ["방어", str(int(C.armor)), Color("#c8ccd8"), "armor"], ["이동 속도", str(int(C.sp)), Color("#5ad8ff"), "spd"]]
+	if A.k != "none":
+		rows.append(["사거리", str(int(A.rng)), Color("#ffd76a"), "crit"])
+	var y := r.position.y + 88.0
+	for q in rows:
+		_stat_icon(Vector2(lx + 7, y - 5), q[3], q[2])
+		tx(q[0], Vector2(lx + 20, y), 13, Color(1, 1, 1, 0.65))
+		tx(q[1], Vector2(lx + 120, y), 14, Color.WHITE)
+		y += 20.0
+	y += 8.0
+	var effn := {"ad": "공격력", "ap": "마법력", "aspd": "공격 속도", "crit": "치명타", "critd": "치명 피해", "spd": "이동 속도", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "체력 재생", "cd": "쿨타임 감소", "area": "범위", "onhit": "적중 효과", "weapon": "무기", "rage": "분쇄", "apen": "마법 관통"}
+	tx("★ 특화 능력", Vector2(lx, y), 13, Color("#ffd76a"))
+	y += 4.0
+	var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
+	_rich(lx, y + 14.0, lw, " · ".join(el), 12, Color("#ffe9a0"))
+	tx("TIP", Vector2(lx, r.end.y - 18), 12, col)
+	_rich(lx + 32, r.end.y - 18, lw - 30, C.tip, 12, Color(1, 1, 1, 0.75))
+	# 오른쪽: 스킬 목록
+	var sx := r.position.x + 300.0
+	draw_line(Vector2(sx - 18, r.position.y + 16), Vector2(sx - 18, r.end.y - 16), Color(1, 1, 1, 0.08), 1.0)
+	var sw := r.end.x - sx - 20.0
+	var ab: Array = D.ABIL[id]
+	var gap := (r.size.y - 20.0) / ab.size()
+	for i in ab.size():
+		var a: Array = ab[i]
+		var ay := r.position.y + 14.0 + i * gap
+		var tag: String = a[0]
+		var tc: Color = {"P": Color("#ffd76a"), "A": Color("#ff9a4a"), "W": Color("#5ad8ff"), "U": Color("#c08cff")}[tag]
+		var ic := Vector2(sx + 22, ay + 24)
+		draw_circle(ic, 22, Color(tc, 0.14))
+		draw_arc(ic, 22, 0, TAU, 32, tc, 2.0, true)
+		_abil_icon(ic, id, i, tc, t)
+		tx(a[1], Vector2(sx + 56, ay + 20), 17, Color.WHITE)
+		var nw2: float = F().get_string_size(a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		var tl: String = {"P": "패시브", "A": "기본 공격", "W": "기본 무기", "U": "증강"}[tag]
+		tx(tl, Vector2(sx + 64 + nw2, ay + 19), 12, tc)
+		_rich(sx + 56, ay + 42, sw - 56, a[2], 13, Color(1, 1, 1, 0.78))
+
+# 스킬 아이콘 (로봇마다 · 순서대로)
+func _abil_icon(c: Vector2, id: String, i: int, col: Color, t: float) -> void:
+	var k: String = id + str(i)
+	match k:
+		"guard0":
+			for q in 3:
+				draw_arc(c, 6.0 + q * 4.0, t * 4.0 + q, t * 4.0 + q + 3.6, 12, col, 2.0, true)
+		"guard1":
+			draw_arc(c, 13, -1.0, 1.0, 14, col, 3.0, true)
+			draw_line(c + Vector2(-8, 8), c + Vector2(10, -10), Color.WHITE, 2.0)
+		"guard2", "snipe0":
+			if k == "snipe0":
+				draw_arc(c, 11, 0, TAU, 24, col, 2.0, true)
+				draw_circle(c, 2.5, col)
+				for q in 4:
+					var d := Vector2.from_angle(q * PI / 2.0)
+					draw_line(c + d * 7.0, c + d * 15.0, col, 1.5)
+			else:
+				for q in 3:
+					var d := Vector2.from_angle(t * 3.0 + q * TAU / 3.0)
+					draw_colored_polygon(PackedVector2Array([c + d * 14.0, c + d.rotated(0.4) * 6.0, c + d.rotated(-0.4) * 6.0]), col)
+		"snipe1":
+			draw_rect(Rect2(c + Vector2(-12, -3), Vector2(20, 6)), col)
+			draw_rect(Rect2(c + Vector2(-4, 3), Vector2(5, 8)), col)
+			draw_circle(c + Vector2(13, 0), 2.5, Color.WHITE)
+		"runner0":
+			for q in 3:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-12 + q * 7, -8), c + Vector2(-4 + q * 7, 0), c + Vector2(-12 + q * 7, 8)]), Color(col, 0.4 + q * 0.3))
+		"runner1":
+			draw_circle(c + Vector2(4, -2), 5, col)
+			draw_line(c + Vector2(4, -2), c + Vector2(-10, 8), Color(col, 0.5), 3.0)
+			draw_arc(c + Vector2(4, -2), 9, 0, TAU, 16, Color(1, 1, 1, 0.5), 1.0, true)
+		"runner2":
+			for q in 3:
+				draw_circle(c + Vector2(-10 + q * 8, 4 - q * 3), 3.0 + q, Color("#ff8a3a", 0.5 + q * 0.2))
+		"miner0":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 8), c + Vector2(-4, -8), c + Vector2(4, 0), c + Vector2(12, 8)]), col)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -8), c + Vector2(0, -12), c + Vector2(4, -6)]), Color.WHITE)
+		"miner1":
+			for q in 5:
+				var d := Vector2.from_angle(-0.6 + q * 0.3)
+				draw_colored_polygon(PackedVector2Array([c + d * 14.0, c + d * 6.0 + d.orthogonal() * 2.0, c + d * 6.0 - d.orthogonal() * 2.0]), col)
+		"miner2":
+			draw_circle(c, 6, col)
+			draw_arc(c, 12, 0, TAU, 20, Color(col, 0.6), 2.0, true)
+		"medic0":
+			draw_rect(Rect2(c + Vector2(-3, -10), Vector2(6, 20)), col)
+			draw_rect(Rect2(c + Vector2(-10, -3), Vector2(20, 6)), col)
+		"medic1":
+			draw_circle(c, 4, col)
+			draw_arc(c, 9, 0, TAU, 20, Color(col, 0.8), 2.0, true)
+			draw_arc(c, 14, 0, TAU, 24, Color(col, 0.45), 1.5, true)
+		_:
+			draw_circle(c, 6, col)
+
+# 색이 섞인 문장 (스킬 계수 · 피해 유형 · 숫자 강조) · 띄어쓰기에서 줄바꿈
+func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color) -> float:
+	var toks: Array = []
+	var re := RegEx.create_from_string("\\{(ad|ap):(\\d+)\\}|\\{hp\\}|\\[(물리|마법|혼합)\\]|\\S+")
+	for m in re.search_all(s):
+		var g: String = m.get_string()
+		if g.begins_with("{ad:"):
+			toks.append(["(+" + m.get_string(2) + "% 공격력)", Color("#ff9a4a"), F()])
+		elif g.begins_with("{ap:"):
+			toks.append(["(+" + m.get_string(2) + "% 마법력)", Color("#c08cff"), F()])
+		elif g == "{hp}":
+			toks.append(["(+최대 체력 비례)", Color("#4cd06a"), F()])
+		elif g.begins_with("["):
+			var tp := m.get_string(3)
+			toks.append([tp, {"물리": Color("#ff9a4a"), "마법": Color("#c08cff"), "혼합": Color("#e0a0ff")}[tp], F()])
+		elif g.length() > 0 and "0123456789".contains(g[0]):
+			toks.append([g, Color.WHITE, F()])
+		else:
+			toks.append([g, base, FM()])
+	var sp: float = FM().get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	var cx := x
+	var cy := y
+	var lh := sz * 1.45
+	for tk in toks:
+		var tw: float = (tk[2] as Font).get_string_size(tk[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		if cx > x and cx + tw > x + w:
+			cx = x
+			cy += lh
+		draw_string(tk[2], Vector2(cx, cy), tk[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, tk[1])
+		cx += tw + sp
+	return cy - y + lh
