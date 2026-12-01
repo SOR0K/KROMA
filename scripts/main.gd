@@ -104,6 +104,9 @@ var inf_gold = false
 var set_open = false
 var LS = {"main": "atk", "key": "k_combo", "a": "a_ad", "b": "a_cd", "sub": "hp", "s": "h_hp"}
 const SAVE_P = "user://kroma.save"
+const RUN_P = "user://kroma_run.save"   # 진행 중인 판 (중간에 나가도 이어하기)
+var run_info = {}                      # 로비 이어하기 버튼용 요약
+var save_acc = 0.0
 
 func _ready() -> void:
 	get_window().content_scale_size = Vector2i(1280, 720)
@@ -118,6 +121,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	_load_rec()
+	_run_peek()
 	if OS.get_cmdline_user_args().has("--selftest"):
 		selftest = true
 		call_deferred("_selftest")
@@ -155,6 +159,8 @@ func start(ch: String) -> void:
 	cards = []
 	taken = []
 	DMG = {}
+	_run_clear()
+	save_acc = 0.0
 	dmg_open = false
 	aug_sel = -1
 	spawn_acc = 0.0
@@ -1463,6 +1469,10 @@ func _physics_process(dt: float) -> void:
 
 func step(dt: float) -> void:
 	T += dt
+	save_acc += dt
+	if save_acc >= 15.0:
+		save_acc = 0.0
+		_run_save()
 	_grid_build()
 	_input_move()
 	var sp = max_speed()
@@ -1516,6 +1526,7 @@ func step(dt: float) -> void:
 
 func _end(win: bool) -> void:
 	won = win
+	_run_clear()
 	if not win:
 		P.hp = 0.0
 	end_t = 0.0
@@ -1749,6 +1760,8 @@ func _press(id: String) -> void:
 		_save_rec()
 	elif id == "play":
 		lpage = "char"
+	elif id == "cont":
+		_run_load()
 	elif id == "to_char":
 		lpage = "char"
 	elif id == "to_lumi":
@@ -1826,6 +1839,9 @@ func _press(id: String) -> void:
 		var ai = int(id.substr(4))
 		aug_sel = -1 if aug_sel == ai else ai
 	elif id == "quit" or id == "lobby":
+		if id == "quit":
+			_run_save()
+		_run_peek()
 		scene = "lobby"
 		lpage = "main"
 		paused = false
@@ -1872,6 +1888,90 @@ func _lumi_press(s: String) -> void:
 				LS.s = D.LUMI[v].r1[0][0]
 		"s": LS.s = v
 	_lumi_keep_custom()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if scene == "game":
+			_run_save()
+
+# ═════════ 판 저장 · 이어하기 (적 · 탄환은 저장 안 함 · 보스 · 엘리트는 다시 나타남) ═════════
+const RUN_KEYS = ["T", "ST", "W", "WS", "SL", "OH", "CA", "LU", "INV", "lvl", "xp", "kills", "gold", "pend", "cards", "card_title", "rerolls", "taken",
+	"spawn_acc", "next_elite", "bosses_done", "bolt_t", "nova_t", "surge_t", "dash_t", "syn", "revives", "mine_t", "pack_t", "DMG", "uid", "magf", "face", "mode_min"]
+
+func _run_save() -> void:
+	if scene != "game" or selftest or ext or auto or won or P.is_empty() or float(P.get("hp", 0.0)) <= 0.0:
+		return
+	var d := {"v": 1, "ch": P.ch}
+	for k in RUN_KEYS:
+		d[k] = get(k)
+	var pc: Dictionary = P.duplicate()
+	pc.on_mine = null
+	d["P"] = pc
+	var sq: Array = []
+	for b in SQ:
+		var c: Dictionary = b.duplicate()
+		c.tg = null
+		sq.append(c)
+	d["SQ"] = sq
+	d["PK"] = PK.duplicate(true)
+	d["MN"] = MN.duplicate(true)
+	d["TU"] = TU.duplicate(true)
+	d["boss"] = E.filter(func(q): return q.t == "boss" and q.hp > 0).size()
+	d["elite"] = E.filter(func(q): return q.t == "elite" and q.hp > 0).size()
+	var f := FileAccess.open(RUN_P, FileAccess.WRITE)
+	if f:
+		f.store_var(d)
+		f.close()
+	run_info = {"ch": P.ch, "T": T, "lvl": lvl, "mode": mode_min}
+
+func _run_clear() -> void:
+	run_info = {}
+	if FileAccess.file_exists(RUN_P):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_P))
+
+func _run_read() -> Dictionary:
+	if not FileAccess.file_exists(RUN_P):
+		return {}
+	var f := FileAccess.open(RUN_P, FileAccess.READ)
+	if f == null:
+		return {}
+	var d = f.get_var()
+	f.close()
+	if not (d is Dictionary) or int(d.get("v", 0)) != 1 or not D.CHARS.has(str(d.get("ch", ""))):
+		return {}
+	return d
+
+func _run_peek() -> void:
+	var d := _run_read()
+	run_info = {} if d.is_empty() else {"ch": d.ch, "T": float(d.T), "lvl": int(d.lvl), "mode": int(d.mode_min)}
+
+func _run_load() -> void:
+	var d := _run_read()
+	if d.is_empty():
+		run_info = {}
+		return
+	start(str(d.ch))
+	for k in RUN_KEYS:
+		if d.has(k):
+			set(k, d[k])
+	P = d.P
+	for pair in [[SQ, "SQ"], [PK, "PK"], [MN, "MN"], [TU, "TU"]]:
+		pair[0].clear()
+		pair[0].append_array(d.get(pair[1], []))
+	for a in [E, PR, EB, FX, TXT, TR]:
+		a.clear()
+	cam.position = P.p
+	var bd: int = bosses_done
+	for i in int(d.get("boss", 0)):
+		bosses_done = maxi(0, bd - 1)
+		E.append(_mk_enemy("boss", _spawn_pos()))
+	bosses_done = bd
+	for i in int(d.get("elite", 0)):
+		E.append(_mk_enemy("elite", _spawn_pos()))
+	_calc_syn()
+	paused = true
+	_run_save()
+	msg("이어서 시작해요")
 
 func _process(_dt: float) -> void:
 	queue_redraw()
@@ -2743,7 +2843,16 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		var x = vs.x / 2.0 - 320.0 + k * 8.0
 		pts.append(Vector2(x, vs.y * 0.24 + 128 + sin(x * 0.03 + t * 3.0) * 7.0))
 	draw_polyline(pts, Color("#5ab0ff"), 3.0)
-	button(Rect2(vs.x / 2.0 - 160, vs.y * 0.66, 320, 70), "play", "플레이", true, 30)
+	button(Rect2(vs.x / 2.0 - 160, vs.y * 0.66, 320, 70), "play", "새 게임" if not run_info.is_empty() else "플레이", true, 30)
+	if not run_info.is_empty():
+		var cr := Rect2(vs.x / 2.0 - 160, vs.y * 0.66 - 92, 320, 76)
+		var CC: Dictionary = D.CHARS[run_info.ch]
+		btns.append([cr, "cont"])
+		var pu := 0.5 + 0.5 * sin(t * 3.0)
+		box(cr, Color("#14202a"), Color(Color("#5af0ff"), 0.6 + 0.4 * pu), 2.5, 14.0)
+		bot_art(cr.position + Vector2(44, 38), run_info.ch, -PI / 2.0, 1.4, Color(CC.col), 1, SKN())
+		txc("이어하기", cr.get_center().x + 22, cr.position.y + 34, 24, Color("#bff7fb"), FT())
+		txc(CC.n + "  ·  " + _mmss(float(run_info.T)) + "  ·  Lv " + str(run_info.lvl) + "  ·  " + mode_name(int(run_info.mode)), cr.get_center().x + 22, cr.position.y + 60, 13, Color(1, 1, 1, 0.65), F())
 	var M: Dictionary = D.LUMI[LS.main]
 	lumi_glyph(Vector2(vs.x / 2.0 - 118, vs.y * 0.66 + 95), LS.key, 13.0, Color(M.c))
 	txc(D.CHARS[sel_char].n + " · " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0 + 10, vs.y * 0.66 + 100, 15, Color(M.c))
@@ -5045,6 +5154,33 @@ func _offscreen_arrows(vs: Vector2) -> void:
 		var dist := int((e.p as Vector2).distance_to(P.p) / 10.0)
 		var lab := ("기지 수호자 " if boss else "엘리트 ") + str(dist) + "m"
 		txc(lab, ap.x, ap.y + sz + 18.0, 13 if boss else 11, col, F())
+
+	# 마이너 광산 (화면 밖이면 화살표)
+	for q in PK:
+		if q.k != "mine":
+			continue
+		var sp: Vector2 = ((q.p as Vector2) - cam.position) * z + ctr
+		if Rect2(Vector2(20, 20), vs - Vector2(40, 40)).has_point(sp):
+			continue
+		var d := (sp - ctr)
+		var m := Vector2((vs.x / 2.0 - 70.0) / maxf(0.001, absf(d.x)), (vs.y / 2.0 - 90.0) / maxf(0.001, absf(d.y)))
+		var ap := ctr + d * minf(m.x, m.y)
+		var dir := d.normalized()
+		var jk: bool = q.get("jack", false)
+		var col := Color("#ffd24a") if jk else Color("#d8b878")
+		var pu := 0.5 + 0.5 * sin(tm * 4.0)
+		var sz := 19.0
+		draw_circle(ap, sz + 5.0 * pu, Color(col, 0.18))
+		draw_circle(ap, sz, Color(0.03, 0.05, 0.08, 0.85))
+		draw_arc(ap, sz, 0, TAU, 28, col, 2.5, true)
+		var tip := ap + dir * (sz + 15.0)
+		draw_colored_polygon(PackedVector2Array([tip, ap + dir * (sz + 2.0) + dir.orthogonal() * 9.0, ap + dir * (sz + 2.0) - dir.orthogonal() * 9.0]), col)
+		# 결정 문양
+		var g := ap + Vector2(0, 1)
+		draw_colored_polygon(PackedVector2Array([g + Vector2(0, -11), g + Vector2(8, -3), g + Vector2(5, 9), g + Vector2(-5, 9), g + Vector2(-8, -3)]), col)
+		draw_colored_polygon(PackedVector2Array([g + Vector2(0, -11), g + Vector2(3, -3), g + Vector2(0, 9), g + Vector2(-3, -3)]), Color(1, 1, 1, 0.45))
+		var dist := int((q.p as Vector2).distance_to(P.p) / 10.0)
+		txc(("황금 광산 " if jk else "광산 ") + str(dist) + "m", ap.x, ap.y + sz + 17.0, 11, col, F())
 
 func _mmss(t: float) -> String:
 	return "%d:%02d" % [int(t / 60.0), int(t) % 60]
