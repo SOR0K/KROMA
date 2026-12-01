@@ -381,7 +381,7 @@ func _medic() -> float:
 
 # 메딕: 빛의 고동 적 최대 체력 비례 피해 (마법력이 절반 효율로 키워요 · 엘리트 · 보스는 1/4)
 func medic_pct(L: int) -> float:
-	var pct: float = 0.05 + 0.0125 * (L - 1)
+	var pct: float = 0.05 + 0.0125 * (L - 1) + (0.01 if uq("u_d_pct") else 0.0)
 	if awk(3):
 		pct += 0.03
 	return pct * (1.0 + 0.5 * maxf(0.0, dmg_ap() - 1.0)) * (1.4 if CA.has("d_heart") else 1.0)
@@ -409,7 +409,7 @@ func _run_bonus() -> float:
 	return P.stk * 0.025 + maxf(0.0, ST.spd - 1.0) * 0.6
 
 func run_max() -> int:
-	return (35 if CA.has("r_limit") else 20) + (10 if awk(1) else 0)
+	return (35 if CA.has("r_limit") else 20) + (10 if awk(1) else 0) + (5 if uq("u_r_stk") else 0)
 
 func aspd_mul() -> float:
 	var m: float = ST.aspd
@@ -421,6 +421,7 @@ func aspd_mul() -> float:
 		m += 0.2
 	if P.ch == "runner":
 		m += P.stk * 0.03
+	m += 0.02 * int(P.get("heat", 0))
 	if CA.has("L_berserk"):
 		m *= 1.4
 	if P.ch == "runner" and P.burst > 0.0:
@@ -434,6 +435,10 @@ func max_speed() -> float:
 	var s: float = float(D.CHARS[P.ch].sp) * ST.spd
 	if P.hitspd > 0.0:
 		s *= 1.3
+	if float(P.get("kspd", 0.0)) > 0.0:
+		s *= 1.15
+	if uq("u_momentum"):
+		s *= 1.0 + 0.1 * float(P.get("mom", 0.0))
 	return s
 
 func area() -> float:
@@ -553,6 +558,8 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	if ST.get("exec", 0.0) > 0.0 and e.t != "boss" and e.hp - dmg > 0.0 and e.hp - dmg < e.mh * ST.exec:
 		dmg = e.hp + 1.0
 		TXT.append({"p": e.p + Vector2(0, -20), "s": "처형", "t": 0.6, "c": Color("#ff4a5a")})
+		if uq("u_exheal"):
+			heal(P.mh * 0.02)
 	var d = dmg
 	var cr = false
 	var rsd = 0.0
@@ -560,8 +567,36 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		var rf = 1.0 - maxf(0.0, mres_of(e) - ST.apen) * magf
 		rsd = d * (1.0 - rf)
 		d *= rf
+	var mine_src: bool = src == "atk" or src == "w" or src == "p"
+	if mine_src:
+		if uq("u_weak") and e.hp < e.mh * 0.5:
+			d *= 1.15
+		if uq("u_hunt") and (e.t == "elite" or e.t == "boss"):
+			d *= 1.12
+		if src == "w" and uq("u_void"):
+			d += float(e.hp) * 0.01
+	if src == "atk":
+		if uq("u_titan"):
+			d += P.mh * 0.01
+		if uq("u_s_ambush") and T - maxf(float(P.get("lhit", -9.0)), float(P.get("amb_t", -9.0))) >= 3.0:
+			d *= 1.8
+			P.amb_t = T
+			TXT.append({"p": e.p + Vector2(0, -26), "s": "매복!", "t": 0.5, "c": Color("#7ad0a0")})
+		P.hits = int(P.get("hits", 0)) + 1
+		if uq("u_third") and int(P.hits) % 3 == 0:
+			d += D.CHARS[P.ch].atk.dmg * dmg_ad() * 0.6
+		if uq("u_heat"):
+			P.heat = mini(10, int(P.get("heat", 0)) + 1)
+			P.heat_t = 2.0
+		if uq("u_storm") and int(P.hits) % 5 == 0:
+			var ns = 0
+			for q in near(e.p, 180.0):
+				if not is_same(q, e) and ns < 3:
+					ns += 1
+					FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.18})
+					hurt(q, D.CHARS[P.ch].atk.dmg * dmg_ad() * 0.6, "syn")
 	if src == "atk" and rng.randf() < ST.crit:
-		d *= ST.critd
+		d *= ST.critd * ((ST.critd + 0.3) / ST.critd if (uq("u_s_focus") and P.ch == "snipe" and P.focus >= 0.99) else 1.0)
 		cr = true
 		if LU.has("k_critrush"):
 			P.rush = 3.0
@@ -603,14 +638,91 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 				hurt(o, d * 0.5, "syn")
 	if cr:
 		TXT.append({"p": e.p + Vector2(0, -20), "s": str(int(round(d))) + "!", "t": 0.7, "c": Color("#ffe14a"), "z": 18})
+		if uq("u_czap"):
+			for q in near(e.p, 150.0):
+				if not is_same(q, e):
+					FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.18})
+					hurt(q, d * 0.5, "syn")
+					break
+		if uq("u_csplash"):
+			FX.append({"k": "ring", "p": e.p, "t": 0.25, "r": 60.0, "c": Color("#ff3a5a")})
+			for q in near(e.p, 60.0):
+				if not is_same(q, e):
+					hurt(q, d * 0.3, "syn")
+	if mine_src:
+		if src == "w" and uq("u_frost"):
+			e.slow = maxf(e.slow, 1.0)
+		if src == "w" and uq("u_mburst"):
+			P.mb = int(P.get("mb", 0)) + 1
+			if int(P.mb) >= 10:
+				P.mb = 0
+				FX.append({"k": "ring", "p": e.p, "t": 0.3, "r": 90.0, "c": Color("#d07aff")})
+				for q in near(e.p, 90.0):
+					hurt(q, 30.0 * dmg_ap(), "syn")
+		if uq("u_bloodls") and P.hp < P.mh * 0.5:
+			heal(d * 0.04)
 	if e.hp <= 0:
 		_kill(e)
+
+# ═════════ 아이템 고유 효과 ═════════
+var UQ = {}
+func _uq_calc() -> void:
+	UQ = {}
+	for k in INV:
+		if D.ITEMS.has(k) and D.ITEMS[k].has("u"):
+			UQ[D.ITEMS[k].u[0]] = true
+
+func uq(k: String) -> bool:
+	return UQ.has(k)
+
+var chain_on = false
+func _uq_kill(e: Dictionary) -> void:
+	if uq("u_kheal"):
+		heal(P.mh * 0.01)
+	if uq("u_kspd"):
+		P.kspd = 1.5
+	if uq("u_soul") and float(P.get("soul", 0.0)) < 0.1:
+		P.soul = float(P.get("soul", 0.0)) + 0.0005
+		ST.ad += 0.0005
+		ST.ap += 0.0005
+	if uq("u_bounty"):
+		if e.t == "elite":
+			add_gold(25)
+		elif e.t == "boss":
+			add_gold(75)
+	if uq("u_chain") and not chain_on and rng.randf() < 0.25:
+		chain_on = true
+		FX.append({"k": "ring", "p": e.p, "t": 0.3, "r": 70.0 * area(), "c": Color("#ff6a4a")})
+		for q in near(e.p, 70.0 * area()):
+			hurt(q, 40.0 * dmg_ap(), "syn")
+		chain_on = false
+
+func _uq_tick(dt: float) -> void:
+	for k in ["kspd", "heat_t"]:
+		if float(P.get(k, 0.0)) > 0.0:
+			P[k] = float(P[k]) - dt
+	if float(P.get("heat_t", 0.0)) <= 0.0:
+		P.heat = 0
+	if uq("u_momentum"):
+		P.mom = minf(1.0, float(P.get("mom", 0.0)) + dt / 3.0) if mv.length() > 0.1 else 0.0
+	if uq("u_regenlow") and P.hp < P.mh * 0.3:
+		heal(P.mh * 0.01 * dt)
+	if uq("u_sun"):
+		P.sun_t = float(P.get("sun_t", 0.0)) - dt
+		if P.sun_t <= 0.0:
+			P.sun_t = 1.0
+			var keep = cur_src
+			cur_src = "item"
+			for q in near(P.p, 120.0 * area()):
+				hurt(q, 5.0 + P.mh * 0.01, "syn")
+			cur_src = keep
 
 func heal(v: float) -> void:
 	P.hp = minf(P.mh, P.hp + v * ST.heal)
 
 func _kill(e: Dictionary) -> void:
 	kills += 1
+	_uq_kill(e)
 	_sfx("kill", -10.0, 0.05)
 	if e.has("ls") and DMG.has(e.ls):
 		DMG[e.ls].k += 1
@@ -628,6 +740,8 @@ func _kill(e: Dictionary) -> void:
 		xp -= need()
 		lvl += 1
 		pend += 1
+		if uq("u_lvheal"):
+			heal(P.mh * 0.2)
 	if LU.has("a_kill"):
 		P.kbuf = 2.0
 	if LU.has("m_stk"):
@@ -659,8 +773,13 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	var dg: float = ST.dodge + (0.15 if (P.ch == "runner" and CA.has("r_dodge") and mv.length() > 0.1) else 0.0) + (minf(0.15, float(P.stk) * 0.005) if (P.ch == "runner" and awk(2)) else 0.0)
 	if rng.randf() < dg:
 		TXT.append({"p": P.p + Vector2(0, -30), "s": "회피", "t": 0.5, "c": Color("#9ae0ff")})
+		if uq("u_counter"):
+			FX.append({"k": "ring", "p": P.p, "t": 0.25, "r": 80.0, "c": Color("#9ae0ff")})
+			for q in near(P.p, 80.0):
+				hurt(q, maxf(20.0, D.CHARS[P.ch].atk.dmg) * maxf(dmg_ad(), dmg_ap()) * 0.5, "syn")
 		return
-	var ar: float = ST.armor + (3.0 if syn_n("steel") >= 3 else 0.0) + (3.0 if (LU.has("s_stop") and mv.length() < 0.1) else 0.0)
+	P.lhit = T
+	var ar: float = ST.armor + (3.0 if syn_n("steel") >= 3 else 0.0) + (3.0 if (LU.has("s_stop") and mv.length() < 0.1) else 0.0) + (minf(6.0, SQ.size()) if uq("u_squad") else 0.0)
 	if CU.has("C_pierce"):
 		ar *= 0.5
 	if ST.movedr > 0.0 and mv.length() > 0.1:
@@ -673,14 +792,26 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		x *= 0.6
 	if LU.has("k_unyield") and P.hp < P.mh * 0.3:
 		x *= 0.6
+	if uq("u_tough"):
+		x = minf(x, P.mh * 0.15)
 	if float(P.get("shd", 0.0)) > 0.0:
 		var ab = minf(float(P.shd), x)
 		P.shd = float(P.shd) - ab
 		x -= ab
+		if P.shd <= 0.0 and uq("u_shdboom"):
+			FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 130.0, "c": Color("#7ad8ff")})
+			for q in near(P.p, 130.0):
+				hurt(q, P.mh * 0.1, "syn")
+				q.kb = ((q.p as Vector2) - P.p).normalized() * 300.0
 		if x <= 0.0:
 			return
 	P.hp -= x
 	PDMG[hit_tag] = float(PDMG.get(hit_tag, 0.0)) + x
+	if uq("u_life") and P.hp > 0.0 and P.hp < P.mh * 0.3 and T >= float(P.get("life_cd", -99.0)):
+		P.life_cd = T + 40.0
+		P.shd = float(P.get("shd", 0.0)) + P.mh * 0.25
+		FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 90.0, "c": Color("#4cd06a")})
+		TXT.append({"p": P.p + Vector2(0, -40), "s": "생명줄!", "t": 0.8, "c": Color("#4cd06a"), "z": 16})
 	_sfx("hurt", -8.0, 0.25)
 	if x >= P.mh * 0.06:
 		_vib(40)
@@ -691,11 +822,15 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	if rf > 0.0:
 		for q in near(P.p, 70.0):
 			hurt(q, x * rf * 3.0, "syn")
+			if uq("u_tslow"):
+				q.slow = maxf(q.slow, 1.5)
 	if P.ch == "guard":
 		P.rage += 1
 		if P.rage >= int(ST.rage_need):
 			P.rage = 0
 			_whirl()
+			if uq("u_g_heal"):
+				heal(P.mh * 0.05)
 			if CA.has("g_dbl"):
 				P.dbl = 0.4
 	if tut and P.hp < 1.0:
@@ -746,7 +881,7 @@ func _whirl() -> void:
 	cur_src = keep_src
 
 func _whirl_hit(r: float) -> void:
-	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0) * (2.0 if CA.has("X_g") else 1.0)
+	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0) * (2.0 if CA.has("X_g") else 1.0) * (1.3 if uq("u_g_whirl") else 1.0)
 	var sn = false
 	for q in near(P.p, r):
 		hurt(q, dm, "p")
@@ -1133,7 +1268,7 @@ func _weapons(dt: float) -> void:
 					MN.append({"p": P.p, "t": 0.0, "L": L})
 			"pulse":
 				if _wcd("pulse", 1.3 - 0.1 * L, dt):
-					var r = (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0) * (1.4 if CA.has("X_d") else 1.0)
+					var r = (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0) * (1.4 if CA.has("X_d") else 1.0) * (1.15 if uq("u_d_area") else 1.0)
 					var pc1: Color = Color(SKN().pc[1]) if skin_id != "" else Color("#b0ffb8")
 					if skin_id == "lg_rain":
 						FX.append({"k": "ripple", "p": P.p, "t": 0.6, "r": r})
@@ -1440,7 +1575,7 @@ func _passives(dt: float) -> void:
 	TR = TR.filter(func(q): return q.t > 0.0)
 	if P.ch == "runner" and TR.size() > 0:
 		cur_src = "trail"
-		var dps = (6.0 + lvl * 0.8) * (1.6 if CA.has("r_trail") else 1.0) * kmul(1.0, 0.0)
+		var dps = (6.0 + lvl * 0.8) * (1.6 if CA.has("r_trail") else 1.0) * kmul(1.0, 0.0) * (1.4 if uq("u_r_trail") else 1.0)
 		for i in range(0, TR.size(), 3):
 			for e in near(TR[i].p, 22.0):
 				if T - float(e.hl.get("tr", -9.0)) > 0.3:
@@ -1454,7 +1589,7 @@ func _passives(dt: float) -> void:
 			"mine":
 				if d < 46.0:
 					P.on_mine = q
-					q.prog += dt / (4.5 if CA.has("m_quick") else 6.0)
+					q.prog += dt / (4.5 if CA.has("m_quick") else 6.0) * (1.25 if uq("u_m_quick") else 1.0)
 					if q.prog >= 1.0:
 						q.done = true
 						_mine_reward(q)
@@ -1491,6 +1626,8 @@ func _mine_reward(q: Dictionary) -> void:
 	_sfx("mine", -4.0)
 	ST.ap += 0.10
 	P.mined = int(P.get("mined", 0)) + 1
+	if uq("u_m_gold"):
+		add_gold(40)
 	TXT.append({"p": P.p + Vector2(0, -60), "s": "마법력 +10", "t": 1.4, "c": Color("#c08cff"), "z": 16})
 	if awk(2):
 		FX.append({"k": "ring", "p": q.p, "t": 0.6, "r": 320.0, "c": Color("#c08cff")})
@@ -1849,7 +1986,7 @@ func _bonus_txt(id: String, lv: int) -> String:
 		if scene == "game" and (D.NOSTAT[P.ch] as Array).has(k):
 			continue
 		var nm: Array = BONUS_N.get(k, [str(k), ""])
-		var v: float = float(b[k]) * maxi(lv, 1)
+		var v: float = float(b[k]) * maxi(lv, 1) * (eff(k) if (scene == "game" and k != "reflect") else 1.0)
 		var vs2: String = (str(int(round(v * 100.0))) if nm[1] == "%" else (String.num(v, 1) if v < 10.0 and v != round(v) else str(int(round(v)))))
 		o.append(nm[0] + " " + ("-" if k == "cd" else "+") + vs2 + nm[1])
 	return " · ".join(o)
@@ -1898,6 +2035,8 @@ func step(dt: float) -> void:
 		_run_save()
 	_grid_build()
 	_input_move()
+	_uq_calc()
+	_uq_tick(dt)
 	var stz: bool = float(P.get("stasis", 0.0)) > 0.0
 	if stz:
 		P.stasis = float(P.stasis) - dt
@@ -4238,10 +4377,10 @@ func _item_tip(id: String, r: Rect2, vs: Vector2) -> void:
 	var ds = _item_desc(id, lv)
 	shop_sel = keep
 	var w = 300.0
-	var tr = Rect2(minf(r.position.x - 40.0, vs.x - w - 8.0), r.position.y - 112.0, w, 102)
+	var tr := Rect2(minf(r.position.x - 40.0, vs.x - w - 8.0), r.position.y - 142.0, w, 132)
 	box(tr, Color("#0b1118", 0.97), Color(it.col), 2.0, 10.0)
 	tx(it.n + "  " + str(lv) + "단계", tr.position + Vector2(12, 24), 15, Color(it.col))
-	wtxt(FM(), tr.position.x + 12, tr.position.y + 48, ds, w - 24.0, 13, 3, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT)
+	wtxt(FM(), tr.position.x + 12, tr.position.y + 48, ds, w - 24.0, 13, 5, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT)
 
 func _act_ui(vs: Vector2) -> void:
 	var L = act_list()
@@ -5492,6 +5631,7 @@ const SHOP_CAT = {"it_ad": "atk", "it_as": "atk", "it_cr": "atk", "it_cd": "atk"
 	"it_hp": "def", "it_ar": "def", "it_rf": "def", "it_rage": "def", "it_rg": "def", "it_shd": "def", "it_nano": "def", "it_iner": "def",
 	"it_sp": "util", "it_dg": "util", "it_ls": "util", "it_xp": "util", "it_cmd": "util", "it_gold": "util",
 	"ac_heal": "act", "ac_emp": "act", "ac_blink": "act", "ac_time": "act", "ac_bomb": "act", "ac_proc": "act",
+	"it_storm": "atk", "it_titan": "def", "it_void": "mag", "it_hunt": "atk", "it_chain": "mag",
 	"it_bulw": "def", "it_rail": "atk", "it_ghil": "util", "it_turbo": "util", "it_tail": "atk", "it_drill": "atk", "it_vein": "util", "it_pulse": "def", "it_cell": "def"}
 var shop_q = ""
 var hud_tip = ""
@@ -5499,7 +5639,9 @@ var shop_le: LineEdit
 
 func _item_desc(id: String, lv: int) -> String:
 	var bt = _bonus_txt(id, lv)
-	return _item_desc0(id, lv) + ("\n부가: " + bt if bt != "" else "")
+	var it0: Dictionary = D.ITEMS[id]
+	var ut: String = ("\n고유 · " + str(it0.u[1]) + ": " + str(it0.u[2])) if it0.has("u") else ""
+	return _item_desc0(id, lv) + ("\n부가: " + bt if bt != "" else "") + ut
 
 func _item_desc0(id: String, lv: int) -> String:
 	var it: Dictionary = D.ITEMS[id]
@@ -8430,7 +8572,7 @@ func item_icon(c: Vector2, id: String, sc: float) -> void:
 	var W = Color(1, 1, 1, 0.75)
 	draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * sc, 0.0, c))
 	var tm = Time.get_ticks_msec() * 0.001
-	match {"it_bulw": "it_ar", "it_rail": "it_cd", "it_ghil": "it_dg", "it_turbo": "it_sp", "it_tail": "it_as", "it_drill": "it_ad", "it_vein": "it_xp", "it_pulse": "it_nano", "it_cell": "it_rg"}.get(id, id):
+	match {"it_storm": "it_cr", "it_titan": "it_hp", "it_void": "it_pen", "it_hunt": "it_cr", "it_chain": "ac_bomb", "it_bulw": "it_ar", "it_rail": "it_cd", "it_ghil": "it_dg", "it_turbo": "it_sp", "it_tail": "it_as", "it_drill": "it_ad", "it_vein": "it_xp", "it_pulse": "it_nano", "it_cell": "it_rg"}.get(id, id):
 		"it_ad":  # 탄두: 황동 탄피 + 구리 탄두
 			_ipg([Vector2(-6, 12), Vector2(-6, 0), Vector2(6, 0), Vector2(6, 12)], Color("#6a4a14"))
 			_ipg([Vector2(-5, 11), Vector2(-5, 1), Vector2(5, 1), Vector2(5, 11)], Color("#d8a83a"))
