@@ -86,6 +86,7 @@ var bx = Transform2D.IDENTITY
 
 # ── 기록 · 루미 ──
 var REC = {}
+var magf := 1.0
 var mode_min := 20
 var lumi_view := false
 var einfo_open := false
@@ -354,6 +355,10 @@ func mres_at(x: float, t: String) -> float:
 func mres_of(e: Dictionary) -> float:
 	return mres_at(te(), e.t)
 
+# 계수: 기본 대비 늘어난 공격력 · 마법력 중 얼마나 받는지 (100% = 다 받음, 0% = 낭비)
+func kmul(ad_c: float, ap_c: float) -> float:
+	return 1.0 + ad_c * (dmg_ad() - 1.0) + ap_c * (dmg_ap() - 1.0)
+
 func hscale() -> float:
 	return hscale_at(te())
 
@@ -423,7 +428,7 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	var d = dmg
 	var cr = false
 	if src == "w" and not (cur_src == "missile" and P.ch == "runner"):
-		d *= 1.0 - maxf(0.0, mres_of(e) - ST.apen)
+		d *= 1.0 - maxf(0.0, mres_of(e) - ST.apen) * magf
 	if src == "atk" and rng.randf() < ST.crit:
 		d *= ST.critd
 		cr = true
@@ -442,7 +447,7 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		TXT.append({"p": e.p + Vector2(rng.randf_range(-8, 8), -16), "s": str(int(round(d))), "t": 0.45, "c": Color(1, 1, 1, 0.85), "z": 12})
 	if ST.ls > 0.0 and src != "burn":
 		heal(d * ST.ls)
-	if src == "atk" or src == "w":
+	if src == "atk" or src == "w" or src == "p":
 		if syn_n("fire") >= 3:
 			e.burn = maxf(e.burn, 3.0)
 		if syn_n("ice") >= 3:
@@ -552,9 +557,9 @@ func _whirl() -> void:
 	cur_src = keep_src
 
 func _whirl_hit(r: float) -> void:
-	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (dmg_ad() + P.mh / 400.0)
+	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0)
 	for q in near(P.p, r):
-		hurt(q, dm, "w")
+		hurt(q, dm, "p")
 		q.kb = ((q.p as Vector2) - P.p).normalized() * 420.0
 		q.slow = maxf(q.slow, 2.0)
 		if CA.has("g_stun"):
@@ -645,7 +650,7 @@ func _enemies(dt: float) -> void:
 				else:
 					e.scd = 3.5
 					for i in 18:
-						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg, "t": 5.0})
+						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg * 0.35, "t": 5.0})
 	for k in grid:
 		var L: Array = grid[k]
 		if L.size() < 2:
@@ -769,7 +774,10 @@ func _weapons(dt: float) -> void:
 					for e in near(bp, 18.0 * area()):
 						if T - float(e.hl.get("blade", -9.0)) > 0.35:
 							e.hl.blade = T
-							hurt(e, (8.0 + 4.0 * L) * dm)
+							if P.ch == "guard":
+								hurt(e, (8.0 + 4.0 * L) * kmul(0.7, 0.0), "p")
+							else:
+								hurt(e, (8.0 + 4.0 * L) * dm)
 			"chain":
 				if _wcd("chain", 1.6 - 0.15 * L, dt):
 					var tg = nearest(P.p, 450.0)
@@ -805,9 +813,9 @@ func _weapons(dt: float) -> void:
 							_shoot(P.p, dir.rotated((i - (n - 1) / 2.0) * 0.12) * 760.0, (9.0 + 3.0 * L) * dm, {"col": Color("#bff7fb"), "life": rngv / 760.0 + 0.1})
 			"missile":
 				var sig: bool = P.ch == "runner"
-				if _wcd("missile", (1.2 - 0.1 * L) / (aspd_mul() * 2.0 if sig else 1.0), dt):
-					for i in 1 + L / 2:
-						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm), {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": 50.0 * area(), "atk": sig})
+				if _wcd("missile", (1.2 - 0.1 * L) / (aspd_mul() * 2.3 if sig else 1.0), dt):
+					for i in (2 if sig else 1) + L / 2:
+						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm), {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": (66.0 if sig else 50.0) * area(), "atk": sig})
 			"shard", "pick":
 				var cdv = (1.0 - 0.08 * L) if id == "shard" else (0.9 - 0.06 * L)
 				if _wcd(id, cdv, dt):
@@ -818,8 +826,9 @@ func _weapons(dt: float) -> void:
 						base = ((tg.p as Vector2) - P.p).normalized()
 					for i in n:
 						var a = rng.randf() * TAU if id == "shard" else base.angle() + rng.randf_range(-0.6, 0.6)
-						_shoot(P.p, Vector2.from_angle(a) * (520.0 if id == "shard" else 480.0), ((7.0 if id == "shard" else 8.0) + 3.0 * L) * dm,
-							{"k": id, "life": 0.9 if id == "shard" else 0.6, "col": Color(D.WEAPONS[id].col), "slow": id == "shard", "pierce": 1 if id == "pick" else 0})
+						var pm: float = kmul(0.5, 0.5) if id == "pick" else dm
+						_shoot(P.p, Vector2.from_angle(a) * (520.0 if id == "shard" else 480.0), ((7.0 if id == "shard" else 8.0) + 3.0 * L) * pm,
+							{"k": id, "life": 0.9 if id == "shard" else 0.6, "col": Color(D.WEAPONS[id].col), "slow": id == "shard", "pierce": 1 if id == "pick" else 0, "mf": 0.5 if id == "pick" else 1.0})
 			"laser":
 				if _wcd("laser", 2.2 - 0.2 * L, dt):
 					var tg = nearest(P.p, 600.0)
@@ -925,7 +934,9 @@ func _projectiles(dt: float) -> void:
 			if b.get("atk", false):
 				_onhit(e, b.dmg)
 			else:
+				magf = float(b.get("mf", 1.0))
 				hurt(e, b.dmg, "sq" if b.get("sq", false) else "w")
+				magf = 1.0
 			if b.get("slow", false):
 				e.slow = maxf(e.slow, 1.5)
 			if b.get("frost", false):
@@ -1123,12 +1134,12 @@ func _passives(dt: float) -> void:
 	TR = TR.filter(func(q): return q.t > 0.0)
 	if P.ch == "runner" and TR.size() > 0:
 		cur_src = "trail"
-		var dps = (6.0 + lvl * 0.8) * (1.6 if CA.has("r_trail") else 1.0) * dmg_ad()
+		var dps = (6.0 + lvl * 0.8) * (1.6 if CA.has("r_trail") else 1.0) * kmul(1.0, 0.0)
 		for i in range(0, TR.size(), 3):
 			for e in near(TR[i].p, 22.0):
 				if T - float(e.hl.get("tr", -9.0)) > 0.3:
 					e.hl.tr = T
-					hurt(e, dps * 0.3, "burn")
+					hurt(e, dps * 0.3, "p")
 	P.on_mine = null
 	for q in PK:
 		q.t += dt
@@ -1174,7 +1185,9 @@ func _mine_reward(q: Dictionary) -> void:
 	if CA.has("m_blast"):
 		FX.append({"k": "ring", "p": q.p, "t": 0.5, "r": 180.0, "c": Color("#f2a64e")})
 		for e in near(q.p, 180.0):
-			hurt(e, (50.0 + 8.0 * lvl) * dmg_ap())
+			magf = 0.5
+			hurt(e, (50.0 + 8.0 * lvl) * kmul(0.5, 0.5))
+			magf = 1.0
 	if CA.has("m_ap"):
 		add_stat("ap", 0.05 / eff("ap"))
 	for i in (2 if CA.has("m_two") else 1):
@@ -2839,13 +2852,13 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 	txc("로봇 고르기", vs.x / 2.0, 60, 34, Color("#ffe9a0"), FT())
 	var n = D.CHAR_ORDER.size()
 	var cw = minf(220.0, (vs.x - 60.0) / n - 12.0)
-	var ch = 330.0
+	var ch := 372.0
 	var x0 = vs.x / 2.0 - (cw * n + 12.0 * (n - 1)) / 2.0
 	for i in n:
 		var id: String = D.CHAR_ORDER[i]
 		var C: Dictionary = D.CHARS[id]
 		var on = id == sel_char
-		var r = Rect2(x0 + i * (cw + 12.0), 96, cw, ch)
+		var r := Rect2(x0 + i * (cw + 12.0), 84, cw, ch)
 		btns.append([r, "ch_" + id])
 		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
 		txc(C.role, r.get_center().x, r.position.y + 28, 14, Color(C.col), F())
@@ -2854,29 +2867,48 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		wtxt(FM(), r.position.x + 10, r.position.y + 182, C.p, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
 		var effn = {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "적중 강화", "weapon": "무기", "rage": "분쇄", "apen": "마법 관통"}
 		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
-		wtxt(F(), r.position.x + 10, r.end.y - 62, "★ 잘 맞는 능력 · " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
-		txc(("공격 · " + D.WEAPONS[C.w].n) if C.atk.k == "none" else ("공격 · " + C.atk.n + (" + " + D.WEAPONS[C.w].n if C.w != "" else "")), r.get_center().x, r.end.y - 16, 12, Color("#9fb0c0"))
+		wtxt(F(), r.position.x + 10, r.end.y - 104, "★ 잘 맞는 능력 · " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
+		var kit: Array = D.KIT[id]
+		for ki in kit.size():
+			var kk: Array = kit[ki]
+			var ky: float = r.end.y - 54.0 + ki * 17.0
+			tx(kk[0], Vector2(r.position.x + 10, ky), 12, Color(1, 1, 1, 0.85))
+			var cs: Array = []
+			if kk[2] > 0.0:
+				cs.append(["공 " + str(int(kk[2] * 100.0)) + "%", Color("#ff9a4a")])
+			if kk[3] > 0.0:
+				cs.append(["마 " + str(int(kk[3] * 100.0)) + "%", Color("#b07aff")])
+			if str(kk[4]).begins_with("+ 최대 체력"):
+				cs.append(["체 +", Color("#4cd06a")])
+			if cs.is_empty():
+				cs.append(["계수 없음", Color(1, 1, 1, 0.4)])
+			var xr: float = r.end.x - 10.0
+			for ci in range(cs.size() - 1, -1, -1):
+				var w: float = F().get_string_size(cs[ci][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+				tx(cs[ci][0], Vector2(xr - w, ky), 12, cs[ci][1])
+				xr -= w + 6.0
+		draw_line(Vector2(r.position.x + 10, r.end.y - 74), Vector2(r.end.x - 10, r.end.y - 74), Color(1, 1, 1, 0.1), 1.0)
 	var C: Dictionary = D.CHARS[sel_char]
-	txc(C.n + " 팁  ·  " + C.tip, vs.x / 2.0, 456, 16, Color(C.col), F())
+	txc(C.n + " 팁  ·  " + C.tip, vs.x / 2.0, 478, 16, Color(C.col), F())
 	var M: Dictionary = D.LUMI[LS.main]
 	var ltxt: String = ("추천 루미 · " if lumi_rec_on(sel_char) else "내 루미 · ") + M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1]
 	var lw: float = F().get_string_size(ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 477), LS.main, 12.0, Color(M.c))
-	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 477), LS.key, 12.0, Color(M.c))
-	txc(ltxt, vs.x / 2.0 + 10, 482, 14, Color(M.c))
-	button(Rect2(vs.x / 2.0 - 260, 510, 200, 60), "to_main", "뒤로")
-	button(Rect2(vs.x / 2.0 - 40, 510, 300, 60), "to_lumi", "다음: 루미 고르기", true, 22)
-	tx("모드", Vector2(vs.x / 2.0 - 330, 612), 16, Color(1, 1, 1, 0.7))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 497), LS.main, 12.0, Color(M.c))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 497), LS.key, 12.0, Color(M.c))
+	txc(ltxt, vs.x / 2.0 + 10, 502, 14, Color(M.c))
+	button(Rect2(vs.x / 2.0 - 260, 516, 200, 54), "to_main", "뒤로")
+	button(Rect2(vs.x / 2.0 - 40, 516, 300, 54), "to_lumi", "다음: 루미 고르기", true, 22)
+	tx("모드", Vector2(vs.x / 2.0 - 330, 608), 16, Color(1, 1, 1, 0.7))
 	var mds := [20, 30, 50, 60, 0]
 	for i in mds.size():
-		var mr := Rect2(vs.x / 2.0 - 280 + i * 116, 588, 108, 38)
+		var mr := Rect2(vs.x / 2.0 - 280 + i * 116, 582, 108, 36)
 		var on: bool = mode_min == mds[i]
 		btns.append([mr, "mode_" + str(mds[i])])
 		box(mr, Color("#16202c") if on else Color("#0e141c"), Color("#5ad8ff") if on else Color(1, 1, 1, 0.15), 2.0 if on else 1.0, 10.0)
 		txc(mode_name(mds[i]), mr.get_center().x, mr.get_center().y + 6, 16, Color.WHITE if on else Color(1, 1, 1, 0.6), F())
 	var Rr: Dictionary = REC.get(sel_char, {})
-	txc(("무제한: 쓰러질 때까지 버티기 · 시간이 갈수록 계속 강해져요" if mode_min <= 0 else mode_name(mode_min) + " 버티면 승리 · 길수록 천천히 강해져요") + "  ·  최고 " + _mmss(float(Rr.get("best_" + str(mode_min), 0.0))), vs.x / 2.0, 648, 13, Color("#9ae8ff"))
-	txc("★ 잘 맞는 능력은 효과 1.5배 · 대신 증강 카드로 덜 나와요   ·   " + ("WASD · 마우스로 이동 · 공격은 자동 · B 상점" if not touch_ui else "화면을 끌어서 이동 · 공격은 자동"), vs.x / 2.0, 676, 12, Color(1, 1, 1, 0.45))
+	txc(("무제한: 쓰러질 때까지 버티기 · 시간이 갈수록 계속 강해져요" if mode_min <= 0 else mode_name(mode_min) + " 버티면 승리 · 길수록 천천히 강해져요") + "  ·  최고 " + _mmss(float(Rr.get("best_" + str(mode_min), 0.0))), vs.x / 2.0, 640, 13, Color("#9ae8ff"))
+	txc("★ 잘 맞는 능력은 효과 1.5배 · 대신 증강 카드로 덜 나와요  ·  계수: 공 = 공격력, 마 = 마법력 (0%면 그 능력은 낭비)", vs.x / 2.0, 664, 12, Color(1, 1, 1, 0.45))
 
 # ═════════ 자동 점검 (--selftest) ═════════
 func _selftest() -> void:
@@ -4183,8 +4215,8 @@ func main_atk() -> Array:
 	var w: String = D.CHARS[P.ch].w
 	var L: int = int(W.get(w, 1))
 	match w:
-		"missile": return ["유도탄", (14.0 + 5.0 * L) * dmg_ad(), (aspd_mul() * 2.0) / ((1.2 - 0.1 * L) * cd_mul()) * (1 + L / 2)]
-		"pick": return ["곡괭이 파편", (8.0 + 3.0 * L) * dmg_ap(), 1.0 / ((0.9 - 0.06 * L) * cd_mul())]
+		"missile": return ["유도탄", (14.0 + 5.0 * L) * dmg_ad(), (aspd_mul() * 2.3) / ((1.2 - 0.1 * L) * cd_mul()) * (2 + L / 2)]
+		"pick": return ["곡괭이 파편", (8.0 + 3.0 * L) * kmul(0.5, 0.5), 1.0 / ((0.9 - 0.06 * L) * cd_mul())]
 		"pulse": return ["빛의 고동", (22.0 + 7.0 * L) * dmg_ap(), 1.0 / ((1.3 - 0.1 * L) * cd_mul())]
 	return ["공격", 0.0, 0.0]
 
