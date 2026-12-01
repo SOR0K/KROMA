@@ -91,7 +91,7 @@ var SPQ: Array = []          # 보스가 부른 졸개 대기
 var banner = {}
 var PDMG = {}                # 점검용: 받은 피해 출처
 var hit_tag = ""              # 큰 알림 (최종 수호자 등)
-const FIN_HP = 12.0
+const FIN_HP = 10.0
 
 # ── 입력 ──
 var joy_on = false
@@ -205,6 +205,7 @@ func start(ch: String) -> void:
 	tstop_t = 20.0
 	NQ.clear()
 	SPQ.clear()
+	PDMG = {}
 	banner = {}
 	face = Vector2.RIGHT
 	cam.position = Vector2.ZERO
