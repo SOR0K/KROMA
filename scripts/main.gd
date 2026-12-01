@@ -4377,10 +4377,10 @@ func _item_tip(id: String, r: Rect2, vs: Vector2) -> void:
 	var ds = _item_desc(id, lv)
 	shop_sel = keep
 	var w = 300.0
-	var tr := Rect2(minf(r.position.x - 40.0, vs.x - w - 8.0), r.position.y - 142.0, w, 132)
+	var tr := Rect2(minf(r.position.x - 40.0, vs.x - w - 8.0), r.position.y - 182.0, w, 172)
 	box(tr, Color("#0b1118", 0.97), Color(it.col), 2.0, 10.0)
 	tx(it.n + "  " + str(lv) + "단계", tr.position + Vector2(12, 24), 15, Color(it.col))
-	wtxt(FM(), tr.position.x + 12, tr.position.y + 48, ds, w - 24.0, 13, 5, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT)
+	wtxt(FM(), tr.position.x + 12, tr.position.y + 48, ds, w - 24.0, 13, 7, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT)
 
 func _act_ui(vs: Vector2) -> void:
 	var L = act_list()
@@ -5776,10 +5776,10 @@ func _shop_ui(vs: Vector2) -> void:
 		var yy = dr.position.y + 140.0
 		if lv > 0:
 			tx("현재", Vector2(dr.position.x + 20, yy), 13, Color(1, 1, 1, 0.5))
-			yy += wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv), dr.size.x - 40, 15, 3, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT) + 32.0
+			yy += wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv), dr.size.x - 40, 14, 9, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT) + 32.0
 		if lv < mx:
 			tx("구매하면" if lv == 0 else "다음 단계", Vector2(dr.position.x + 20, yy), 13, Color("#9ae8ff"))
-			wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv + 1), dr.size.x - 40, 15, 3, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+			wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv + 1), dr.size.x - 40, 14, 9, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 			var can: bool = item_ok(shop_sel) and gold >= item_price(shop_sel)
 			var b = Rect2(dr.position.x + 20, dr.end.y - 74, dr.size.x - 40, 56)
 			if can:
