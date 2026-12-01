@@ -3369,7 +3369,10 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 						var ang2: float = PI - (0.5 + k * 0.28 + fl) * sd
 						pts.append(Vector2.from_angle(ang2) * (24.0 - k * 2.5))
 					pts.append(Vector2(-8, 4 * sd))
-					draw_colored_polygon(pts, Color("#fffaf0", 0.92))
+					for q in range(1, pts.size() - 1):
+						var tri := PackedVector2Array([pts[0], pts[q], pts[q + 1]])
+						if absf((tri[1] - tri[0]).cross(tri[2] - tri[0])) > 0.5:
+							draw_colored_polygon(tri, Color("#fffaf0", 0.92))
 					for k in 4:
 						var ang3: float = PI - (0.6 + k * 0.28 + fl) * sd
 						draw_line(Vector2(-3, 5 * sd), Vector2.from_angle(ang3) * (19.0 - k * 2.0), Color(a, 0.8), 1.2)
@@ -4797,9 +4800,10 @@ func _offscreen_arrows(vs: Vector2) -> void:
 	var z := cam.zoom.x
 	var ctr := vs / 2.0
 	var tm := Time.get_ticks_msec() * 0.001
-	for e in E:
-		if e.t != "boss" and e.t != "elite":
-			continue
+	var els: Array = E.filter(func(q): return q.t == "elite")
+	els.sort_custom(func(a, b): return (a.p as Vector2).distance_squared_to(P.p) < (b.p as Vector2).distance_squared_to(P.p))
+	var show: Array = E.filter(func(q): return q.t == "boss") + els.slice(0, 2)
+	for e in show:
 		var sp: Vector2 = ((e.p as Vector2) - cam.position) * z + ctr
 		if Rect2(Vector2(20, 20), vs - Vector2(40, 40)).has_point(sp):
 			continue
