@@ -2249,6 +2249,7 @@ func _press(id: String) -> void:
 			_do_update()
 	elif id.begins_with("ch_"):
 		sel_char = id.substr(3)
+		_prev_fix()
 		skin_id = _skin_for(sel_char)
 		_lumi_for_char()
 		_save_rec()
@@ -2308,6 +2309,7 @@ func _press(id: String) -> void:
 		if id.substr(5) != sel_char and not sbox_set:
 			sbox_res = {}
 		sel_char = id.substr(5)
+		_prev_fix()
 		skin_id = _skin_for(sel_char)
 		_lumi_for_char()
 	elif id.begins_with("mode_"):
@@ -2425,7 +2427,7 @@ func _press(id: String) -> void:
 	elif id.begins_with("buyskin_"):
 		var sid = id.substr(8)
 		var sk = _skin_of(sid)
-		if not sk.is_empty() and not owns_skin(sid) and D.SKIN_PRICE.has(sk.g) and spend_cry(int(D.SKIN_PRICE[sk.g])):
+		if not sk.is_empty() and not owns_skin(sid) and (not sk.has("only") or sk.only == sel_char) and D.SKIN_PRICE.has(sk.g) and spend_cry(int(D.SKIN_PRICE[sk.g])):
 			give_skin(sid, sel_char)
 			_equip_skin(sid)
 			skin_prev = ""
@@ -5863,11 +5865,21 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		var r = Rect2(x0 + i * (cw + 12.0), 70, cw, ch)
 		btns.append([r, "ch_" + id])
 		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
-		bot_art(r.position + Vector2(cw / 2.0, 56), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 2.4 if on else 2.1, Color(C.col), 1, _skin_of(_skin_for(id)))
-		txc(C.n, r.get_center().x, r.position.y + 116, 22, Color.WHITE if on else Color(1, 1, 1, 0.75), FT())
-		txc(C.role, r.get_center().x, r.position.y + 134, 12, Color(C.col), F())
+		var csid: String = _skin_for(id)
+		var csk: Dictionary = _skin_of(csid)
+		var cfa: float = -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0)
+		var csc: float = 2.4 if on else 2.1
+		var cbp: Vector2 = r.position + Vector2(cw / 2.0, 54)
+		if not csk.is_empty():
+			skin_decor(cbp, cfa, csc, csk, csid, t, false)
+		bot_art(cbp, id, cfa, csc, Color(C.col), 1, csk)
+		if not csk.is_empty():
+			skin_decor(cbp, cfa, csc, csk, csid, t, true)
+		txc(C.n, r.get_center().x, r.position.y + 114, 22, Color.WHITE if on else Color(1, 1, 1, 0.75), FT())
+		txc(C.role, r.get_center().x, r.position.y + 136, 13, Color(C.col), F())
 		var dv: int = int(D.DIFF.get(id, 1))
-		txc("난이도 " + "★".repeat(dv) + "☆".repeat(3 - dv), r.get_center().x, r.position.y + 150, 11, Color(1.0, 0.84, 0.42, 0.85), F())
+		for k in 3:
+			_star5(r.position + Vector2(16 + k * 15, 16), 6.0, Color("#ffd76a") if k < dv else Color(1, 1, 1, 0.15))
 	_char_detail(Rect2(x0, 232, cw * n + 12.0 * (n - 1), 272), sel_char, t)
 	var C: Dictionary = D.CHARS[sel_char]
 	pass
@@ -6398,6 +6410,18 @@ func SKN() -> Dictionary:
 		if d.only != ch:
 			return {}
 	return d
+
+# 로봇을 바꾸면 다른 로봇 전용 스킨 미리보기는 지워요
+func _prev_fix() -> void:
+	var d := _skin_of(skin_prev)
+	if d.has("only") and d.only != sel_char:
+		skin_prev = ""
+
+func _star5(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 10:
+		pts.append(c + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * (r if k % 2 == 0 else r * 0.45))
+	draw_colored_polygon(pts, col)
 
 func _skin_of(id: String) -> Dictionary:
 	if D.SKINS.has(id):
