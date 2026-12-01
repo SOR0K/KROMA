@@ -276,7 +276,8 @@ func need() -> float:
 func eff(k: String) -> float:
 	if P.is_empty():
 		return 1.0
-	return 1.5 if (D.CHARS[P.ch].eff as Array).has(k) else 1.0
+	var b: float = 1.5 if (D.CHARS[P.ch].eff as Array).has(k) else 1.0
+	return b * float(D.EFFM.get(P.ch, {}).get(k, 1.0))
 
 func add_stat(k: String, v: float) -> void:
 	var x = v * eff(k)
@@ -393,7 +394,8 @@ func dmg_ap() -> float:
 func _run_bonus() -> float:
 	if P.ch != "runner":
 		return 0.0
-	return P.stk * 0.025
+	# 질주 스택 + 이동 속도가 빠를수록 더 아프게 (후반 성장)
+	return P.stk * 0.025 + maxf(0.0, ST.spd - 1.0) * 0.6
 
 func run_max() -> int:
 	return (35 if CA.has("r_limit") else 20) + (10 if awk(1) else 0)
@@ -1084,7 +1086,7 @@ func _weapons(dt: float) -> void:
 					for i in n:
 						var a = rng.randf() * TAU if id == "shard" else base.angle() + rng.randf_range(-0.6, 0.6)
 						var pm: float = mkmul() if id == "pick" else dm
-						_shoot(P.p, Vector2.from_angle(a) * (520.0 if id == "shard" else 480.0), ((7.0 if id == "shard" else 8.0) + 3.0 * L) * pm,
+						_shoot(P.p, Vector2.from_angle(a) * (520.0 if id == "shard" else 480.0), (7.0 + 3.0 * L) * pm,
 							{"k": id, "life": 0.9 if id == "shard" else 0.6, "col": Color(D.WEAPONS[id].col), "slow": id == "shard", "pierce": 1 if id == "pick" else 0, "mf": mmagf() if id == "pick" else 1.0})
 			"laser":
 				if _wcd("laser", 2.2 - 0.2 * L, dt):
@@ -5520,9 +5522,11 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		var r := Rect2(x0 + i * (cw + 12.0), 70, cw, ch)
 		btns.append([r, "ch_" + id])
 		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.12), 3.0 if on else 1.0, 14.0)
-		bot_art(r.position + Vector2(cw / 2.0, 56), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 2.4 if on else 2.1, Color(C.col), 1, SKN())
-		txc(C.n, r.get_center().x, r.position.y + 118, 22, Color.WHITE if on else Color(1, 1, 1, 0.75), FT())
-		txc(C.role, r.get_center().x, r.position.y + 138, 12, Color(C.col), F())
+		bot_art(r.position + Vector2(cw / 2.0, 56), id, -PI / 2.0 + (sin(t * 2.0) * 0.2 if on else 0.0), 2.4 if on else 2.1, Color(C.col), 1, _skin_of(_skin_for(id)))
+		txc(C.n, r.get_center().x, r.position.y + 116, 22, Color.WHITE if on else Color(1, 1, 1, 0.75), FT())
+		txc(C.role, r.get_center().x, r.position.y + 134, 12, Color(C.col), F())
+		var dv: int = int(D.DIFF.get(id, 1))
+		txc("난이도 " + "★".repeat(dv) + "☆".repeat(3 - dv), r.get_center().x, r.position.y + 150, 11, Color(1.0, 0.84, 0.42, 0.85), F())
 	_char_detail(Rect2(x0, 232, cw * n + 12.0 * (n - 1), 272), sel_char, t)
 	var C: Dictionary = D.CHARS[sel_char]
 	pass
@@ -7064,7 +7068,7 @@ func main_atk() -> Array:
 	var L: int = int(W.get(w, 1))
 	match w:
 		"missile": return ["유도탄", (14.0 + 5.0 * L) * dmg_ad(), (aspd_mul() * 2.3) / ((1.2 - 0.1 * L) * cd_mul()) * (2 + L / 2)]
-		"pick": return ["곡괭이 파편", (8.0 + 3.0 * L) * mkmul(), 1.0 / ((0.9 - 0.06 * L) * cd_mul())]
+		"pick": return ["곡괭이 파편", (7.0 + 3.0 * L) * mkmul(), 1.0 / ((0.9 - 0.06 * L) * cd_mul())]
 		"pulse": return ["빛의 고동", (22.0 + 7.0 * L) * dmg_ap(), 1.0 / ((1.3 - 0.1 * L) * cd_mul())]
 	return ["공격", 0.0, 0.0]
 
