@@ -379,3 +379,16 @@ const ABIL := {
 		["W", "빛의 고동", "주기적으로 빛의 충격파를 퍼뜨려 범위 안의 모든 적에게 29 {ap:100} {hp} [마법] 피해를 입힙니다."]],
 }
 const DMG_TYPE := {"guard": ["물리", "#ff9a4a"], "snipe": ["물리", "#ff9a4a"], "runner": ["물리", "#ff9a4a"], "miner": ["혼합", "#e0a0ff"], "medic": ["마법", "#b07aff"]}
+
+# ── 배경음악: 테마 분위기별 ──
+const BGM := {"": "kroma", "t1": "ice", "t5": "ice", "tk3": "ice", "tk6": "ice", "tm6": "ice", "tx1": "ice", "tm1": "ice", "tm7": "ice",
+	"t4": "fire", "tk5": "fire", "tm2": "fire", "t13": "fire", "tk4": "fire",
+	"t7": "ocean", "tk1": "ocean", "tm4": "ocean",
+	"t3": "forest", "t8": "forest", "tk2": "forest", "tm5": "forest", "tm10": "forest", "t12": "forest", "t17": "forest", "tk10": "forest", "t14": "forest", "t15": "forest",
+	"t2": "desert", "tk9": "desert", "t9": "desert",
+	"t6": "dark", "tm8": "dark", "tx2": "dark", "t10": "dark",
+	"t11": "neon", "tk8": "neon", "t16": "neon", "tm9": "neon",
+	"tk7": "kroma", "tk11": "kroma", "tm11": "kroma", "tm3": "kroma"}
+const BGM_NAME := {"kroma": "크로마", "ice": "얼음", "fire": "불꽃", "ocean": "바다", "forest": "숲", "desert": "사막", "dark": "어둠", "neon": "네온"}
+# 곡마다 크기 맞추기 (dB)
+const BGM_DB := {"intro": -0.6, "lobby": -4.9, "kroma": -1.4, "ice": -1.6, "fire": -3.8, "ocean": -0.9, "forest": -2.3, "desert": 0.3, "dark": -1.9, "neon": -3.1, "overload": -3.9, "final": -3.3}

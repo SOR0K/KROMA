@@ -40,6 +40,8 @@ const HERO_S = 2.2
 var TXT: Array = []
 var detail_hold = false
 var dmg_open = false   # 일시정지: 피해 상세
+var shop_tab = "all"
+var shop_sel = ""
 var aug_sel = -1       # 일시정지: 누른 증강 (터치)
 var cur_src = ""
 var DMG = {}
@@ -93,6 +95,17 @@ var res = ""                 # 결과: lose · survive · win · endless
 var fin_left = 0.0           # 최종 수호자 남은 체력 비율
 var AW = {"pts": 0, "lv": 0}  # 각성
 var vib_on = true
+# ── 소리 ──
+var mus_a: AudioStreamPlayer
+var mus_b: AudioStreamPlayer
+var mus_cur = ""
+var mus_fade = 0.0
+var sfx_p: Array = []
+var sfx_t = {}
+var SFX = {}
+var MUS = {}
+var vol_m = 0.8              # 음악 크기 0~1
+var vol_s = 0.8              # 효과음 크기
 var gfx = 2                  # 그래픽: 0 낮음 · 1 보통 · 2 높음
 var PDMG = {}                # 점검용: 받은 피해 출처
 var hit_tag = ""              # 큰 알림 (최종 수호자 등)
@@ -142,6 +155,7 @@ func _ready() -> void:
 	if touch_ui:
 		get_window().content_scale_size = Vector2i(1440, 810)
 	rng.randomize()
+	_audio_init()
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -535,6 +549,7 @@ func heal(v: float) -> void:
 
 func _kill(e: Dictionary) -> void:
 	kills += 1
+	_sfx("kill", -10.0, 0.05)
 	if e.has("ls") and DMG.has(e.ls):
 		DMG[e.ls].k += 1
 	if CA.has("X_blood") and float(P.get("blood", 0.0)) < 1.0:
@@ -596,6 +611,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		x *= 0.6
 	P.hp -= x
 	PDMG[hit_tag] = float(PDMG.get(hit_tag, 0.0)) + x
+	_sfx("hurt", -8.0, 0.25)
 	if x >= P.mh * 0.06:
 		_vib(40)
 	P.hurt_t = 0.15
@@ -722,6 +738,7 @@ func _director(dt: float) -> void:
 		E.append(_mk_enemy("boss", _spawn_pos()))
 		bosses_done += 1
 		_vib(300)
+		_sfx("boss", -2.0)
 		msg("⚠ 외계 기지 수호자 출현!")
 
 func _enemies(dt: float) -> void:
@@ -885,6 +902,7 @@ func _basic(dt: float) -> void:
 # 평타가 맞았을 때 (적중 효과)
 func _onhit(e: Dictionary, dmg: float) -> void:
 	hurt(e, dmg, "atk")
+	_sfx("hit", -16.0, 0.07)
 	var ef = eff("onhit")
 	if OH.has("o_zap") and rng.randf() < [0.2, 0.3, 0.4][int(OH.o_zap) - 1] * ef:
 		var n = 0
@@ -1367,6 +1385,7 @@ func _passives(dt: float) -> void:
 
 func _mine_reward(q: Dictionary) -> void:
 	cur_src = "mineb"
+	_sfx("mine", -4.0)
 	if awk(2):
 		FX.append({"k": "ring", "p": q.p, "t": 0.6, "r": 320.0, "c": Color("#c08cff")})
 		for e in near(q.p, 320.0):
@@ -1558,6 +1577,7 @@ func pick_card(i: int) -> void:
 	if ap > 0:
 		_awake_add(ap)
 	add_gold(int(D.RAR[int(c.r)].gold))
+	_sfx("pick", -4.0)
 	match c.ty:
 		"w":
 			W[c.id] = mini(5, int(W.get(c.id, 0)) + add)
@@ -1643,6 +1663,7 @@ func buy(id: String) -> void:
 	if not inf_gold:
 		gold -= item_price(id)
 	INV[id] = int(INV.get(id, 0)) + 1
+	_sfx("coin", -4.0)
 	var it: Dictionary = D.ITEMS[id]
 	if it.k == "reflect":
 		ST.reflect += it.v
@@ -1666,6 +1687,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if pend > 0:
 		pend -= 1
+		_sfx("levelup", -4.0)
 		_open_cards("레벨 업!  Lv " + str(lvl - pend))
 		return
 	step(dt)
@@ -1746,6 +1768,7 @@ func _end(win: bool) -> void:
 		if q.get("fin", false):
 			fin_left = clampf(q.hp / q.mh, 0.0, 1.0)
 	_vib(400 if win else 250)
+	_sfx("win" if win else "lose", -2.0)
 	_run_clear()
 	if not win:
 		P.hp = 0.0
@@ -1774,6 +1797,8 @@ func _load_rec() -> void:
 			dmg_nums = bool(REC.get("dmg_nums", true))
 			vib_on = bool(REC.get("vib", true))
 			gfx = int(REC.get("gfx", 1 if touch_ui else 2))
+			vol_m = float(REC.get("vol_m", 0.8))
+			vol_s = float(REC.get("vol_s", 0.8))
 			skin_id = str(REC.get("skin", ""))
 			theme_id = str(REC.get("theme", ""))
 			mode_min = int(REC.get("mode", 20))
@@ -1961,12 +1986,30 @@ func _hit_btn(p: Vector2) -> String:
 	return ""
 
 func _press(id: String) -> void:
-	if set_open and not (id in ["inf_gold", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx"] or id.begins_with("eit_")):
+	if not id.begins_with("card_") and id != "intro_next":
+		_sfx("click", -10.0, 0.05)
+	if set_open and not (id in ["inf_gold", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s"] or id.begins_with("eit_")):
 		return
 	if id == "set_open":
 		set_open = true
 	elif id == "set_x":
 		set_open = false
+	elif id == "vol_m" or id == "vol_s":
+		var lv := [1.0, 0.8, 0.6, 0.4, 0.2, 0.0]
+		var cur: float = vol_m if id == "vol_m" else vol_s
+		var i := 0
+		for k in lv.size():
+			if absf(lv[k] - cur) < 0.05:
+				i = k
+		var nv: float = lv[(i + 1) % lv.size()]
+		if id == "vol_m":
+			vol_m = nv
+		else:
+			vol_s = nv
+			_sfx("pick", -4.0)
+		REC.vol_m = vol_m
+		REC.vol_s = vol_s
+		_save_rec()
 	elif id == "gfx":
 		gfx = (gfx + 2) % 3
 		REC.gfx = gfx
@@ -2059,6 +2102,11 @@ func _press(id: String) -> void:
 		shop_open = true
 	elif id == "shop_x":
 		shop_open = false
+	elif id.begins_with("stab_"):
+		shop_tab = id.substr(5)
+		shop_sel = ""
+	elif id.begins_with("ssel_"):
+		shop_sel = id.substr(5)
 	elif id.begins_with("buy_"):
 		buy(id.substr(4))
 	elif id == "pause":
@@ -2232,6 +2280,7 @@ func _ovl_up(n: int) -> void:
 	FX.append({"k": "ring", "p": P.p, "t": 0.9, "r": 900.0, "c": Color("#ff4a5a")})
 	shake = 1.0 if ovl == 1 else 0.6
 	_vib(600 if ovl == 1 else 300)
+	_sfx("ovl", 0.0)
 	ovl_cine = 3.0 if ovl == 1 else 1.8
 	ovl_cine_max = ovl_cine
 	banner = {"s": "과 부 하" if ovl == 1 else "과부하 " + str(ovl) + "단계", "sub": ("적이 폭주합니다 · 이제부터 과부하 증강만 등장합니다" if ovl == 1 else "저주: " + cn), "t0": T, "c": "#ff4a5a"}
@@ -2382,6 +2431,7 @@ func _final_start() -> void:
 	e.bz = 1.0
 	E.append(e)
 	_vib(500)
+	_sfx("boss", 0.0)
 	banner = {"s": "최종 수호자", "sub": "처치하면 승리 · 1분이 지나면 폭주합니다", "t0": T, "c": "#ffcc55"}
 
 # 과부하 화면 효과 (테두리 맥박 · 불티)
@@ -2456,6 +2506,7 @@ func _awake_on(n: int) -> void:
 	FX.append({"k": "ring", "p": P.p, "t": 0.9, "r": 320.0, "c": Color(D.CHARS[P.ch].col)})
 	FX.append({"k": "pillar", "p": P.p, "t": 1.2, "c": Color(D.CHARS[P.ch].col)})
 	banner = {"s": "각성 " + str(n) + "  ·  " + a[0], "sub": a[1], "t0": T, "c": D.CHARS[P.ch].col}
+	_sfx("awaken", -2.0)
 	_vib(180)
 
 # ═════════ 진동 (폰) ═════════
@@ -2471,7 +2522,83 @@ func _skip5() -> void:
 		T = win_t() - 60.5
 	msg("테스트: 시간 +5분")
 
+# ═════════ 소리 ═════════
+func _audio_init() -> void:
+	mus_a = AudioStreamPlayer.new()
+	mus_b = AudioStreamPlayer.new()
+	add_child(mus_a)
+	add_child(mus_b)
+	for i in 10:
+		var sp := AudioStreamPlayer.new()
+		add_child(sp)
+		sfx_p.append(sp)
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine"]:
+		var st = load("res://sounds/" + n + ".wav")
+		if st != null:
+			SFX[n] = st
+
+func _mus_stream(n: String):
+	if MUS.has(n):
+		return MUS[n]
+	var st = load("res://music/" + n + ".ogg")
+	if st != null:
+		st.loop = n != "intro"
+	MUS[n] = st
+	return st
+
+func _music_want() -> String:
+	if scene == "lobby":
+		if lpage == "theme":
+			return str(D.BGM.get(theme_id, "kroma"))
+		return "intro" if lpage == "intro" else "lobby"
+	if scene == "end":
+		return "lobby"
+	if fin_on:
+		return "final"
+	if ovl > 0:
+		return "overload"
+	return str(D.BGM.get(theme_id, "kroma"))
+
+func _music_tick(dt: float) -> void:
+	if mus_a == null:
+		return
+	var want := _music_want()
+	if want != mus_cur:
+		var st = _mus_stream(want)
+		var t := mus_a
+		mus_a = mus_b
+		mus_b = t
+		mus_a.stream = st
+		mus_a.volume_db = -40.0
+		if st != null:
+			mus_a.play()
+		mus_cur = want
+		mus_fade = 0.0
+	mus_fade = minf(1.0, mus_fade + dt / (0.4 if mus_cur in ["final", "overload"] else 1.2))
+	var base: float = float(D.BGM_DB.get(mus_cur, 0.0)) + linear_to_db(maxf(0.0001, vol_m)) - 4.0
+	mus_a.volume_db = lerpf(-40.0, base, mus_fade) if vol_m > 0.001 else -80.0
+	if mus_b.playing:
+		mus_b.volume_db = lerpf(mus_b.volume_db, -60.0, minf(1.0, dt * 3.0))
+		if mus_b.volume_db < -55.0:
+			mus_b.stop()
+
+func _sfx(n: String, db: float = 0.0, gap: float = 0.0) -> void:
+	if vol_s <= 0.001 or not SFX.has(n) or ext:
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	if gap > 0.0 and now - float(sfx_t.get(n, -9.0)) < gap:
+		return
+	sfx_t[n] = now
+	for sp in sfx_p:
+		if not sp.playing:
+			sp.stream = SFX[n]
+			sp.volume_db = db + linear_to_db(vol_s) - 3.0
+			sp.pitch_scale = randf_range(0.94, 1.06) if n in ["hit", "kill", "coin"] else 1.0
+			sp.play()
+			return
+
 func _process(_dt: float) -> void:
+	_music_tick(_dt)
 	if shake > 0.0 and cam != null:
 		shake = maxf(0.0, shake - _dt * 1.2)
 		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 22.0 * shake
@@ -3364,12 +3491,10 @@ func _hud(vs: Vector2) -> void:
 	var keys = INV.keys()
 	for i in 6:
 		var r = Rect2(ix + i * (iw + 6), vs.y - 64, iw, iw)
-		box(r, Color(0.05, 0.07, 0.1, 0.8), Color(1, 1, 1, 0.15), 1.0, 6.0)
 		if i < keys.size():
-			var it: Dictionary = D.ITEMS[keys[i]]
-			item_icon(r.get_center(), keys[i], 0.9)
-			for k in int(INV[keys[i]]):
-				draw_circle(r.position + Vector2(8 + k * 8, iw - 6), 2.5, Color("#ffd76a"))
+			item_tile(r, keys[i], int(INV[keys[i]]), false, false)
+		else:
+			box(r, Color(0.05, 0.07, 0.1, 0.8), Color(1, 1, 1, 0.15), 1.0, 6.0)
 	# 군단
 	if not SQ.is_empty():
 		var ntp = 0
@@ -3415,42 +3540,114 @@ func _hud(vs: Vector2) -> void:
 		draw_arc(joy_o, 60, 0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
 		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
 
+const SHOP_TAB = [["all", "전체"], ["atk", "공격"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"]]
+const SHOP_CAT = {"it_ad": "atk", "it_as": "atk", "it_cr": "atk", "it_cd": "atk", "it_ap": "mag", "it_cdr": "mag", "it_pen": "mag", "it_hp": "def", "it_ar": "def", "it_rf": "def", "it_rage": "def", "it_sp": "util", "it_dg": "util", "it_ls": "util"}
+
+func _item_desc(id: String, lv: int) -> String:
+	var it: Dictionary = D.ITEMS[id]
+	var e: float = eff(it.k) if it.k != "rage" else 1.0
+	var v: float = float(it.v) * e * maxi(lv, 1)
+	match it.k:
+		"ad": return "공격력이 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"ap": return "마법력이 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"aspd": return "공격 속도가 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"crit": return "치명타 확률이 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"critd": return "치명타 피해가 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"spd": return "이동 속도가 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"hp": return "최대 체력이 " + str(int(round(v))) + " 증가합니다."
+		"armor": return "방어가 " + str(int(round(v))) + " 증가합니다."
+		"reflect": return "받은 피해의 " + str(int(round(float(it.v) * maxi(lv, 1) * 100.0))) + "%를 주변 적에게 되돌려줍니다."
+		"dodge": return "회피 확률이 " + str(int(round(v * 100.0))) + "% 증가합니다."
+		"ls": return "입힌 피해의 " + str(int(round(v * 100.0))) + "%만큼 체력을 회복합니다."
+		"cd": return "무기 쿨타임이 " + str(int(round(v * 100.0))) + "% 감소합니다."
+		"apen": return "적의 마법 저항을 " + str(int(round(v * 100.0))) + "% 무시합니다."
+		"rage": return "분쇄에 필요한 피격 횟수가 " + str(maxi(lv, 1)) + " 줄어듭니다."
+	return it.d
+
 func _shop_ui(vs: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.94))
-	txc("상점", vs.x / 2.0, 70, 38, Color("#ffe9a0"), FT())
-	txc("증강을 고를 때마다 돈이 들어와요 · 같은 아이템을 또 사면 강화 (최대 3단계) · 6칸", vs.x / 2.0, 98, 15, Color(1, 1, 1, 0.6), FM())
-	txc("보유  " + str(gold), vs.x / 2.0, 130, 24, Color("#ffd76a"), FT())
-	var ids: Array = D.ITEMS.keys().filter(func(k): return not D.ITEMS[k].has("only") or D.ITEMS[k].only == P.ch)
-	var cols = 4 if vs.x > 900 else 3
-	var cw = minf(250.0, (vs.x - 60.0) / cols - 12.0)
-	var ch = 92.0
-	var x0 = vs.x / 2.0 - (cols * (cw + 12.0) - 12.0) / 2.0
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.95))
+	var pr := Rect2(36, 30, vs.x - 72, vs.y - 120)
+	box(pr, Color("#0a1016"), Color("#c9a255", 0.55), 2.0, 12.0)
+	tx("상점", pr.position + Vector2(22, 40), 30, Color("#ffe9a0"))
+	# 보유 돈
+	var gc := Vector2(pr.end.x - 170, pr.position.y + 30)
+	draw_circle(gc, 11, Color("#c9962e"))
+	draw_circle(gc, 8, Color("#ffd76a"))
+	tx(str(gold), gc + Vector2(18, 8), 22, Color("#ffd76a"))
+	# 분류 탭 (왼쪽)
+	var ty := pr.position.y + 70.0
+	for tb in SHOP_TAB:
+		var r := Rect2(pr.position.x + 14, ty, 120, 42)
+		var on: bool = shop_tab == tb[0]
+		btns.append([r, "stab_" + tb[0]])
+		box(r, Color("#1a2430") if on else Color("#0e151c"), Color("#c9a255") if on else Color(1, 1, 1, 0.08), 2.0 if on else 1.0, 8.0)
+		txc(tb[1], r.get_center().x, r.get_center().y + 6, 16, Color("#ffe9a0") if on else Color(1, 1, 1, 0.65), F())
+		ty += 50.0
+	# 아이콘 격자 (가운데)
+	var ids: Array = D.ITEMS.keys().filter(func(k): return (not D.ITEMS[k].has("only") or D.ITEMS[k].only == P.ch) and not (D.NOSTAT[P.ch] as Array).has(D.ITEMS[k].k) and (shop_tab == "all" or SHOP_CAT.get(k, "util") == shop_tab))
+	if shop_sel == "" or not D.ITEMS.has(shop_sel) or (not ids.has(shop_sel) and not INV.has(shop_sel)):
+		shop_sel = ids[0] if not ids.is_empty() else ""
+	var gx := pr.position.x + 160.0
+	var gw := pr.size.x - 160.0 - 360.0
+	var ts := 72.0
+	var gap := 26.0
+	var cols := maxi(1, int((gw + gap) / (ts + gap)))
 	for i in ids.size():
 		var id: String = ids[i]
-		var it: Dictionary = D.ITEMS[id]
-		var r = Rect2(x0 + (i % cols) * (cw + 12.0), 150 + int(i / cols) * (ch + 10.0), cw, ch)
-		var lv: int = INV.get(id, 0)
-		var mx: int = it.get("max", 3)
-		var ok = item_ok(id) and gold >= item_price(id)
-		var e = eff(it.k) > 1.0
-		box(r, Color("#121a22"), Color("#ffd76a") if e else Color(1, 1, 1, 0.14), 2.0 if e else 1.0, 10.0)
-		draw_circle(r.position + Vector2(30, 34), 21, Color(Color(it.col), 0.14))
-		item_icon(r.position + Vector2(30, 34), id, 1.35)
-		tx(it.n + (" ★" if e else ""), r.position + Vector2(58, 30), 16, Color.WHITE)
-		tx(it.d + (" ×1.5" if e and it.k != "rage" else ""), r.position + Vector2(58, 52), 13, Color(1, 1, 1, 0.7))
-		for k in mx:
-			draw_circle(r.position + Vector2(22 + k * 12, 66), 4, Color("#ffd76a") if k < lv else Color(1, 1, 1, 0.18))
+		var r := Rect2(gx + (i % cols) * (ts + gap), pr.position.y + 78 + int(i / cols) * (ts + 46.0), ts, ts)
+		var lv: int = int(INV.get(id, 0))
+		var mx: int = int(D.ITEMS[id].get("max", 3))
+		var can: bool = item_ok(id) and gold >= item_price(id)
+		btns.append([r.grow(4.0), "ssel_" + id])
+		item_tile(r, id, lv, shop_sel == id, not can and lv < mx)
+		if eff(D.ITEMS[id].k) > 1.0:
+			txc("★", r.end.x - 8, r.position.y + 14, 13, Color("#ffd76a"), F())
+		var pc: Color = Color("#ffd76a") if can else Color(1, 1, 1, 0.35)
+		txc("최대" if lv >= mx else str(item_price(id)), r.get_center().x, r.end.y + 20, 14, Color("#9ae8ff") if lv >= mx else pc, F())
+	# 상세 (오른쪽)
+	var dr := Rect2(pr.end.x - 344, pr.position.y + 66, 328, pr.size.y - 82)
+	box(dr, Color("#0e161e"), Color(1, 1, 1, 0.1), 1.0, 10.0)
+	if shop_sel != "":
+		var it: Dictionary = D.ITEMS[shop_sel]
+		var lv: int = int(INV.get(shop_sel, 0))
+		var mx: int = int(it.get("max", 3))
+		item_tile(Rect2(dr.position + Vector2(20, 20), Vector2(84, 84)), shop_sel, lv, false, false)
+		tx(it.n, dr.position + Vector2(120, 50), 22, Color.WHITE)
+		tx({"atk": "공격", "mag": "마법", "def": "방어", "util": "유틸"}[SHOP_CAT.get(shop_sel, "util")] + "  ·  " + str(lv) + " / " + str(mx) + "단계", dr.position + Vector2(120, 76), 13, Color(it.col))
+		if eff(it.k) > 1.0:
+			tx("★ 특화 능력 · 효과 1.5배", dr.position + Vector2(120, 98), 12, Color("#ffd76a"))
+		var yy := dr.position.y + 140.0
+		if lv > 0:
+			tx("현재", Vector2(dr.position.x + 20, yy), 13, Color(1, 1, 1, 0.5))
+			yy += wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv), dr.size.x - 40, 15, 3, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT) + 32.0
 		if lv < mx:
-			var b = Rect2(r.end.x - 96, r.end.y - 34, 86, 26)
-			if ok:
-				btns.append([b, "buy_" + id])
-			box(b, Color("#d9b04e") if ok else Color(1, 1, 1, 0.06), Color(0, 0, 0, 0), 0.0, 6.0)
-			txc(("강화 " if lv > 0 else "구매 ") + str(item_price(id)), b.get_center().x, b.get_center().y + 5, 13, Color("#2a1a02") if ok else Color(1, 1, 1, 0.4))
+			tx("구매하면" if lv == 0 else "다음 단계", Vector2(dr.position.x + 20, yy), 13, Color("#9ae8ff"))
+			wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv + 1), dr.size.x - 40, 15, 3, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+			var can: bool = item_ok(shop_sel) and gold >= item_price(shop_sel)
+			var b := Rect2(dr.position.x + 20, dr.end.y - 74, dr.size.x - 40, 56)
+			if can:
+				btns.append([b, "buy_" + shop_sel])
+			box(b, Color("#d9b04e") if can else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can else Color(0, 0, 0, 0), 2.0, 10.0)
+			var bl: String = ("강화  " if lv > 0 else "구매  ") + str(item_price(shop_sel))
+			if not item_ok(shop_sel):
+				bl = "칸이 가득 찼어요"
+			elif gold < item_price(shop_sel):
+				bl = "돈이 부족해요  (" + str(item_price(shop_sel)) + ")"
+			txc(bl, b.get_center().x, b.get_center().y + 8, 20, Color("#2a1a02") if can else Color(1, 1, 1, 0.45), F())
 		else:
-			txc("최대", r.end.x - 53, r.end.y - 16, 13, Color("#ffd76a"))
-	if INV.size() >= 6:
-		txc("6칸이 다 찼어요 · 가진 아이템만 강화할 수 있어요", vs.x / 2.0, vs.y - 84, 14, Color("#ff9a6a"))
-	button(Rect2(vs.x / 2.0 - 110, vs.y - 70, 220, 50), "shop_x", "닫기 (계속하기)", true, 18)
+			txc("최대 단계예요", dr.get_center().x, dr.end.y - 40, 18, Color("#9ae8ff"), F())
+	# 내 장비 6칸 (아래)
+	var iy := pr.end.y - 86.0
+	tx("내 장비", Vector2(gx, iy - 10), 14, Color(1, 1, 1, 0.6))
+	var keys: Array = INV.keys()
+	for k in 6:
+		var r := Rect2(gx + k * 70.0, iy, 60, 60)
+		if k < keys.size():
+			btns.append([r, "ssel_" + keys[k]])
+			item_tile(r, keys[k], int(INV[keys[k]]), shop_sel == keys[k], false)
+		else:
+			box(r, Color("#0b1117"), Color(1, 1, 1, 0.08), 1.0, 6.0)
+	button(Rect2(vs.x / 2.0 - 120, vs.y - 74, 240, 54), "shop_x", "닫기", true, 20)
 
 func _pause_ui(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.92))
@@ -3546,14 +3743,16 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		txc("테스트 모드 · 무한 골드 켜짐", vs.x / 2.0, vs.y - 24, 14, Color("#ff8a6a"))
 	if set_open:
 		draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.85))
-		var pr := Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 260, 460, 520)
+		var pr := Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 290, 460, 580)
 		box(pr, Color("#101822"), Color(1, 1, 1, 0.18), 1.5, 16.0)
 		txc("설정", pr.get_center().x, pr.position.y + 46, 28, Color("#ffe9a0"), FT())
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 72, 400, 64), "dmg_nums", "피해 숫자 표시", "적을 때릴 때마다 피해 숫자가 떠요", dmg_nums)
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "vib", "진동", "맞을 때 · 보스 · 각성 · 결과 때 폰이 울려요", vib_on)
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 64), "inf_gold", "테스트 모드", "무한 골드 · 일시정지에서 시간 +5분", inf_gold)
-		button(Rect2(pr.position.x + 30, pr.position.y + 296, 400, 44), "gfx", "그래픽  ·  " + ["낮음 (가장 빠름)", "보통", "높음"][gfx], false, 16)
-		button(Rect2(pr.position.x + 30, pr.position.y + 352, 400, 44), "einfo", "적 정보 · 체력과 공격력 보기", false, 16)
+		button(Rect2(pr.position.x + 30, pr.position.y + 296, 195, 44), "vol_m", "음악  " + ("끔" if vol_m <= 0.001 else str(int(round(vol_m * 100.0))) + "%"), false, 16)
+		button(Rect2(pr.position.x + 235, pr.position.y + 296, 195, 44), "vol_s", "효과음  " + ("끔" if vol_s <= 0.001 else str(int(round(vol_s * 100.0))) + "%"), false, 16)
+		button(Rect2(pr.position.x + 30, pr.position.y + 350, 400, 44), "gfx", "그래픽  ·  " + ["낮음 (가장 빠름)", "보통", "높음"][gfx], false, 16)
+		button(Rect2(pr.position.x + 30, pr.position.y + 404, 400, 44), "einfo", "적 정보 · 체력과 공격력 보기", false, 16)
 		button(Rect2(pr.get_center().x - 90, pr.end.y - 70, 180, 50), "set_x", "닫기", true, 18)
 		if einfo_open:
 			_einfo_ui(vs)
@@ -5959,95 +6158,154 @@ func _einfo_ui(vs: Vector2) -> void:
 	button(Rect2(pr.get_center().x - 90, pr.end.y - 62, 180, 46), "einfo_x", "닫기", true, 17)
 
 # ═════════ 아이템 그림 ═════════
+func _ipg(pts: Array, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array(pts), col)
+
 func item_icon(c: Vector2, id: String, sc: float) -> void:
 	var it: Dictionary = D.ITEMS[id]
 	var col := Color(it.col)
-	var K := col.darkened(0.6)
+	var K := col.darkened(0.65)
+	var L := col.lightened(0.35)
+	var W := Color(1, 1, 1, 0.75)
 	draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * sc, 0.0, c))
 	var tm := Time.get_ticks_msec() * 0.001
 	match id:
-		"it_ad":
-			draw_colored_polygon(PackedVector2Array([Vector2(-5, 10), Vector2(-5, -2), Vector2(0, -12), Vector2(5, -2), Vector2(5, 10)]), K)
-			draw_colored_polygon(PackedVector2Array([Vector2(-3.6, 9), Vector2(-3.6, -2), Vector2(0, -10), Vector2(3.6, -2), Vector2(3.6, 9)]), col)
-			draw_rect(Rect2(-5, 5, 10, 3), Color("#c9a23a"))
-			draw_line(Vector2(-1.5, -6), Vector2(-1.5, 3), Color(1, 1, 1, 0.6), 1.2)
-		"it_ap":
-			draw_circle(Vector2.ZERO, 11, Color(col, 0.18 + 0.08 * sin(tm * 3.0)))
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -10), Vector2(7, 0), Vector2(0, 10), Vector2(-7, 0)]), K)
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -8), Vector2(5.4, 0), Vector2(0, 8), Vector2(-5.4, 0)]), col)
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -8), Vector2(5.4, 0), Vector2(0, 0)]), Color(1, 1, 1, 0.45))
-		"it_as":
-			for k in 8:
-				var d := Vector2.from_angle(k * TAU / 8.0 + tm)
-				draw_rect(Rect2(d * 8.5 - Vector2(2, 2), Vector2(4, 4)), K)
-			draw_circle(Vector2.ZERO, 8, col)
-			draw_colored_polygon(PackedVector2Array([Vector2(-4, -3), Vector2(0, 0), Vector2(-4, 3)]), K)
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -3), Vector2(4, 0), Vector2(0, 3)]), K)
-		"it_cr":
-			draw_arc(Vector2.ZERO, 9, 0, TAU, 24, col, 2.5, true)
-			draw_arc(Vector2.ZERO, 4, 0, TAU, 16, col, 1.5, true)
-			for k in 4:
-				var d := Vector2.from_angle(k * PI / 2.0)
-				draw_line(d * 6.0, d * 12.0, col, 2.0)
-			draw_circle(Vector2.ZERO, 1.6, Color.WHITE)
-		"it_cd":
-			var st := PackedVector2Array()
-			for k in 16:
-				st.append(Vector2.from_angle(k * TAU / 16.0) * (12.0 if k % 2 == 0 else 5.5))
-			draw_colored_polygon(st, col)
-			draw_circle(Vector2.ZERO, 4, Color("#ffe14a"))
-		"it_sp":
-			var fl := 0.8 + 0.2 * sin(tm * 20.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(-4, 6), Vector2(0, 6 + 8 * fl), Vector2(4, 6)]), Color("#ffb04a"))
-			draw_rect(Rect2(-6, -10, 12, 16), K)
-			draw_rect(Rect2(-4.5, -8.5, 9, 13), col)
-			draw_colored_polygon(PackedVector2Array([Vector2(-6, -10), Vector2(0, -15), Vector2(6, -10)]), col.lightened(0.2))
-		"it_hp":
-			draw_colored_polygon(PackedVector2Array([Vector2(-10, -9), Vector2(10, -9), Vector2(10, 4), Vector2(0, 12), Vector2(-10, 4)]), K)
-			draw_colored_polygon(PackedVector2Array([Vector2(-8.5, -7.5), Vector2(8.5, -7.5), Vector2(8.5, 3.5), Vector2(0, 10.5), Vector2(-8.5, 3.5)]), col)
-			draw_circle(Vector2(-2.4, -1.5), 2.8, Color.WHITE)
-			draw_circle(Vector2(2.4, -1.5), 2.8, Color.WHITE)
-			draw_colored_polygon(PackedVector2Array([Vector2(-5, 0), Vector2(5, 0), Vector2(0, 5.5)]), Color.WHITE)
-		"it_ar":
-			draw_colored_polygon(PackedVector2Array([Vector2(-10, -11), Vector2(10, -11), Vector2(10, 2), Vector2(0, 12), Vector2(-10, 2)]), K)
-			draw_colored_polygon(PackedVector2Array([Vector2(-8.5, -9.5), Vector2(8.5, -9.5), Vector2(8.5, 1.5), Vector2(0, 10.5), Vector2(-8.5, 1.5)]), col)
-			draw_line(Vector2(-8, -3), Vector2(8, -3), K, 1.5)
-			draw_line(Vector2(0, -9), Vector2(0, 10), K, 1.5)
-		"it_rf":
-			draw_circle(Vector2.ZERO, 7, K)
-			draw_circle(Vector2.ZERO, 5.6, col)
-			for k in 8:
-				var d := Vector2.from_angle(k * TAU / 8.0)
-				draw_colored_polygon(PackedVector2Array([d * 6.0 + d.orthogonal() * 2.2, d * 13.0, d * 6.0 - d.orthogonal() * 2.2]), col.lightened(0.15))
-		"it_dg":
-			for k in 2:
-				draw_colored_polygon(PackedVector2Array([Vector2(-10 + k * 6, 6), Vector2(-2 + k * 6, -9), Vector2(6 + k * 6, 6), Vector2(2 + k * 6, 6), Vector2(-2 + k * 6, -2), Vector2(-6 + k * 6, 6)]), Color(col, 0.45 + 0.55 * k))
-		"it_ls":
-			draw_rect(Rect2(-9, -7, 18, 14), K)
-			for k in 4:
-				draw_rect(Rect2(-7 + k * 4.5, -10, 2, 3), Color("#c9a23a"))
-				draw_rect(Rect2(-7 + k * 4.5, 7, 2, 3), Color("#c9a23a"))
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -5), Vector2(3.6, 1.5), Vector2(0, 5), Vector2(-3.6, 1.5)]), col)
-		"it_cdr":
+		"it_ad":  # 탄두: 황동 탄피 + 구리 탄두
+			_ipg([Vector2(-6, 12), Vector2(-6, 0), Vector2(6, 0), Vector2(6, 12)], Color("#6a4a14"))
+			_ipg([Vector2(-5, 11), Vector2(-5, 1), Vector2(5, 1), Vector2(5, 11)], Color("#d8a83a"))
+			draw_rect(Rect2(-6, 9, 12, 2), Color("#8a6a1a"))
+			_ipg([Vector2(-5, 1), Vector2(-5, -4), Vector2(0, -13), Vector2(5, -4), Vector2(5, 1)], K)
+			_ipg([Vector2(-4, 0), Vector2(-4, -4), Vector2(0, -11), Vector2(4, -4), Vector2(4, 0)], col)
+			_ipg([Vector2(-2.5, -1), Vector2(-2.5, -4), Vector2(0, -9), Vector2(-0.5, -1)], L)
+			draw_line(Vector2(-3, 3), Vector2(-3, 8), Color(1, 1, 1, 0.5), 1.0)
+		"it_ap":  # 마력 코어: 금속 받침 위 빛나는 수정
+			draw_circle(Vector2(0, -2), 11, Color(col, 0.16 + 0.1 * sin(tm * 3.0)))
+			_ipg([Vector2(-9, 9), Vector2(9, 9), Vector2(6, 12), Vector2(-6, 12)], Color("#5a5a6a"))
+			for sd in [-1.0, 1.0]:
+				draw_line(Vector2(7 * sd, 9), Vector2(5 * sd, -2), Color("#8a8a9a"), 2.0)
+			_ipg([Vector2(0, -12), Vector2(6, -3), Vector2(0, 7), Vector2(-6, -3)], K)
+			_ipg([Vector2(0, -10), Vector2(4.6, -3), Vector2(0, 5), Vector2(-4.6, -3)], col)
+			_ipg([Vector2(0, -10), Vector2(4.6, -3), Vector2(0, -3)], L)
 			for k in 3:
-				var d := Vector2.from_angle(k * PI / 3.0 + tm * 0.8)
-				draw_line(-d * 11.0, d * 11.0, col, 2.4)
-				draw_line(d * 7.0, d * 7.0 + d.rotated(0.8) * 3.5, col, 1.5)
-				draw_line(-d * 7.0, -d * 7.0 - d.rotated(0.8) * 3.5, col, 1.5)
-			draw_circle(Vector2.ZERO, 3, Color.WHITE)
-		"it_pen":
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -10), Vector2(7, 0), Vector2(0, 10), Vector2(-7, 0)]), K)
-			draw_colored_polygon(PackedVector2Array([Vector2(0, -8), Vector2(5.4, 0), Vector2(0, 8), Vector2(-5.4, 0)]), col)
-			draw_line(Vector2(-12, 6), Vector2(12, -6), Color.WHITE, 2.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(12, -6), Vector2(6, -6.5), Vector2(9, -1.5)]), Color.WHITE)
-		"it_rage":
-			var fl2 := 1.0 + 0.15 * sin(tm * 12.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(-8, 8), Vector2(-9, -2), Vector2(-4, -6 * fl2), Vector2(-2, 0), Vector2(1, -12 * fl2), Vector2(5, -3), Vector2(9, -7 * fl2), Vector2(8, 8)]), col)
-			draw_circle(Vector2(0, 4), 4, Color("#ffe14a"))
+				var sp := Vector2.from_angle(tm * 2.0 + k * TAU / 3.0) * 11.0 + Vector2(0, -2)
+				draw_circle(sp, 1.1, W)
+		"it_as":  # 가속 장치: 속도계
+			draw_circle(Vector2.ZERO, 11, K)
+			draw_circle(Vector2.ZERO, 9.5, Color("#1a1a22"))
+			draw_arc(Vector2.ZERO, 8, PI * 0.8, PI * 1.6, 12, Color("#5ad8ff"), 2.2)
+			draw_arc(Vector2.ZERO, 8, PI * 1.6, PI * 2.2, 10, col, 2.2)
+			var na := PI * 1.9 + 0.12 * sin(tm * 9.0)
+			draw_line(Vector2.ZERO, Vector2.from_angle(na) * 8.0, Color("#ff4a3a"), 2.0)
+			draw_circle(Vector2.ZERO, 2, W)
+			_ipg([Vector2(5, 7), Vector2(12, 7), Vector2(12, 4), Vector2(15, 8.5), Vector2(12, 13), Vector2(12, 10), Vector2(5, 10)], col)
+		"it_cr":  # 조준경: 렌즈 + 십자선
+			draw_circle(Vector2.ZERO, 11, K)
+			draw_circle(Vector2.ZERO, 9, Color("#2a0a10"))
+			draw_circle(Vector2(-2, -2), 6, Color(col, 0.35))
+			draw_arc(Vector2.ZERO, 9, 0, TAU, 24, col, 2.0, true)
+			draw_line(Vector2(-9, 0), Vector2(-3, 0), col, 1.5)
+			draw_line(Vector2(3, 0), Vector2(9, 0), col, 1.5)
+			draw_line(Vector2(0, -9), Vector2(0, -3), col, 1.5)
+			draw_line(Vector2(0, 3), Vector2(0, 9), col, 1.5)
+			draw_circle(Vector2.ZERO, 1.6, Color("#ff2a3a"))
+			draw_arc(Vector2(-3, -3), 4, PI, PI * 1.5, 8, W, 1.5)
+		"it_cd":  # 파괴 탄두: 폭탄 + 불꽃 심지
+			draw_circle(Vector2(0, 2), 10, K)
+			draw_circle(Vector2(0, 2), 8.5, Color("#3a1a22"))
+			draw_circle(Vector2(-3, -1), 3, Color(1, 1, 1, 0.25))
+			draw_rect(Rect2(-2.5, -9, 5, 4), Color("#6a6a72"))
+			draw_line(Vector2(0, -9), Vector2(4, -13), Color("#c9a23a"), 1.5)
+			var fl := 1.0 + 0.3 * sin(tm * 20.0)
+			for k in 6:
+				draw_line(Vector2(4, -13), Vector2(4, -13) + Vector2.from_angle(k * TAU / 6.0 + tm * 4.0) * 3.5 * fl, Color("#ffe14a"), 1.2)
+			draw_circle(Vector2(4, -13), 1.5, col)
+		"it_sp":  # 부스터: 분사구 + 화염
+			var fl2 := 0.75 + 0.25 * sin(tm * 25.0)
+			_ipg([Vector2(-6, 6), Vector2(0, 6 + 10 * fl2), Vector2(6, 6)], Color("#ff7a3a"))
+			_ipg([Vector2(-3, 6), Vector2(0, 6 + 6 * fl2), Vector2(3, 6)], Color("#ffe14a"))
+			_ipg([Vector2(-7, 6), Vector2(-5, -6), Vector2(0, -13), Vector2(5, -6), Vector2(7, 6)], K)
+			_ipg([Vector2(-5.5, 5), Vector2(-4, -5), Vector2(0, -11), Vector2(4, -5), Vector2(5.5, 5)], col)
+			draw_circle(Vector2(0, -3), 2.5, W)
+			_ipg([Vector2(-7, 2), Vector2(-11, 7), Vector2(-7, 6)], L)
+			_ipg([Vector2(7, 2), Vector2(11, 7), Vector2(7, 6)], L)
+		"it_hp":  # 강화 장갑: 가슴 갑옷 + 하트
+			_ipg([Vector2(-11, -8), Vector2(-5, -11), Vector2(5, -11), Vector2(11, -8), Vector2(9, 6), Vector2(0, 12), Vector2(-9, 6)], K)
+			_ipg([Vector2(-9.5, -7), Vector2(-4.5, -9.5), Vector2(4.5, -9.5), Vector2(9.5, -7), Vector2(7.8, 5), Vector2(0, 10.5), Vector2(-7.8, 5)], col)
+			draw_circle(Vector2(-2.6, -2), 3, Color.WHITE)
+			draw_circle(Vector2(2.6, -2), 3, Color.WHITE)
+			_ipg([Vector2(-5.4, -1), Vector2(5.4, -1), Vector2(0, 5)], Color.WHITE)
+			draw_line(Vector2(-8, -6), Vector2(-4, -8), L, 1.5)
+		"it_ar":  # 방탄판: 연 모양 방패 + 리벳
+			_ipg([Vector2(-10, -11), Vector2(10, -11), Vector2(10, 1), Vector2(0, 13), Vector2(-10, 1)], K)
+			_ipg([Vector2(-8.5, -9.5), Vector2(8.5, -9.5), Vector2(8.5, 0.5), Vector2(0, 11), Vector2(-8.5, 0.5)], col)
+			_ipg([Vector2(-8.5, -9.5), Vector2(0, -9.5), Vector2(0, 11), Vector2(-8.5, 0.5)], L)
+			for q in [Vector2(-6, -7), Vector2(6, -7), Vector2(-6, 0), Vector2(6, 0)]:
+				draw_circle(q, 1.1, K)
+			draw_line(Vector2(0, -9), Vector2(0, 10), K, 1.2)
+		"it_rf":  # 가시 갑옷: 둥근 방패 + 가시
+			for k in 10:
+				var d := Vector2.from_angle(k * TAU / 10.0)
+				_ipg([d * 7.0 + d.orthogonal() * 2.4, d * 13.5, d * 7.0 - d.orthogonal() * 2.4], col.lightened(0.15))
+			draw_circle(Vector2.ZERO, 8, K)
+			draw_circle(Vector2.ZERO, 6.5, col)
+			draw_circle(Vector2(-2, -2), 2.5, L)
+		"it_dg":  # 회피 모듈: 날개
+			for sd in [-1.0, 1.0]:
+				for k in 3:
+					var a = sd * (0.4 + k * 0.38)
+					_ipg([Vector2(0, 2), Vector2.from_angle(-PI / 2.0 + a) * (13.0 - k * 2.0) + Vector2(0, 2), Vector2.from_angle(-PI / 2.0 + a + sd * 0.3) * (9.0 - k) + Vector2(0, 2)], Color(col, 1.0 - k * 0.22))
+			draw_circle(Vector2(0, 3), 3, W)
+		"it_ls":  # 흡혈 칩: 칩 + 송곳니 + 피
+			draw_rect(Rect2(-10, -8, 20, 16), K)
+			draw_rect(Rect2(-8.5, -6.5, 17, 13), Color("#3a1420"))
+			for k in 4:
+				draw_rect(Rect2(-7.5 + k * 4.5, -11, 2, 3), Color("#c9a23a"))
+				draw_rect(Rect2(-7.5 + k * 4.5, 8, 2, 3), Color("#c9a23a"))
+			_ipg([Vector2(-5, -6.5), Vector2(-3, 1), Vector2(-1, -6.5)], Color.WHITE)
+			_ipg([Vector2(1, -6.5), Vector2(3, 1), Vector2(5, -6.5)], Color.WHITE)
+			_ipg([Vector2(0, 0), Vector2(2.4, 4), Vector2(0, 6.5), Vector2(-2.4, 4)], col)
+		"it_cdr":  # 냉각기: 회전 팬 + 서리
+			draw_circle(Vector2.ZERO, 11, K)
+			draw_arc(Vector2.ZERO, 10, 0, TAU, 28, col, 1.5, true)
+			for k in 4:
+				var a := k * PI / 2.0 + tm * 3.0
+				_ipg([Vector2.ZERO, Vector2.from_angle(a) * 9.0, Vector2.from_angle(a + 0.7) * 7.0], Color(col, 0.85))
+			draw_circle(Vector2.ZERO, 2.5, W)
+			for k in 6:
+				var d := Vector2.from_angle(k * TAU / 6.0)
+				draw_line(d * 11.5, d * 14.0, L, 1.3)
+		"it_pen":  # 관통 코어: 수정을 꿰뚫는 창
+			_ipg([Vector2(0, -9), Vector2(6, 0), Vector2(0, 9), Vector2(-6, 0)], K)
+			_ipg([Vector2(0, -7.5), Vector2(4.6, 0), Vector2(0, 7.5), Vector2(-4.6, 0)], col)
+			draw_line(Vector2(-13, 8), Vector2(9, -5), Color("#c8ccd8"), 2.2)
+			_ipg([Vector2(13, -7.5), Vector2(6, -6.5), Vector2(10, -1)], Color.WHITE)
+			for k in 3:
+				draw_circle(Vector2(-13, 8) + Vector2(-2, 1) * k, 0.9, Color(col, 0.6))
+		"it_rage":  # 분노 엔진: 피스톤 + 불꽃
+			var f3 := 1.0 + 0.2 * sin(tm * 14.0)
+			_ipg([Vector2(-8, 2), Vector2(-9, -6), Vector2(-5, -3 - 5 * f3), Vector2(-2, -4), Vector2(0, -13 * f3), Vector2(3, -4), Vector2(6, -3 - 6 * f3), Vector2(9, -6), Vector2(8, 2)], col)
+			draw_rect(Rect2(-8, 1, 16, 10), K)
+			draw_rect(Rect2(-6.5, 2.5, 13, 7), Color("#5a5a6a"))
+			draw_rect(Rect2(-2, 3.5 + 1.5 * sin(tm * 14.0), 4, 4), Color("#c8ccd8"))
 		_:
 			draw_circle(Vector2.ZERO, 10, col)
 	draw_set_transform_matrix(bx)
 
+# 롤 상점 아이콘 칸 (네모 틀 + 단계 테두리)
+func item_tile(r: Rect2, id: String, lv: int, sel: bool, dim: bool) -> void:
+	var it: Dictionary = D.ITEMS[id]
+	var col := Color(it.col)
+	var tc: Color = [Color(1, 1, 1, 0.18), Color("#c8d0dc"), Color("#ffcc55"), Color("#d8a8ff")][mini(lv, 3)]
+	box(r.grow(2.0), Color("#05080c"), Color("#ffe9a0") if sel else tc, 3.0 if sel else (2.0 if lv > 0 else 1.0), 6.0)
+	box(r, Color(col.darkened(0.82), 1.0), Color(0, 0, 0, 0), 0.0, 5.0)
+	draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, r.size.y * 0.45)), Color(col, 0.08))
+	item_icon(r.get_center(), id, r.size.x / 30.0)
+	if dim:
+		box(r, Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0.0, 5.0)
+	if lv > 0:
+		for k in lv:
+			var dc := Vector2(r.position.x + 9 + k * 9, r.end.y - 8)
+			_ipg([dc + Vector2(0, -3.5), dc + Vector2(3.5, 0), dc + Vector2(0, 3.5), dc + Vector2(-3.5, 0)], tc)
 # ═════════ 로봇 상세 (게임 스킬 툴팁처럼) ═════════
 func _char_detail(r: Rect2, id: String, t: float) -> void:
 	var C: Dictionary = D.CHARS[id]
