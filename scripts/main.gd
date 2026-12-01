@@ -2867,7 +2867,8 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		wtxt(FM(), r.position.x + 10, r.position.y + 182, C.p, cw - 20, 13, 4, Color(1, 1, 1, 0.72))
 		var effn = {"ad": "공격력", "ap": "마법력", "aspd": "공속", "crit": "치명타", "critd": "치명 피해", "spd": "이속", "hp": "체력", "armor": "방어", "dodge": "회피", "regen": "회복", "cd": "쿨타임", "area": "범위", "onhit": "적중 강화", "weapon": "무기", "rage": "분쇄", "apen": "마법 관통"}
 		var el: Array = (C.eff as Array).map(func(k): return effn.get(k, k))
-		wtxt(F(), r.position.x + 10, r.end.y - 104, "★ 잘 맞는 능력 · " + " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
+		txc("★ 잘 맞는 능력", r.get_center().x, r.end.y - 120, 11, Color("#ffd76a", 0.75), F())
+		wtxt(F(), r.position.x + 10, r.end.y - 102, " · ".join(el), cw - 20, 12, 2, Color("#ffd76a"))
 		var kit: Array = D.KIT[id]
 		for ki in kit.size():
 			var kk: Array = kit[ki]
@@ -2881,7 +2882,7 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 			if str(kk[4]).begins_with("+ 최대 체력"):
 				cs.append(["체 +", Color("#4cd06a")])
 			if cs.is_empty():
-				cs.append(["계수 없음", Color(1, 1, 1, 0.4)])
+				cs.append([str(kk[4]) if str(kk[4]) != "" else "계수 없음", Color(1, 1, 1, 0.5)])
 			var xr: float = r.end.x - 10.0
 			for ci in range(cs.size() - 1, -1, -1):
 				var w: float = F().get_string_size(cs[ci][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
@@ -2889,9 +2890,9 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 				xr -= w + 6.0
 		draw_line(Vector2(r.position.x + 10, r.end.y - 74), Vector2(r.end.x - 10, r.end.y - 74), Color(1, 1, 1, 0.1), 1.0)
 	var C: Dictionary = D.CHARS[sel_char]
-	txc(C.n + " 팁  ·  " + C.tip, vs.x / 2.0, 478, 16, Color(C.col), F())
+	txc("TIP  " + C.tip, vs.x / 2.0, 478, 16, Color(C.col), F())
 	var M: Dictionary = D.LUMI[LS.main]
-	var ltxt: String = ("추천 루미 · " if lumi_rec_on(sel_char) else "내 루미 · ") + M.n + " · " + lumi_find(LS.key)[2][1] + " · " + lumi_find(LS.a)[2][1] + " · " + lumi_find(LS.b)[2][1] + " · " + lumi_find(LS.s)[2][1]
+	var ltxt: String = ("추천 루미" if lumi_rec_on(sel_char) else "내 루미") + "  ·  " + M.n + " — " + lumi_find(LS.key)[2][1] + ", " + lumi_find(LS.a)[2][1] + ", " + lumi_find(LS.b)[2][1] + "  ·  보조 " + lumi_find(LS.s)[2][1]
 	var lw: float = F().get_string_size(ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 497), LS.main, 12.0, Color(M.c))
 	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 497), LS.key, 12.0, Color(M.c))
@@ -2907,8 +2908,10 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		box(mr, Color("#16202c") if on else Color("#0e141c"), Color("#5ad8ff") if on else Color(1, 1, 1, 0.15), 2.0 if on else 1.0, 10.0)
 		txc(mode_name(mds[i]), mr.get_center().x, mr.get_center().y + 6, 16, Color.WHITE if on else Color(1, 1, 1, 0.6), F())
 	var Rr: Dictionary = REC.get(sel_char, {})
-	txc(("무제한: 쓰러질 때까지 버티기 · 시간이 갈수록 계속 강해져요" if mode_min <= 0 else mode_name(mode_min) + " 버티면 승리 · 길수록 천천히 강해져요") + "  ·  최고 " + _mmss(float(Rr.get("best_" + str(mode_min), 0.0))), vs.x / 2.0, 640, 13, Color("#9ae8ff"))
-	txc("★ 잘 맞는 능력은 효과 1.5배 · 대신 증강 카드로 덜 나와요  ·  계수: 공 = 공격력, 마 = 마법력 (0%면 그 능력은 낭비)", vs.x / 2.0, 664, 12, Color(1, 1, 1, 0.45))
+	var bst: float = float(Rr.get("best_" + str(mode_min), 0.0))
+	txc(("쓰러질 때까지 버텨요 · 적은 끝없이 강해져요" if mode_min <= 0 else mode_name(mode_min) + " 버티면 승리 · 판이 길수록 적이 천천히 강해져요") + "   ·   " + D.CHARS[sel_char].n + " 최고 기록 " + (_mmss(bst) if bst > 0.0 else "없음"), vs.x / 2.0, 640, 13, Color("#9ae8ff"))
+	txc("★ 잘 맞는 능력은 효과가 1.5배예요 (대신 증강 카드로는 조금 덜 나와요)", vs.x / 2.0, 664, 12, Color(1, 1, 1, 0.45))
+	txc("공 = 공격력 계수 · 마 = 마법력 계수 · 체 = 최대 체력 비례  ·  계수가 없는 능력은 그 스킬을 세게 하지 못해요", vs.x / 2.0, 684, 12, Color(1, 1, 1, 0.45))
 
 # ═════════ 자동 점검 (--selftest) ═════════
 func _selftest() -> void:
