@@ -3978,7 +3978,8 @@ func _blade_art(sid: String, t: float, al: float) -> void:
 				draw_line(Vector2(-16, y), Vector2(18 - absf(y) * 2.0, y + sin(t * 6.0 + k) * 1.0), Color("#7affd4", al) if k % 2 == 0 else Color("#c08cff", al), 2.2)
 		"k4":
 			# 번개 칼날
-			draw_colored_polygon(PackedVector2Array([Vector2(-16, 2), Vector2(-2, -3), Vector2(0, 1), Vector2(18, -4), Vector2(4, 4), Vector2(2, 0)]), Color("#ffe14a", al))
+			draw_colored_polygon(PackedVector2Array([Vector2(-16, 3), Vector2(-1, -3), Vector2(1, 1.5)]), Color("#ffe14a", al))
+			draw_colored_polygon(PackedVector2Array([Vector2(-1, -1.5), Vector2(18, -4), Vector2(3, 3)]), Color("#ffe14a", al))
 			draw_polyline(PackedVector2Array([Vector2(-16, 2), Vector2(-2, -3), Vector2(0, 1), Vector2(18, -4)]), Color(1, 1, 1, al), 1.2)
 		"k7":
 			# 황금 검: 보석 박힌 금빛 칼날
