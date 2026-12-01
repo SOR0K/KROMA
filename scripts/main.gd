@@ -181,8 +181,14 @@ func _ready() -> void:
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
+	_wipe_once()
 	_load_rec()
 	_run_peek()
+	acc = load("res://scripts/account.gd").new()
+	acc.g = self
+	add_child(acc)
+	if not OS.get_cmdline_user_args().has("--selftest"):
+		acc.boot()
 	if OS.get_cmdline_user_args().has("--selftest"):
 		selftest = true
 		call_deferred("_selftest")
@@ -2138,12 +2144,224 @@ func _end(win: bool) -> void:
 	_meta_end()
 	_save_rec()
 
+# 전체 초기화 (한 번만 · 버전 표시 파일이 없으면 모든 기록을 지워요)
+const WIPE_FLAG = "user://kroma_wipe2.flag"
+func _wipe_once() -> void:
+	if OS.get_cmdline_user_args().has("--selftest") or FileAccess.file_exists(WIPE_FLAG):
+		return
+	for pth in [SAVE_P, RUN_P, "user://kroma_fb.dat"]:
+		if FileAccess.file_exists(pth):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+	var f = FileAccess.open(WIPE_FLAG, FileAccess.WRITE)
+	if f != null:
+		f.store_string("1")
+
+# ═════════ 계정 (로그인 · 클라우드 저장) ═════════
+var acc = null
+var acc_toast = ""
+var acc_toast_t = -99.0
+var LE = {}
+var le_used = {}
+
+func acc_note(t: String) -> void:
+	acc_toast = t
+	acc_toast_t = Time.get_ticks_msec() * 0.001
+
+func acc_done(t: String) -> void:
+	acc_note(t)
+	if scene == "lobby" and lpage == "login":
+		lpage = "main"
+		if not REC.get("tut_done", false) and not selftest:
+			_tut_start()
+
+func acc_open() -> void:
+	if scene == "lobby":
+		lpage = "login"
+
+# 서버 기록으로 바꾸기
+func cloud_apply(v: Dictionary) -> void:
+	REC = v
+	_rec_apply()
+	var f = FileAccess.open(SAVE_P, FileAccess.WRITE)
+	if f != null:
+		f.store_var(REC)
+
+func _le(key: String, r: Rect2, ph: String, secret: bool = false) -> LineEdit:
+	if not LE.has(key):
+		var cl = CanvasLayer.new()
+		cl.layer = 6
+		add_child(cl)
+		var e = LineEdit.new()
+		e.placeholder_text = ph
+		e.secret = secret
+		e.add_theme_font_override("font", F())
+		e.add_theme_font_size_override("font_size", 18)
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = Color("#0e161e")
+		sb.border_color = Color("#5af0ff", 0.5)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 14
+		e.add_theme_stylebox_override("normal", sb)
+		e.add_theme_stylebox_override("focus", sb)
+		if key == "em":
+			e.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+		elif secret:
+			e.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PASSWORD
+		cl.add_child(e)
+		LE[key] = e
+	var le: LineEdit = LE[key]
+	le.position = r.position
+	le.size = r.size
+	le.visible = true
+	le_used[key] = true
+	return le
+
+func _le_hide() -> void:
+	for k in LE:
+		if not le_used.has(k) and LE[k].visible:
+			LE[k].visible = false
+			LE[k].release_focus()
+	le_used = {}
+
+func _lev(k: String) -> String:
+	return (LE[k] as LineEdit).text.strip_edges() if LE.has(k) else ""
+
+func _acc_press(k: String) -> void:
+	if acc == null or (acc.msg.ends_with("…") and k in ["go", "vchk", "nick"]):
+		return
+	match k:
+		"tab_login":
+			acc.mode = "login"
+			acc.msg = ""
+		"tab_create":
+			acc.mode = "create"
+			acc.msg = ""
+		"go":
+			if acc.mode == "create":
+				acc.do_create(_lev("em"), (LE.pw as LineEdit).text, (LE.pw2 as LineEdit).text if LE.has("pw2") else "")
+			else:
+				acc.do_login(_lev("em"), (LE.pw as LineEdit).text if LE.has("pw") else "")
+		"reset":
+			acc.do_reset(_lev("em"))
+		"vchk":
+			acc.do_vchk()
+		"vsend":
+			acc.do_vsend()
+		"nick":
+			acc.do_nick(_lev("nick"))
+		"out":
+			await acc.logout()
+			REC = {"own_skin": [], "own_theme": []}
+			_rec_apply()
+			_save_rec()
+			lpage = "login"
+		"guest":
+			REC.guest = true
+			_save_rec()
+			acc.mode = ""
+			acc.msg = ""
+			lpage = "main"
+			if not REC.get("tut_done", false):
+				_tut_start()
+		"panel":
+			acc.mode = "panel" if acc.logged_in() else "login"
+			acc.msg = ""
+			lpage = "login"
+		"close":
+			acc.mode = ""
+			acc.msg = ""
+			lpage = "main"
+		"save":
+			acc.msg = "저장 중…"
+			await acc.push(true)
+			acc.msg = "저장했어요" if acc.state == "ok" else "저장 실패 · 나중에 다시 해요"
+		"preset":
+			acc.do_reset(str(acc.ses.get("email", "")))
+
+func _lobby_login(vs: Vector2, t: float) -> void:
+	var pr = Rect2(vs.x / 2.0 - 260, maxf(20.0, vs.y / 2.0 - 260.0), 520, minf(vs.y - 40.0, 520))
+	box(pr, Color("#0c131b", 0.96), Color("#5af0ff", 0.35), 1.5, 18.0)
+	txc("KROMA", pr.get_center().x, pr.position.y + 62, 46, Color("#e6f6ff"), FT())
+	var cx = pr.get_center().x
+	var y = pr.position.y + 100
+	var m: String = acc.mode if acc.mode != "" else ("panel" if acc.logged_in() else "login")
+	var fw = Rect2(cx - 200, 0, 400, 48)
+	match m:
+		"login", "create":
+			for i in 2:
+				var tr = Rect2(cx - 200 + i * 204, y, 196, 42)
+				var on: bool = (m == "login") == (i == 0)
+				btns.append([tr, "acc_tab_" + ["login", "create"][i]])
+				box(tr, Color("#16202c") if on else Color("#0e141c"), Color("#5af0ff") if on else Color(1, 1, 1, 0.12), 2.0 if on else 1.0, 10.0)
+				txc(["로그인", "회원가입"][i], tr.get_center().x, tr.get_center().y + 7, 17, Color.WHITE if on else Color(1, 1, 1, 0.55), F())
+			y += 62
+			_le("em", Rect2(cx - 200, y, 400, 48), "이메일")
+			y += 58
+			_le("pw", Rect2(cx - 200, y, 400, 48), "비밀번호 (6자 이상)", true)
+			y += 58
+			if m == "create":
+				_le("pw2", Rect2(cx - 200, y, 400, 48), "비밀번호 확인", true)
+				y += 58
+			button(Rect2(cx - 200, y + 6, 400, 54), "acc_go", "로그인" if m == "login" else "가입하고 인증 메일 받기", true, 20)
+			y += 74
+			if m == "login":
+				btns.append([Rect2(cx - 200, y, 400, 26), "acc_reset"])
+				txc("비밀번호를 잊었어요", cx, y + 18, 14, Color("#9ae8ff"), F())
+				y += 34
+				txc("SOROK 계정으로도 로그인할 수 있어요", cx, y + 14, 12, Color(1, 1, 1, 0.45), FM())
+				y += 28
+		"verify":
+			txc("인증 메일을 보냈어요", cx, y + 20, 22, Color("#ffe9a0"), FT())
+			txc(str(acc.ses.get("email", "")) if acc.ses != null else "", cx, y + 50, 15, Color(1, 1, 1, 0.7), F())
+			txc("메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요 (스팸함도 확인)", cx, y + 78, 13, Color(1, 1, 1, 0.55), FM())
+			y += 100
+			button(Rect2(cx - 200, y, 400, 54), "acc_vchk", "인증했어요", true, 20)
+			y += 64
+			button(Rect2(cx - 200, y, 196, 46), "acc_vsend", "메일 다시 받기", false, 16)
+			button(Rect2(cx + 4, y, 196, 46), "acc_out", "다른 계정", false, 16)
+			y += 60
+		"nick":
+			txc("닉네임을 정해 주세요", cx, y + 20, 22, Color("#ffe9a0"), FT())
+			txc("2~12자 · 나중에 다른 플레이어에게 보여요", cx, y + 46, 13, Color(1, 1, 1, 0.55), FM())
+			y += 66
+			_le("nick", Rect2(cx - 200, y, 400, 48), "닉네임")
+			y += 60
+			button(Rect2(cx - 200, y, 400, 54), "acc_nick", "시작하기", true, 20)
+			y += 70
+		"panel":
+			txc(str(acc.ses.get("nick", "")), cx, y + 26, 28, Color("#ffe9a0"), FT())
+			txc(str(acc.ses.get("email", "")), cx, y + 54, 14, Color(1, 1, 1, 0.6), F())
+			var stt: String = {"ok": "서버에 저장됨", "sync": "저장 중…", "off": "오프라인 · 연결되면 저장돼요", "err": "저장 실패"}.get(acc.state, "연결 중…")
+			txc(stt, cx, y + 80, 14, Color("#8be28b") if acc.state == "ok" else Color("#ffb07a"), F())
+			y += 104
+			button(Rect2(cx - 200, y, 400, 52), "acc_save", "지금 저장", true, 18)
+			y += 62
+			button(Rect2(cx - 200, y, 400, 48), "acc_preset", "비밀번호 재설정 메일 받기", false, 16)
+			y += 58
+			button(Rect2(cx - 200, y, 400, 48), "acc_out", "로그아웃", false, 16)
+			y += 58
+	if acc.msg != "":
+		wtxt(FM(), cx - 220, y + 14, acc.msg, 440, 14, 3, Color("#ffd0a0"))
+		y += 40
+	if m == "panel" or (acc.logged_in() and m != "verify"):
+		button(Rect2(cx - 100, pr.end.y - 62, 200, 44), "acc_close", "닫기", false, 16)
+	elif m != "nick":
+		btns.append([Rect2(cx - 160, pr.end.y - 52, 320, 34), "acc_guest"])
+		txc("로그인 없이 하기 (기록은 이 기기에만)", cx, pr.end.y - 30, 14, Color(1, 1, 1, 0.5), F())
+
 func _load_rec() -> void:
 	if FileAccess.file_exists(SAVE_P):
 		var f = FileAccess.open(SAVE_P, FileAccess.READ)
 		var v = f.get_var()
 		if v is Dictionary:
 			REC = v
+			_rec_apply()
+	_lumi_for_char()
+
+func _rec_apply() -> void:
+	if true:
+		if true:
 			inf_gold = bool(REC.get("inf_gold", false))
 			dmg_nums = bool(REC.get("dmg_nums", true))
 			vib_on = bool(REC.get("vib", true))
@@ -2225,6 +2443,8 @@ func _save_rec() -> void:
 	var f = FileAccess.open(SAVE_P, FileAccess.WRITE)
 	if f != null:
 		f.store_var(REC)
+	if acc != null:
+		acc.mark()
 
 # ═════════ 입력 ═════════
 func _input_move() -> void:
@@ -2488,12 +2708,18 @@ func _press(id: String) -> void:
 		einfo_t = 10
 	elif id.begins_with("eit_"):
 		einfo_t = int(id.substr(4))
+	elif id.begins_with("acc_"):
+		_acc_press(id.substr(4))
 	elif id == "intro_next":
 		var it = Time.get_ticks_msec() * 0.001 - intro_t0
 		if it >= INTRO_LOGO + 2.0:
-			lpage = "main"
-			if not REC.get("tut_done", false) and not selftest:
-				_tut_start()
+			if acc != null and not acc.logged_in() and not REC.get("guest", false) and not selftest:
+				acc.mode = "login" if acc.ses == null or acc.ses.get("ev", false) else "verify"
+				lpage = "login"
+			else:
+				lpage = "main"
+				if not REC.get("tut_done", false) and not selftest:
+					_tut_start()
 	elif id == "to_main":
 		lpage = "main"
 	elif id.begins_with("tab_"):
@@ -2716,6 +2942,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if scene == "game":
 			_run_save()
+		if acc != null and acc.logged_in():
+			acc.push(true)
 
 # ═════════ 판 저장 · 이어하기 (적 · 탄환은 저장 안 함 · 보스 · 엘리트는 다시 나타남) ═════════
 const RUN_KEYS = ["T", "ST", "W", "WS", "SL", "OH", "CA", "LU", "INV", "lvl", "xp", "kills", "gold", "pend", "cards", "card_title", "rerolls", "taken",
@@ -4547,6 +4775,9 @@ func _sfx(n: String, db: float = 0.0, gap: float = 0.0) -> void:
 
 func _process(_dt: float) -> void:
 	_music_tick(_dt)
+	if acc != null:
+		acc.tick(_dt)
+	_le_hide()
 	_shop_search(get_viewport_rect().size, scene == "game" and shop_open)
 	if shake > 0.0 and cam != null:
 		shake = maxf(0.0, shake - _dt * 1.2)
@@ -5890,6 +6121,13 @@ func _lobby(vs: Vector2) -> void:
 		var x = fmod(i * 97.0 + t * (4.0 + i % 5), vs.x)
 		var y = fmod(i * 211.0, vs.y)
 		draw_circle(Vector2(x, y), 1.0 + (i % 3) * 0.5, Color(1, 1, 1, 0.25 + 0.45 * absf(sin(t * 1.5 + i))))
+	if lpage == "login":
+		_lobby_login(vs, t)
+	if Time.get_ticks_msec() * 0.001 - acc_toast_t < 3.0 and lpage != "intro":
+		var ta = clampf(3.0 - (Time.get_ticks_msec() * 0.001 - acc_toast_t), 0.0, 1.0)
+		var tr = Rect2(vs.x / 2.0 - 240, 14, 480, 40)
+		box(tr, Color(0.05, 0.1, 0.12, 0.92 * ta), Color(0.35, 0.94, 1.0, 0.5 * ta), 1.5, 12.0)
+		txc(acc_toast, tr.get_center().x, tr.get_center().y + 6, 16, Color(0.75, 1.0, 1.0, ta), F())
 	match lpage:
 		"main": _lobby_main(vs, t)
 		"lumi": _lobby_lumi(vs)
@@ -5937,6 +6175,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 	button(Rect2(vs.x / 2.0 - 230, vs.y * 0.66 + 118, 220, 48), "to_skin", "스킨" + ("  ·  " + SKN().n if skin_id != "" else ""), false, 16)
 	button(Rect2(vs.x / 2.0 + 10, vs.y * 0.66 + 118, 220, 48), "to_theme", "테마  ·  " + TH().n, false, 16)
 	button(Rect2(vs.x - 140, 20, 120, 44), "set_open", "설정")
+	button(Rect2(vs.x - 270, 20, 120, 44), "acc_panel", str(acc.ses.get("nick", "계정")) if (acc != null and acc.logged_in()) else "로그인", false, 15)
 	_upd_ui(vs)
 	if inf_gold:
 		txc("테스트 모드 켜짐", vs.x - 80, 82, 12, Color("#ff8a6a"), F())
