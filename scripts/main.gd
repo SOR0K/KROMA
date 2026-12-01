@@ -546,10 +546,12 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	if src == "atk" or src == "w" or src == "p":
 		if syn_n("fire") >= 3:
 			e.burn = maxf(e.burn, 3.0)
+			_sfx("burn", -12.0, 0.3)
 		if syn_n("ice") >= 3:
 			e.slow = maxf(e.slow, 1.5)
 		if syn_n("ice") >= 5 and rng.randf() < 0.1:
 			e.frz = 1.2
+			_sfx("freeze", -8.0, 0.25)
 		if syn_n("bolt") >= 3 and rng.randf() < 0.25:
 			var o = null
 			for q in near(e.p, 150.0):
@@ -558,6 +560,7 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 					break
 			if o != null:
 				FX.append({"k": "zap", "a": e.p, "b": o.p, "t": 0.18})
+				_shock(o)
 				hurt(o, d * 0.5, "syn")
 	if cr:
 		TXT.append({"p": e.p + Vector2(0, -20), "s": str(int(round(d))) + "!", "t": 0.7, "c": Color("#ffe14a"), "z": 18})
@@ -697,12 +700,18 @@ func _whirl() -> void:
 
 func _whirl_hit(r: float) -> void:
 	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0) * (2.0 if CA.has("X_g") else 1.0)
+	var sn := false
 	for q in near(P.p, r):
 		hurt(q, dm, "p")
 		q.kb = ((q.p as Vector2) - P.p).normalized() * 420.0
+		q.stun = maxf(float(q.get("stun", 0.0)), 0.25 if q.t == "boss" else 0.9)
+		sn = true
 		q.slow = maxf(q.slow, 2.0)
 		if CA.has("g_stun"):
 			q.frz = maxf(q.frz, 1.0)
+			_sfx("freeze", -8.0, 0.25)
+	if sn:
+		_sfx("stun", -6.0, 0.2)
 	if CA.has("g_heal"):
 		heal(P.mh * 0.08)
 
@@ -783,6 +792,14 @@ func _enemies(dt: float) -> void:
 				continue
 		if e.frz > 0.0:
 			e.frz -= dt
+			continue
+		if float(e.get("shk", 0.0)) > 0.0:
+			e.shk = float(e.shk) - dt
+		if float(e.get("stun", 0.0)) > 0.0:
+			e.stun = float(e.stun) - dt
+			if e.kb.length() > 5.0:
+				e.p += e.kb * dt
+				e.kb *= pow(0.02, dt)
 			continue
 		e.slow = maxf(0.0, e.slow - dt)
 		var sp: float = e.sp * (0.6 if e.slow > 0.0 else 1.0) * tslow
@@ -923,6 +940,7 @@ func _basic(dt: float) -> void:
 		var L = near(tg.p, 220.0)
 		for i in mini(3, L.size()):
 			FX.append({"k": "zap", "a": tg.p, "b": L[i].p, "t": 0.2})
+			_shock(L[i])
 			hurt(L[i], dmg * 0.6, "syn")
 	if OH.has("o_home") and P.acnt % [4, 3, 2][int(OH.o_home) - 1] == 0:
 		_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, dmg * 0.7 * eff("onhit"), {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": 40.0})
@@ -937,6 +955,7 @@ func _onhit(e: Dictionary, dmg: float) -> void:
 		for q in near(e.p, 160.0):
 			if not is_same(q, e) and n < 2:
 				FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.2})
+				_shock(q)
 				hurt(q, dmg * 0.6, "syn")
 				n += 1
 	if OH.has("o_burn"):
@@ -989,6 +1008,7 @@ func _weapons(dt: float) -> void:
 						if tg == null:
 							break
 						FX.append({"k": "zap", "a": from, "b": tg.p, "t": 0.2})
+						_shock(tg)
 						hitn[tg.id] = true
 						hurt(tg, (12.0 + 5.0 * L) * dm)
 						from = tg.p
@@ -1767,6 +1787,7 @@ func step(dt: float) -> void:
 			L.shuffle()
 			for i in mini(10, L.size()):
 				FX.append({"k": "strike", "p": L[i].p, "t": 0.35})
+				_shock(L[i])
 				hurt(L[i], 40.0 * dmg_ap() * (1.0 + T / 300.0), "syn")
 	if CA.has("L_nova"):
 		nova_t -= dt
@@ -2574,6 +2595,7 @@ func _ovl_powers(dt: float) -> void:
 			L.shuffle()
 			for i in mini(4, L.size()):
 				FX.append({"k": "strike", "p": L[i].p, "t": 0.35})
+				_shock(L[i])
 				hurt(L[i], 35.0 * pw, "syn")
 	if CA.has("X_time"):
 		tstop_t -= dt
@@ -3657,6 +3679,50 @@ func _awake_on(n: int) -> void:
 	_sfx("awaken", -2.0)
 	_vib(180)
 
+# ═════════ 상태 이상: 감전 · 기절 · 얼음 · 화상 ═════════
+func _shock(e) -> void:
+	if e == null:
+		return
+	e.shk = 0.7
+	_sfx("zap", -9.0, 0.09)
+
+func _status_fx(e: Dictionary, p: Vector2, r: float, t: float, lod: bool) -> void:
+	var sid: int = int(e.id)
+	if float(e.get("shk", 0.0)) > 0.0:
+		var k: float = minf(1.0, float(e.shk) / 0.7)
+		if int(t * 20.0 + sid) % 3 == 0:
+			draw_circle(p, r * 1.1, Color(1.0, 0.95, 0.45, 0.22 * k))
+		var n := 2 if lod else 4
+		for j in n:
+			var a0 := float((int(t * 30.0) * 13 + sid * 7 + j * 41) % 628) / 100.0
+			var q := p + Vector2.from_angle(a0) * r * 0.9
+			var zz := PackedVector2Array([q])
+			for m in 3:
+				q += Vector2.from_angle(a0 + (float((sid + m * 5 + int(t * 30.0)) % 5) - 2.0) * 0.7) * r * 0.35
+				zz.append(q)
+			draw_polyline(zz, Color(1.0, 0.9, 0.3, 0.5 * k), 5.0 if not lod else 3.0)
+			draw_polyline(zz, Color(1.0, 1.0, 0.85, k), 2.0 if not lod else 1.5)
+	if float(e.get("stun", 0.0)) > 0.0:
+		var hy := p + Vector2(0, -r - 20.0)
+		if not lod:
+			draw_arc(hy, maxf(14.0, r * 0.7), 0, TAU, 24, Color(1.0, 0.95, 0.6, 0.35), 1.5)
+		for j in (2 if lod else 3):
+			var a := t * 6.0 + j * TAU / 3.0
+			var sp := hy + Vector2(cos(a) * maxf(14.0, r * 0.7), sin(a) * 5.0)
+			var sz := 7.0 if not lod else 5.0
+			draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -sz), sp + Vector2(sz * 0.3, -sz * 0.3), sp + Vector2(sz, 0), sp + Vector2(sz * 0.3, sz * 0.3), sp + Vector2(0, sz), sp + Vector2(-sz * 0.3, sz * 0.3), sp + Vector2(-sz, 0), sp + Vector2(-sz * 0.3, -sz * 0.3)]), Color("#ffe14a"))
+	if e.frz > 0.0 and not lod:
+		for j in 4:
+			var a := j * TAU / 4.0 + 0.4
+			var c := p + Vector2.from_angle(a) * r * 0.85
+			draw_colored_polygon(PackedVector2Array([c + Vector2.from_angle(a) * r * 0.45, c + Vector2.from_angle(a + 1.9) * r * 0.2, c + Vector2.from_angle(a - 1.9) * r * 0.2]), Color(0.85, 0.97, 1.0, 0.85))
+	if e.burn > 0.0 and not lod:
+		for j in 3:
+			var fx := p + Vector2((j - 1) * r * 0.5, -r * 0.3)
+			var fh := r * (0.8 + 0.35 * sin(t * 12.0 + j * 2.0 + sid))
+			draw_colored_polygon(PackedVector2Array([fx + Vector2(-r * 0.25, 0), fx + Vector2(0, -fh), fx + Vector2(r * 0.25, 0)]), Color(1.0, 0.45, 0.1, 0.85))
+			draw_colored_polygon(PackedVector2Array([fx + Vector2(-r * 0.12, 0), fx + Vector2(0, -fh * 0.55), fx + Vector2(r * 0.12, 0)]), Color(1.0, 0.9, 0.4, 0.9))
+
 # ═════════ 진동 (폰) ═════════
 func _vib(ms: int) -> void:
 	if vib_on and touch_ui and not selftest:
@@ -3680,7 +3746,7 @@ func _audio_init() -> void:
 		var sp := AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
@@ -4002,6 +4068,7 @@ func _world(vs: Vector2) -> void:
 			draw_circle(p + fa * r * 0.42 - fa.orthogonal() * r * 0.3, r * 0.17, ec)
 			var lbw: float = maxf(20.0, r * 2.0)
 			draw_rect(Rect2(p.x - lbw / 2.0, p.y - r - 8.0, lbw * clampf(e.hp / e.mh, 0.0, 1.0), 3.0), Color("#ff8a7a"))
+			_status_fx(e, p, r, tmn, true)
 			continue
 		if gfx > 0:
 			draw_colored_polygon(_ell(p + Vector2(0, r * 0.8), r, r * 0.35, 10), Color(0, 0, 0, 0.25))
@@ -4018,6 +4085,7 @@ func _world(vs: Vector2) -> void:
 				draw_line(p, p + dd * 700.0, Color(1.0, 0.25, 0.2, 0.15 + 0.2 * (1.0 - e.dwu / 0.7)), r * 0.9)
 				draw_line(p, p + dd * 700.0, Color(1.0, 0.4, 0.3, 0.6), 2.0)
 		enemy_art(p, e.t, r, col, ea, THd, tmn, int(e.id))
+		_status_fx(e, p, r, tmn, false)
 		if e.get("agg", false):
 			for sd in [-1.0, 1.0]:
 				var ep: Vector2 = p + Vector2.from_angle(ea) * r * 0.45 + Vector2.from_angle(ea + PI / 2.0) * r * 0.28 * sd

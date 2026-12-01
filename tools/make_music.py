@@ -348,6 +348,21 @@ def sfx():
     for i, m in enumerate([67, 63, 60, 55]):
         y = inst('brass', mtof(m), 0.35 if i < 3 else 1.0) * 3; s = int(i * 0.22 * SR); x[s:s + len(y)] += y[:len(x) - s]
     sfx_save('lose', x, 0.75)
+    # 감전: 지직거리는 전기
+    n = int(0.22 * SR); tt = np.arange(n) / SR
+    buzz = np.sign(np.sin(2 * np.pi * 95 * tt)) * (rng.random(n) < 0.35)
+    sfx_save('zap', (hp(noise(n), 2500) * 0.6 + buzz * 0.5) * env(n, 14) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 37 * tt))), 0.55)
+    # 기절: 띠용 + 작은 종
+    n = int(0.45 * SR); tt = np.arange(n) / SR
+    x = np.sin(2 * np.pi * np.cumsum(300 + 120 * np.sin(2 * np.pi * 9 * tt) * np.exp(-tt * 3)) / SR) * env(n, 6)
+    x[:len(inst('bell', mtof(96), 0.2))] += inst('bell', mtof(96), 0.2)[:n] * 2
+    sfx_save('stun', x, 0.6)
+    # 얼음: 쨍 하고 금 가는 소리
+    n = int(0.35 * SR)
+    sfx_save('freeze', hp(noise(n), 5000) * env(n, 25) * 0.6 + inst('bell', mtof(100), 0.2)[:n] * 1.5 + wav('sin', 2600, n) * env(n, 30) * 0.3, 0.55)
+    # 화상: 화르륵
+    n = int(0.4 * SR); tt = np.arange(n) / SR
+    sfx_save('burn', bp(noise(n), 300, 2500) * np.sin(np.pi * tt / 0.4) * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * tt)), 0.5)
     n = int(0.5 * SR); t = np.arange(n) / SR; sfx_save('mine', np.sin(2 * np.pi * np.cumsum(400 + 900 * t) / SR) * env(n, 6) * 0.6 + inst('bell', mtof(84), 0.3)[:n], 0.7)
 
 if __name__ == '__main__':
