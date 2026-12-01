@@ -86,6 +86,8 @@ var bx = Transform2D.IDENTITY
 
 # ── 기록 · 루미 ──
 var REC = {}
+var intro_fake := -1.0
+var intro_t0 := 0.0
 var magf := 1.0
 var mode_min := 20
 var lumi_view := false
@@ -119,6 +121,8 @@ func _ready() -> void:
 		call_deferred("_selftest")
 	else:
 		_check_update()
+		lpage = "intro"
+		intro_t0 = Time.get_ticks_msec() * 0.001
 
 # ═════════ 판 시작 ═════════
 func start(ch: String) -> void:
@@ -1645,6 +1649,9 @@ func auto_shop() -> void:
 			return
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and scene == "lobby" and lpage == "intro":
+		_press("intro_next")
+		return
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var k: int = ev.keycode
 		if scene == "game" and not cards.is_empty() and k >= KEY_1 and k <= KEY_3:
@@ -1660,7 +1667,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				paused = not paused
 			return
 		if scene == "lobby" and (k == KEY_ENTER or k == KEY_SPACE):
-			_press({"main": "play", "char": "to_lumi", "lumi": "go", "skin": "to_main", "theme": "to_main"}[lpage])
+			_press({"main": "play", "char": "to_lumi", "lumi": "go", "skin": "to_main", "theme": "to_main", "intro": "intro_next"}[lpage])
 			return
 		if scene == "end" and (k == KEY_ENTER or k == KEY_SPACE):
 			start(P.ch)
@@ -1763,6 +1770,14 @@ func _press(id: String) -> void:
 		einfo_open = false
 	elif id.begins_with("eit_"):
 		einfo_t = int(id.substr(4))
+	elif id == "intro_next":
+		var it := Time.get_ticks_msec() * 0.001 - intro_t0
+		if it < INTRO_LOGO:
+			intro_t0 -= INTRO_LOGO - it
+		elif it < INTRO_LOGO + 1.6:
+			intro_t0 -= INTRO_LOGO + 1.6 - it
+		else:
+			lpage = "main"
 	elif id == "to_main":
 		lpage = "main"
 	elif id == "go":
@@ -2640,6 +2655,9 @@ func _pause_ui(vs: Vector2) -> void:
 
 # ═════════ 로비: 메인 → 루미 → 로봇 → 출격 ═════════
 func _lobby(vs: Vector2) -> void:
+	if lpage == "intro":
+		_intro(vs)
+		return
 	draw_rect(Rect2(Vector2.ZERO, vs), Color("#05070d"))
 	var t = Time.get_ticks_msec() / 1000.0
 	for i in 140:
@@ -5136,3 +5154,119 @@ func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color) -> flo
 		draw_string(tk[2], Vector2(cx, cy), tk[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, tk[1])
 		cx += tw + sp
 	return cy - y + lh
+
+# ═════════ 인트로 (소로마 게임즈 로고 → 크로마 타이틀) ═════════
+const INTRO_LOGO := 2.4
+func _intro(vs: Vector2) -> void:
+	var t := Time.get_ticks_msec() * 0.001 - intro_t0
+	if intro_fake >= 0.0:
+		t = intro_fake
+	btns.append([Rect2(Vector2.ZERO, vs), "intro_next"])
+	draw_rect(Rect2(Vector2.ZERO, vs), Color("#030408"))
+	if t < INTRO_LOGO:
+		_intro_logo(vs, t)
+		return
+	_intro_title(vs, t - INTRO_LOGO, (t + 50.0) if intro_fake >= 0.0 else Time.get_ticks_msec() * 0.001)
+
+func _intro_logo(vs: Vector2, t: float) -> void:
+	var a := clampf(t / 0.5, 0.0, 1.0) * clampf((INTRO_LOGO - t) / 0.45, 0.0, 1.0)
+	for L in 10:
+		draw_circle(vs / 2.0 + Vector2(0, -40), 220.0 - L * 20.0, Color(0.35, 0.94, 1.0, 0.006 * a))
+	draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(1.9, 1.9), 0.0, vs / 2.0 + Vector2(0, -70)))
+	var c := Vector2.ZERO
+	# 산(kro) + 바다(ma) 문양
+	var pr := clampf(t / 1.1, 0.0, 1.0)
+	var mt := PackedVector2Array([c + Vector2(-46, 18), c + Vector2(-14, -34), c + Vector2(4, -10), c + Vector2(16, -24), c + Vector2(46, 18)])
+	draw_colored_polygon(mt, Color(0.35, 0.94, 1.0, 0.16 * a))
+	var n := int(1 + pr * 4.0)
+	draw_polyline(mt.slice(0, mini(5, n + 1)), Color(0.35, 0.94, 1.0, a), 4.0, true)
+	var wv := PackedVector2Array()
+	for k in int(40 * pr) + 2:
+		var x := -70.0 + k * 3.5
+		wv.append(c + Vector2(x, 34 + sin(x * 0.12 + t * 4.0) * 5.0))
+	draw_polyline(wv, Color(1.0, 0.35, 0.85, a), 4.0, true)
+	draw_set_transform_matrix(bx)
+	var g := Color(1, 1, 1, a)
+	var sp := clampf((t - 0.5) / 0.6, 0.0, 1.0)
+	txc("SOROMA GAMES", vs.x / 2.0, vs.y / 2.0 + 60, 40, Color(1, 1, 1, a * sp), FT())
+	txc("소로마 게임즈", vs.x / 2.0, vs.y / 2.0 + 94, 16, Color(1, 1, 1, 0.55 * a * sp), F())
+
+func _intro_title(vs: Vector2, t: float, tm: float) -> void:
+	var fade := clampf(t / 0.6, 0.0, 1.0)
+	# 별 · 성운
+	for i in 180:
+		var x := fposmod(i * 97.0 - tm * (3.0 + i % 4), vs.x)
+		var y := fposmod(i * 211.0, vs.y)
+		draw_circle(Vector2(x, y), 0.8 + (i % 3) * 0.5, Color(1, 1, 1, (0.2 + 0.5 * absf(sin(tm * 1.3 + i))) * fade))
+	# 부드러운 성운 (겹겹이 옅은 원)
+	for k in 4:
+		var nc := Vector2(vs.x * (0.18 + 0.22 * k), vs.y * (0.28 + 0.12 * sin(k * 2.0 + tm * 0.1)))
+		var ncol: Color = Color("#5af0ff") if k % 2 == 0 else Color("#ff5ad8")
+		for L in 14:
+			draw_circle(nc, (260.0 - L * 17.0) * (1.0 + 0.05 * sin(tm * 0.4 + k)), Color(ncol, 0.006 * fade))
+	# 크로마 행성 (아래쪽 지평선)
+	var pc := Vector2(vs.x / 2.0, vs.y + vs.x * 0.62)
+	var pr := vs.x * 0.78
+	draw_circle(pc, pr + 40.0, Color(0.35, 0.94, 1.0, 0.05 * fade))
+	draw_circle(pc, pr + 14.0, Color(0.35, 0.94, 1.0, 0.1 * fade))
+	draw_circle(pc, pr, Color(0.06, 0.12, 0.14, fade))
+	draw_arc(pc, pr, PI * 1.25, PI * 1.75, 120, Color(0.35, 0.94, 1.0, 0.55 * fade), 3.0, true)
+	for k in 26:
+		var ang := PI * 1.28 + k * (PI * 0.44 / 25.0)
+		var base := pc + Vector2.from_angle(ang) * pr
+		var up := Vector2.from_angle(ang)
+		var h := 14.0 + float((k * 37) % 23)
+		var gl := 0.5 + 0.5 * sin(tm * 2.0 + k)
+		var cc: Color = Color("#5af0ff") if k % 3 else Color("#ff5ad8")
+		draw_colored_polygon(PackedVector2Array([base - up.orthogonal() * 5.0, base + up * h, base + up.orthogonal() * 5.0]), Color(cc, (0.35 + 0.4 * gl) * fade))
+	# 타이틀 뒤 은은한 빛
+	for L in 12:
+		draw_circle(Vector2(vs.x / 2.0, vs.y * 0.33), 300.0 - L * 22.0, Color(0.35, 0.94, 1.0, 0.007 * clampf((t - 0.5) / 1.0, 0.0, 1.0)))
+	# 로봇 편대가 날아들어요
+	var order: Array = D.CHAR_ORDER
+	for i in order.size():
+		var q := clampf((t - 0.2 - i * 0.12) / 1.3, 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - q, 3.0)
+		var tgt := Vector2(vs.x / 2.0 + (i - 2) * 120.0, vs.y * 0.68 + absf(i - 2) * 16.0)
+		var st := Vector2(vs.x / 2.0 + (i - 2) * 420.0, vs.y + 120.0)
+		var pp := st.lerp(tgt, e) + Vector2(0, sin(tm * 2.0 + i) * 5.0 * e)
+		if q > 0.0:
+			for k in 4:
+				draw_line(pp + Vector2(0, 20 + k * 9), pp + Vector2(0, 30 + k * 9), Color(Color(D.CHARS[order[i]].col), 0.35 * (1.0 - k * 0.22)), 3.0)
+			bot_art(pp, order[i], -PI / 2.0, 2.0, Color(D.CHARS[order[i]].col))
+	# 타이틀 글자가 하나씩 떨어져요
+	var word := "KROMA"
+	var fs := 128
+	var total := FT().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x0 := vs.x / 2.0 - total / 2.0
+	var ty := vs.y * 0.36
+	var glow := Color(0.35, 0.94, 1.0, 0.0)
+	for i in word.length():
+		var ch := word[i]
+		var cw := FT().get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var q := clampf((t - 0.5 - i * 0.12) / 0.45, 0.0, 1.0)
+		if q <= 0.0:
+			x0 += cw
+			continue
+		var bounce := 1.0 - pow(1.0 - q, 3.0)
+		var yy := ty - (1.0 - bounce) * 120.0 + (sin(q * PI) * 8.0 if q < 1.0 else 0.0)
+		for g in 3:
+			draw_string(FT(), Vector2(x0, yy) + Vector2.from_angle(tm * 2.0 + g * 2.1) * 3.0, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Color("#5af0ff") if g != 1 else Color("#ff5ad8"), 0.22 * q))
+		draw_string(FT(), Vector2(x0, yy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.92, 0.97, 1.0, q))
+		x0 += cw
+	# 물결 · 부제
+	var wq := clampf((t - 1.2) / 0.8, 0.0, 1.0)
+	if wq > 0.0:
+		var pts := PackedVector2Array()
+		var wl := 640.0 * wq
+		for k in int(wl / 8.0) + 1:
+			var x := vs.x / 2.0 - wl / 2.0 + k * 8.0
+			pts.append(Vector2(x, ty + 34 + sin(x * 0.03 + tm * 3.0) * 7.0))
+		if pts.size() > 1:
+			draw_polyline(pts, Color("#5ab0ff"), 3.0, true)
+		txc("부대를 키워 밀려오는 파도를 버텨라", vs.x / 2.0, ty + 84, 24, Color(1.0, 0.84, 0.42, wq), F())
+	# 시작 안내
+	if t > 2.0:
+		var bl := 0.45 + 0.55 * absf(sin(tm * 2.4))
+		txc("화면을 눌러 시작" if touch_ui else "아무 키나 눌러 시작", vs.x / 2.0, vs.y - 54, 22, Color(1, 1, 1, bl * clampf((t - 2.0) * 2.0, 0.0, 1.0)), F())
+	txc("Soroma Games" + ("  ·  버전 " + app_ver if app_ver != "" else ""), vs.x / 2.0, vs.y - 20, 12, Color(1, 1, 1, 0.35 * fade))
