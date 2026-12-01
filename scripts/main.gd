@@ -586,7 +586,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	var ar: float = ST.armor + (3.0 if syn_n("steel") >= 3 else 0.0) + (3.0 if (LU.has("s_stop") and mv.length() < 0.1) else 0.0)
 	if CU.has("C_pierce"):
 		ar *= 0.5
-	var red: float = clampf(ar / (ar + 25.0), 0.0, 0.7) if ar > 0.0 else 0.0
+	var red: float = clampf(ar / (ar + 15.0), 0.0, 0.7) if ar > 0.0 else 0.0
 	var x = maxf(1.0, (d * (1.0 - red) + P.mh * pct) * ST.dmg_in * (1.25 if CA.has("L_berserk") else 1.0))
 	if CA.has("g_dr"):
 		x *= 0.92
@@ -1549,7 +1549,9 @@ func pick_card(i: int) -> void:
 	var info = card_text(c)
 	taken.append([info[1].replace(" ★", ""), int(c.r), c.ty, c.get("id", ""), info[2], info[0]])
 	var ap := 0
-	if c.ty in ["s", "o", "w"] and eff(_ck(c)) > 1.0:
+	if c.ty == "w":
+		ap = 1
+	if c.ty in ["s", "o"] and eff(_ck(c)) > 1.0:
 		ap = 1
 	elif c.ty == "c":
 		ap = 2
