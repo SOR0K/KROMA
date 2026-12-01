@@ -2208,6 +2208,8 @@ func _le(key: String, r: Rect2, ph: String, secret: bool = false) -> LineEdit:
 			e.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
 		elif secret:
 			e.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PASSWORD
+		if touch_ui:
+			e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cl.add_child(e)
 		LE[key] = e
 	var le: LineEdit = LE[key]
@@ -2516,6 +2518,12 @@ func auto_shop() -> void:
 			buy(id)
 			return
 
+# 글자 칸 터치는 화면 UI보다 먼저 받아요 (UI가 터치를 먹어 버려서)
+func _input(ev: InputEvent) -> void:
+	if touch_ui and ev is InputEventScreenTouch and ev.pressed:
+		if _le_touch(ev.position):
+			get_viewport().set_input_as_handled()
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and scene == "lobby" and lpage == "intro":
 		_press("intro_next")
@@ -2552,8 +2560,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 		else:
 			mouse_hold = false
 			detail_hold = false
-	if ev is InputEventScreenTouch and ev.pressed and _le_touch(ev.position):
-		return
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
 			if _hit_btn(ev.position) != "":
@@ -5952,6 +5958,8 @@ func _shop_search(vs: Vector2, on: bool) -> void:
 		shop_le.add_theme_font_override("font", F())
 		shop_le.add_theme_font_size_override("font_size", 16)
 		shop_le.clear_button_enabled = true
+		if touch_ui:
+			shop_le.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb = StyleBoxFlat.new()
 		sb.bg_color = Color("#0e161e")
 		sb.border_color = Color("#c9a255", 0.6)
