@@ -428,7 +428,8 @@ const BGM_DB := {"intro": -0.6, "lobby": -4.9, "kroma": -1.4, "ice": -1.6, "fire
 const SKIN_PRICE := {"lim": 900, "star": 1500, "kro": 2800}
 const THEME_PRICE := {"ju": 400, "kro": 1200, "star": 1800, "lim": 1000}
 const BOX_PRICE := 500
-const BOX5_PRICE := 2000      # 5종 세트 상자 (로봇마다 1개씩 · 20% 할인)
+const BOX5_PRICE := 1800      # 세트 상자: 스킨 하나를 로봇 5종 모두에게
+const SKIN_BOX_ODDS := [["lim", 55.0], ["star", 35.0], ["kro", 10.0]]
 const TBOX_PRICE := 400       # 테마 상자 (안 가진 테마만)
 # 영구 강화 (로봇마다 · 단계당) · 약하게
 const PERM := [["hp", "체력", "최대 체력 +3%"], ["ad", "공격력", "공격력 +3%"], ["ap", "마법력", "마법력 +3%"], ["armor", "방어", "방어 +1"]]
