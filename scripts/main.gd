@@ -2,6 +2,8 @@ extends Node2D
 # KROMA · Soroma Games — 로봇 군단 서바이벌 (2차: 평타 · 루미 · 상점)
 
 const D = preload("res://scripts/data.gd")
+const IA = preload("res://scripts/item_atlas.gd")
+var item_tex = null
 const WIN_T = 1200.0
 const CELL = 80.0
 
@@ -84,6 +86,9 @@ var face = Vector2.RIGHT
 var face_goal = Vector2.RIGHT
 var cam_base = 0.9
 var hov_aug = -1
+var tip_p = null          # 폰: 꾹 누른 자리 (설명 말풍선)
+var tip_t0 = 0.0
+var tipz: Array = []      # 꾹 눌러 설명을 볼 수 있는 칸들
 # ── 과부하 (무제한 20분~) · 최종 보스 (시간 모드 마지막 1분) ──
 var ovl = 0                  # 과부하 단계
 var ovl_cine = 0.0           # 진입 연출 남은 시간
@@ -1057,7 +1062,7 @@ func _pyro_kit(dt: float, moving: bool) -> void:
 		P.pr = clampf(oh / maxf(0.1, float(P.get("oh_d", 3.0))), 0.0, 1.0)
 		return
 	if moving:
-		var fill: float = 6.0 * (0.6 if awk(1) else 1.0) * (0.7 if uq("u_p_tank") else 1.0)
+		var fill: float = 10.0 * (0.6 if awk(1) else 1.0) * (0.7 if uq("u_p_tank") else 1.0)
 		pr = minf(1.0, pr + dt / fill)
 		P.fl_on = true
 		P.fl_t = float(P.get("fl_t", 0.0)) - dt
@@ -1111,6 +1116,32 @@ func _overheat() -> void:
 	cdreg("p_oh", od)
 	TXT.append({"p": P.p + Vector2(0, -44), "s": "과열!", "t": 0.9, "c": Color("#4ac8ff")})
 
+# 파이롯 압력 게이지 (체력바 아래) · 숫자 없이 색으로: 주황 → 빨강 → 파랑 · 과열이면 회색으로 거꾸로 빠지며 김
+func _pyro_gauge(r: Rect2) -> void:
+	var pr: float = float(P.get("pr", 0.0))
+	var oh: float = float(P.get("oh", 0.0))
+	var tm: float = Time.get_ticks_msec() * 0.001
+	box(r.grow(2.0), Color(0, 0, 0, 0.65), Color(1, 1, 1, 0.12), 1.0, 5.0)
+	var w: float = r.size.x * clampf(pr, 0.0, 1.0)
+	if oh > 0.0:
+		draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color(0.62, 0.66, 0.72, 0.85))
+		for i in 4:
+			var s4: float = fmod(tm * 1.3 + i * 0.25, 1.0)
+			draw_circle(Vector2(r.position.x + w - 6.0 - i * 9.0, r.position.y - s4 * 14.0), 3.0 + 4.0 * s4, Color(0.9, 0.92, 0.95, 0.4 * (1.0 - s4)))
+		return
+	var n: int = 24
+	for i in n:
+		var f0: float = float(i) / n
+		if f0 >= pr:
+			break
+		var c: Color = pyro_col(f0)
+		draw_rect(Rect2(r.position.x + r.size.x * f0, r.position.y, minf(r.size.x / n + 0.5, w - r.size.x * f0), r.size.y), c)
+	if pr >= 0.7:
+		var sx: float = r.position.x + fmod(tm * 220.0, maxf(1.0, w))
+		draw_rect(Rect2(sx, r.position.y, 10.0, r.size.y), Color(1, 1, 1, 0.35))
+	if w > 2.0:
+		draw_circle(Vector2(r.position.x + w, r.get_center().y), 5.0 + 1.5 * sin(tm * 14.0), Color(pyro_col(pr), 0.7))
+
 func _draw_pyro() -> void:
 	var pr: float = float(P.get("pr", 0.0))
 	var oh: float = float(P.get("oh", 0.0))
@@ -1148,11 +1179,7 @@ func _draw_pyro() -> void:
 			var s4: float = fmod(T * 1.2 + float(i) * 0.17, 1.0)
 			var p4: Vector2 = P.p + Vector2(sin(float(i) * 2.1) * 12.0, -10.0 - s4 * 40.0)
 			draw_circle(p4, 5.0 + 9.0 * s4, Color(0.85, 0.88, 0.92, 0.35 * (1.0 - s4)))
-	# 압력 게이지 (발밑 고리)
-	var gc: Color = Color("#9fb0c0") if oh > 0.0 else pc
-	draw_arc(P.p, 30.0, PI * 0.75, PI * 2.25, 32, Color(0, 0, 0, 0.45), 4.0, true)
-	if pr > 0.01:
-		draw_arc(P.p, 30.0, PI * 0.75, PI * 0.75 + PI * 1.5 * pr, 32, Color(gc, 0.9), 3.0, true)
+	pass
 
 # 편대 미사일: 계산은 한 발, 화면에는 n발이 따로 흔들리며 날아가요
 func _missile_pack(b: Dictionary, SKp: Dictionary, col: Color) -> void:
@@ -3077,7 +3104,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 			mouse_hold = false
 			detail_hold = false
 	if ev is InputEventScreenTouch:
-		if ev.pressed:
+		if not ev.pressed:
+			tip_p = null
+		if ev.pressed and scene == "game" and cards.is_empty() and not shop_open and tipz.any(func(r): return r.has_point(ev.position)) and _hit_btn(ev.position) == "":
+			tip_p = ev.position
+			tip_t0 = Time.get_ticks_msec() * 0.001
+		elif ev.pressed:
 			if _hit_btn(ev.position) != "":
 				ui_p = ev.position
 			elif scene == "game" and not joy_on and cards.is_empty() and not shop_open:
@@ -4137,7 +4169,7 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 	var id2: String = rob_sel
 	var C2: Dictionary = D.CHARS[id2]
 	var col = Color(C2.col)
-	var pr = Rect2(290, 80, vs.x - 330, 512)
+	var pr = Rect2(290, 80, vs.x - 330, minf(680.0, vs.y - 150.0))
 	box(pr, Color(0.05, 0.07, 0.1, 0.92), Color(col, 0.4), 1.5, 14.0)
 	# 숙련도
 	var ml2 = mast_lv(id2)
@@ -4166,14 +4198,17 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 	# 영구 강화
 	var py = ry + 104.0
 	tx("영구 강화  ·  모든 판에서 조금씩 더 강해져요", Vector2(pr.position.x + 24, py), 16, Color("#ffd76a"))
-	for i in D.PERM.size():
-		var pk: Array = D.PERM[i]
+	var pl_ids: Array = D.PERM_OF.get(id2, ["hp", "ad", "ap", "armor"])
+	for i in pl_ids.size():
+		var pdf: Array = D.PERM_DEF[pl_ids[i]]
+		var pk: Array = [pl_ids[i], pdf[0], pdf[1], pdf[2], pdf[3]]
 		var lv = perm_lv(id2, pk[0])
 		var rr = Rect2(pr.position.x + 24 + (i % 2) * ((pr.size.x - 48) / 2.0), py + 14 + int(i / 2) * 62, (pr.size.x - 48) / 2.0 - 10, 54)
 		box(rr, Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.1), 1.0, 8.0)
 		_stat_icon(rr.position + Vector2(20, 27), pk[0], Color("#ffd76a"))
 		tx(pk[1] + "  " + str(lv) + "/5", rr.position + Vector2(40, 24), 15, Color.WHITE)
-		tx(pk[2] + "  (지금 " + (("+" + str(lv * 3) + "%") if pk[0] != "armor" else ("+" + str(lv))) + ")", rr.position + Vector2(40, 44), 12, Color(1, 1, 1, 0.55))
+		var nowv: float = float(pk[3]) * lv
+		tx(pk[2] + "  (지금 " + ("-" if pk[0] == "cd" else "+") + (str(int(nowv)) if absf(nowv - roundf(nowv)) < 0.01 else String.num(nowv, 1)) + str(pk[4]) + ")", rr.position + Vector2(40, 44), 12, Color(1, 1, 1, 0.55))
 		if lv < 5:
 			var cost: int = D.PERM_COST[lv]
 			var b = Rect2(rr.end.x - 104, rr.position.y + 10, 94, 34)
@@ -4191,6 +4226,21 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 		var aw: Array = D.AWAKE[id2][k]
 		tx(str(k + 1) + ". " + aw[0], Vector2(pr.position.x + 24, ay + 26 + k * 22), 14, Color.WHITE)
 		tx(aw[1], Vector2(pr.position.x + 150, ay + 26 + k * 22), 13, Color(1, 1, 1, 0.65))
+	# 전용 증강 (판에서 나오는 이 로봇만의 증강)
+	var ey = ay + 106.0
+	if ey + 40.0 < pr.end.y:
+		tx("전용 증강  ·  이 로봇으로 할 때만 나와요", Vector2(pr.position.x + 24, ey), 16, Color("#c08cff"))
+		var cal: Array = D.CHAR_AUG.get(id2, [])
+		var nc: int = 2
+		var nrow: int = int(ceil(cal.size() / float(nc)))
+		var cw2: float = (pr.size.x - 48.0) / nc
+		var rh2: float = minf(34.0, (pr.end.y - ey - 26.0) / maxf(1.0, nrow))
+		for k in cal.size():
+			var a2: Array = cal[k]
+			var ex: float = pr.position.x + 24 + (k % nc) * cw2
+			var eyy: float = ey + 20.0 + int(k / nc) * rh2
+			tx(str(a2[1]), Vector2(ex, eyy + 14), 13, Color.WHITE)
+			tx(str(a2[2]), Vector2(ex + 118, eyy + 14), 12, Color(1, 1, 1, 0.62), HORIZONTAL_ALIGNMENT_LEFT, cw2 - 126)
 
 func _fmtn(v: int) -> String:
 	var s = str(v)
@@ -4376,7 +4426,7 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 		tx("모두 뽑기 (" + str(tok) + "개)", cb.position + Vector2(30, 17), 14, Color.WHITE)
 	if not sbox_multi.is_empty() and bt >= 1.2:
 		_multi_cards(Rect2(240, 70, vs.x - 270, 390), t)
-	txc("스킨만 나와요 · 한정 55% · 걸작 35% · 크로 10%  ·  이미 가진 스킨이면 가격의 절반을 결정으로 돌려줘요", c.x, 562, 12, Color(1, 1, 1, 0.5), FM())
+	txc("스킨만 나와요 · 한정 55% · 걸작 35% · 크로 10%  ·  이미 가진 스킨이면 가격의 절반을 결정으로 돌려줘요", c.x, 600 if tok > 10 else 562, 12, Color(1, 1, 1, 0.5), FM())
 
 # 테마 상자: 안 가진 테마만
 func _lobby_tbox(vs: Vector2, t: float) -> void:
@@ -4887,9 +4937,13 @@ func _apply_meta() -> void:
 	if hl > 0:
 		P.mh *= 1.0 + 0.03 * hl
 		P.hp = P.mh
-	ST.ad += 0.03 * perm_lv(ch, "ad")
-	ST.ap += 0.03 * perm_lv(ch, "ap")
-	ST.armor += perm_lv(ch, "armor")
+	for pk in D.PERM_DEF:
+		if pk == "hp":
+			continue
+		var pl: int = perm_lv(ch, pk)
+		if pl > 0:
+			var pd: Array = D.PERM_DEF[pk]
+			add_stat(pk, float(pd[2]) * pl / (100.0 if str(pd[3]) == "%" else 1.0))
 	if tut or ext:
 		return
 	for id in ws_active():
@@ -6455,6 +6509,61 @@ func _aug_icon(p: Vector2, s: float, t: Array) -> void:
 
 # 체력바 위: 지금 켜져 있는 것들 한 줄 (루미 · 각성 · 패시브 스택 · 버프)
 var hud_pt = ""
+func _probe():
+	if not touch_ui:
+		return get_viewport().get_mouse_position()
+	if tip_p != null and Time.get_ticks_msec() * 0.001 - tip_t0 > 0.25:
+		return tip_p
+	return null
+
+func _chip_desc(s0: String) -> String:
+	var C: Dictionary = D.CHARS[P.ch]
+	if s0.begins_with("각성"):
+		var al: int = int(AW.lv)
+		var o: String = "전용 무기 · 특화 증강을 모으면 단계가 올라가요."
+		for k in 3:
+			var aw: Array = D.AWAKE[P.ch][k]
+			o += "\n" + ["I", "II", "III"][k] + " " + str(aw[0]) + (" (켜짐)" if al > k else "") + " · " + str(aw[1])
+		return o
+	if s0 == hud_pt:
+		for ab in D.ABIL[P.ch]:
+			if ab[0] == "P" and s0.contains(str(ab[1]).substr(0, 2)):
+				return str(ab[1]) + " · " + str(ab[2])
+		return str(C.p)
+	if s0.begins_with("보호막"):
+		return "피해를 먼저 막아 주는 보호막이에요."
+	if s0.begins_with("가열"):
+		return "평타를 맞힐 때마다 공격 속도 +2% (최대 10번 · 2초)"
+	if s0 == "가속":
+		return "처치 후 잠깐 이동 속도가 올라가요."
+	if s0 == "치명 질주":
+		return "치명타 확률과 공격 속도가 잠깐 올라가요."
+	if s0.begins_with("굳기"):
+		return "굳어 있는 동안 무적이지만 움직이거나 공격할 수 없어요."
+	if s0.begins_with("영혼"):
+		return "처치할 때마다 쌓이는 영구 마법력이에요."
+	if LS.has("key"):
+		for kk in D.LUMI[LS.main].key:
+			if kk[0] == LS.key and kk[1] == s0:
+				return "루미 핵심 · " + str(kk[2]) if kk.size() > 2 else "루미 핵심 능력"
+	return ""
+
+func _simple_tip(at: Vector2, title: String, ds: String, col: Color) -> void:
+	var vs: Vector2 = get_viewport_rect().size
+	var w = 340.0
+	var lines: float = 0.0
+	for ln in ds.split("\n"):
+		lines += ceilf(FM().get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x / (w - 28.0) + 0.1)
+	var h = 46.0 + lines * 18.0
+	var r = Rect2(at - Vector2(w / 2.0, h + 10.0), Vector2(w, h))
+	r.position.x = clampf(r.position.x, 8.0, vs.x - 8.0 - w)
+	r.position.y = maxf(8.0, r.position.y)
+	box(r, Color("#0b1118", 0.98), col, 2.0, 10.0)
+	tx(title, r.position + Vector2(14, 26), 16, col)
+	var yy = r.position.y + 44.0
+	for ln in ds.split("\n"):
+		yy += wtxt(FM(), r.position.x + 14, yy, ln, w - 28.0, 13, 4, Color(1, 1, 1, 0.88), HORIZONTAL_ALIGNMENT_LEFT)
+
 func _buff_row(hr: Rect2) -> void:
 	var C: Dictionary = D.CHARS[P.ch]
 	var chips: Array = []   # [글, 색]
@@ -6488,11 +6597,22 @@ func _buff_row(hr: Rect2) -> void:
 		tot += w + 6.0
 	var x := hr.get_center().x - (tot - 6.0) / 2.0
 	var y := hr.position.y - 32.0
+	var pv = _probe()
+	var hov := -1
+	var hov_r := Rect2()
 	for i in chips.size():
 		var r := Rect2(x, y, ws[i], 24)
 		box(r, Color(0.03, 0.05, 0.08, 0.78), Color(chips[i][1], 0.55), 1.0, 7.0)
 		txc(str(chips[i][0]), r.get_center().x, r.get_center().y + 5, fs, chips[i][1], F())
+		tipz.append(r.grow(4.0))
+		if pv != null and r.grow(2.0).has_point(pv):
+			hov = i
+			hov_r = r
 		x += ws[i] + 6.0
+	if hov >= 0:
+		var ds: String = _chip_desc(str(chips[hov][0]))
+		if ds != "":
+			_simple_tip(Vector2(hov_r.get_center().x, hov_r.position.y), str(chips[hov][0]), ds, chips[hov][1])
 
 func _stat_lines() -> Array:
 	var C: Dictionary = D.CHARS[P.ch]
@@ -6589,12 +6709,12 @@ func _hud(vs: Vector2) -> void:
 			var mc = miner_c()
 			pt = "광산 " + str(int(P.get("mined", 0))) + " · " + str(int(mc.x * 100)) + ":" + str(int(mc.y * 100))
 		"medic": pt = "적 체력 " + String.num(medic_pct(int(W.get("pulse", 1))) * 100.0, 1) + "% 피해"
-		"pyro": pt = ("과열 " + String.num(float(P.get("oh", 0.0)), 1) + "초") if float(P.get("oh", 0.0)) > 0.0 else ("압력 " + str(int(float(P.get("pr", 0.0)) * 100.0)) + "%")
+		"pyro": pt = ""
 	hud_pt = pt
 	var lines = _core_stats()
 	var ph = 62.0 + lines.size() * 22.0 + 12.0
 	box(Rect2(14, 22, 236, ph), Color(0.03, 0.05, 0.08, 0.78), Color(1, 1, 1, 0.1), 1.0, 10.0)
-	var ttl: String = C.n + " · " + pt
+	var ttl: String = C.n + (" · " + pt if pt != "" else "")
 	var tsz = 15
 	while tsz > 10 and F().get_string_size(ttl, HORIZONTAL_ALIGNMENT_LEFT, -1, tsz).x > 182.0:
 		tsz -= 1
@@ -6643,21 +6763,22 @@ func _hud(vs: Vector2) -> void:
 	# 먹은 증강 아이콘 줄 (마우스를 올리면 설명)
 	var ax = 16.0
 	var ay = 22.0 + ph + 12.0
-	var mp = get_viewport().get_mouse_position()
+	tipz.clear()
+	var pv = _probe()
+	var mp: Vector2 = pv if pv != null else Vector2(-999, -999)
 	hov_aug = -1
 	var per_row = 8
 	for i in taken.size():
 		var p = Vector2(ax + 15 + (i % per_row) * 29, ay + 15 + int(i / per_row) * 29)
 		_aug_icon(p, 26.0, taken[i])
 		_cd_sweep(Rect2(p - Vector2(13, 13), Vector2(26, 26)), str(taken[i][3]))
+		tipz.append(Rect2(p - Vector2(14, 14), Vector2(28, 28)))
 		if Rect2(p - Vector2(13, 13), Vector2(26, 26)).has_point(mp):
 			hov_aug = i
 	if hov_aug >= 0:
 		var t: Array = taken[hov_aug]
-		var r = Rect2(mp + Vector2(14, 10), Vector2(220, 46))
-		box(r, Color("#0c141a"), Color(D.RAR[int(t[1])].c), 2.0, 8.0)
-		tx(t[0], r.position + Vector2(10, 20), 15, Color.WHITE)
-		tx(D.RAR[int(t[1])].n, r.position + Vector2(10, 38), 12, Color(D.RAR[int(t[1])].c))
+		var nn2: int = taken.filter(func(q): return q[0] == t[0]).size()
+		_aug_tip(mp + Vector2(16, 12), t, nn2, vs)
 	# 아래 가운데: 큰 체력 바 · 오른쪽 아래: 아이템 6칸
 	var hw = minf(420.0, vs.x * 0.36)
 	var hr = Rect2(vs.x / 2.0 - hw / 2.0, vs.y - 96, hw, 22)
@@ -6668,6 +6789,8 @@ func _hud(vs: Vector2) -> void:
 	var xr = Rect2(hr.position.x, hr.end.y + 6, hw, 7)
 	draw_rect(xr, Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(xr.position, Vector2(hw * clampf(xp / need(), 0.0, 1.0), 7)), Color("#5ad8ff"))
+	if P.ch == "pyro":
+		_pyro_gauge(Rect2(hr.position.x, xr.end.y + 5, hw, 9))
 	_buff_row(hr)
 	box(Rect2(hr.position.x - 66, hr.position.y - 3, 58, 28), Color(0.03, 0.05, 0.08, 0.75), Color(1, 1, 1, 0.15), 1.0, 8.0)
 	txc("Lv " + str(lvl), hr.position.x - 37, hr.position.y + 17, 16, Color("#9ae8ff"), FT())
@@ -6739,7 +6862,7 @@ func _hud(vs: Vector2) -> void:
 		draw_arc(joy_o, 60, 0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
 		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
 
-const SHOP_TAB = [["all", "전체"], ["mat", "재료"], ["comp", "하위"], ["atk", "물리"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"], ["act", "사용"], ["rob", "전용"]]
+const SHOP_TAB = [["all", "전체"], ["rec", "추천"], ["mat", "재료"], ["comp", "하위"], ["atk", "물리"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"], ["act", "사용"], ["rob", "전용"]]
 const TIER_N = {"mat": "재료", "comp": "하위", "core": "코어", "acomp": "사용 · 하위", "act": "사용 · 코어", "rmat": "전용 재료", "rcore": "전용 코어"}
 func _tab_has(id: String) -> bool:
 	var it: Dictionary = D.ITEMS[id]
@@ -6749,6 +6872,7 @@ func _tab_has(id: String) -> bool:
 		"comp": return it.t == "comp"
 		"act": return it.t in ["acomp", "act"]
 		"rob": return it.t in ["rmat", "rcore"]
+		"rec": return (D.REC_BUILD.get(P.ch, []) as Array).has(id)
 	return it.t == "core" and it.cat == shop_tab
 
 var shop_q = ""
@@ -6816,6 +6940,17 @@ func _shop_search(vs: Vector2, on: bool) -> void:
 	elif shop_le.has_focus():
 		shop_le.release_focus()
 
+func _rec_star(c: Vector2, r: float) -> void:
+	var pts = PackedVector2Array()
+	for i in 10:
+		var a: float = -PI / 2.0 + i * PI / 5.0
+		pts.append(c + Vector2.from_angle(a) * (r if i % 2 == 0 else r * 0.45))
+	draw_colored_polygon(pts, Color("#1a1206"))
+	var pts2 = PackedVector2Array()
+	for q in pts:
+		pts2.append(c + (q - c) * 0.78)
+	draw_colored_polygon(pts2, Color("#ffd76a"))
+
 func _shop_ui(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.95))
 	var pr = Rect2(36, 30, vs.x - 72, vs.y - 120)
@@ -6840,7 +6975,11 @@ func _shop_ui(vs: Vector2) -> void:
 	var q2 = shop_q.strip_edges()
 	var TO = {"mat": 0, "comp": 1, "rmat": 2, "acomp": 3, "core": 4, "rcore": 5, "act": 6}
 	var ids: Array = D.ITEMS.keys().filter(func(k): return item_vis(k) and _tab_has(k) and (q2 == "" or str(D.ITEMS[k].n).contains(q2) or _item_desc(k).contains(q2)))
-	ids.sort_custom(func(x, y): return [TO[D.ITEMS[x].t], int(D.ITEMS[x].p)] < [TO[D.ITEMS[y].t], int(D.ITEMS[y].p)])
+	var recb: Array = D.REC_BUILD.get(P.ch, [])
+	if shop_tab == "rec":
+		ids.sort_custom(func(x, y): return recb.find(x) < recb.find(y))
+	else:
+		ids.sort_custom(func(x, y): return [TO[D.ITEMS[x].t], int(D.ITEMS[x].p)] < [TO[D.ITEMS[y].t], int(D.ITEMS[y].p)])
 	if ids.is_empty():
 		txc("\"" + q2 + "\" 검색 결과가 없어요", pr.position.x + 160 + (pr.size.x - 520) / 2.0, pr.position.y + 140, 16, Color(1, 1, 1, 0.5), F())
 	if shop_sel == "" or not D.ITEMS.has(shop_sel) or (not ids.has(shop_sel) and not INV.has(shop_sel)):
@@ -6859,7 +6998,14 @@ func _shop_ui(vs: Vector2) -> void:
 		var cost: int = item_cost(id)
 		var can: bool = item_ok(id) and gold >= cost
 		btns.append([r.grow(4.0), "ssel_" + id])
+		# 하위 템을 다 가지고 있으면 (조합 비용만 남음) 금색으로 반짝여요
+		var fr2: Array = D.ITEMS[id].from
+		if not own and not fr2.is_empty() and fr2.all(func(c): return INV.has(c)):
+			var gp: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+			box(r.grow(5.0), Color(1.0, 0.85, 0.3, 0.10 + 0.12 * gp), Color(1.0, 0.85, 0.35, 0.55 + 0.4 * gp), 2.5, 9.0)
 		item_tile(r, id, 1 if own else 0, shop_sel == id, not can and not own)
+		if recb.has(id):
+			_rec_star(r.position + Vector2(r.size.x - 3, 3), 7.0)
 		if own:
 			txc("보유", r.get_center().x, r.end.y + 15, 12, Color("#9ae8ff"), F())
 		else:
@@ -6873,6 +7019,9 @@ func _shop_ui(vs: Vector2) -> void:
 		item_tile(Rect2(dr.position + Vector2(18, 18), Vector2(72, 72)), shop_sel, 1 if own else 0, false, false)
 		tx(it.n, dr.position + Vector2(104, 46), 21, Color.WHITE)
 		tx(("전용 · " if it.has("only") else "") + str(TIER_N.get(it.t, "")) + "  ·  " + str(it.p) + " G", dr.position + Vector2(104, 72), 13, Color(it.col))
+		if (D.REC_BUILD.get(P.ch, []) as Array).has(shop_sel):
+			_rec_star(dr.position + Vector2(112, 90), 6.0)
+			tx(D.CHARS[P.ch].n + " 추천", dr.position + Vector2(122, 95), 12, Color("#ffd76a"))
 		var yy = dr.position.y + 112.0
 		yy += wtxt(FM(), dr.position.x + 18, yy, _item_desc(shop_sel), dr.size.x - 36, 14, 9, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT) + 8.0
 		# 조합식
@@ -6951,9 +7100,20 @@ func _pause_ui(vs: Vector2) -> void:
 		return
 	txc("일시정지", vs.x / 2.0, 90, 42, Color.WHITE, FT())
 	txc("획득한 증강 " + str(taken.size()) + "개", vs.x / 2.0, 126, 17, Color(1, 1, 1, 0.7), FM())
-	var cols = 2
-	var cw = minf(270.0, (vs.x * 0.52) / cols)
-	var x0 = vs.x * 0.06
+	var rh: float = 30.0
+	var rows_max: int = maxi(4, int((vs.y - 120.0 - 150.0) / rh))
+	var n_aug: int = 0
+	var seen := {}
+	for t0 in taken:
+		if not seen.has(t0[0]):
+			seen[t0[0]] = true
+			n_aug += 1
+	var cols: int = clampi(int(ceil(float(n_aug) / rows_max)), 2, 4)
+	if n_aug > cols * rows_max:
+		rh = maxf(22.0, (vs.y - 120.0 - 150.0) / ceil(float(n_aug) / cols))
+		rows_max = int(ceil(float(n_aug) / cols))
+	var cw = (vs.x * 0.5) / cols
+	var x0 = vs.x * 0.05
 	_dmg_panel(Rect2(vs.x * 0.56, 150, vs.x * 0.38, 0), 8, true)
 	if not DMG.is_empty():
 		btns.append([Rect2(vs.x * 0.56, 150, vs.x * 0.38, 40 + 8 * 24), "dmg_open"])
@@ -6967,20 +7127,24 @@ func _pause_ui(vs: Vector2) -> void:
 		cnt[k] = int(cnt.get(k, 0)) + 1
 	var mp = get_viewport().get_mouse_position()
 	var tip = -1
-	for i in mini(order.size(), 28):
+	for i in order.size():
 		var t: Array = order[i]
-		var p = Vector2(x0 + (i % cols) * cw, 150 + int(i / cols) * 30)
-		var rr = Rect2(p + Vector2(-4, -5), Vector2(cw - 12, 28))
+		var p = Vector2(x0 + (i % cols) * cw, 150 + int(i / cols) * rh)
+		var rr = Rect2(p + Vector2(-4, -5), Vector2(cw - 12, rh - 2.0))
 		btns.append([rr, "aug_" + str(i)])
 		var hv: bool = (aug_sel == i) if touch_ui else rr.has_point(mp)
 		if hv:
 			tip = i
 			box(rr, Color(1, 1, 1, 0.07), Color(D.RAR[int(t[1])].c, 0.5), 1.0, 6.0)
-		_aug_icon(p + Vector2(12, 10), 22.0, t)
-		tx(t[0] + (" ×" + str(cnt[t[0]]) if cnt[t[0]] > 1 else ""), p + Vector2(30, 16), 14, Color(D.RAR[int(t[1])].c))
+		_aug_icon(p + Vector2(12, 10), minf(22.0, rh - 6.0), t)
+		var nm: String = t[0] + (" ×" + str(cnt[t[0]]) if cnt[t[0]] > 1 else "")
+		var fsz: int = 14 if cols <= 2 else 12
+		while fsz > 10 and FM().get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > cw - 46.0:
+			fsz -= 1
+		tx(nm, p + Vector2(30, 16), fsz, Color(D.RAR[int(t[1])].c))
 	if tip >= 0:
 		var t: Array = order[tip]
-		var p = Vector2(x0 + (tip % cols) * cw, 150 + int(tip / cols) * 30)
+		var p = Vector2(x0 + (tip % cols) * cw, 150 + int(tip / cols) * rh)
 		_aug_tip(Vector2(p.x + 20, p.y + 26), t, int(cnt[t[0]]), vs)
 	if inf_gold:
 		button(Rect2(20, vs.y - 90, 150, 54), "skip5", "+5분 (테스트)", false, 16)
@@ -8825,21 +8989,20 @@ func hero_art(k: String, col: Color, K: Color, acc: Color, t: float) -> void:
 	var glow = 0.55 + 0.25 * sin(t * 4.0)
 	match k:
 		"pyro":
-			# 등에 멘 연료 탱크 두 개 · 둥근 몸 · 앞으로 뻗은 화염 노즐 · 점화 불씨
+			# 등에 멘 연료통 두 개 · 둥근 몸 · 짧고 넓게 벌어진 화염 나팔 · 가로로 빛나는 바이저
+			var tk: Color = Color("#7a848e") if acc == Color(1, 1, 1, 0.9) else lo
 			for sd in [-1.0, 1.0]:
-				draw_colored_polygon(_rnd(Vector2(-10, 6.0 * sd), 5.6, 4.6), K)
-				draw_colored_polygon(_rnd(Vector2(-10, 6.0 * sd), 4.6, 3.6), Color("#c8d0d8").darkened(0.25))
-				draw_colored_polygon(_rnd(Vector2(-11, 5.0 * sd), 2.4, 1.6), Color(1, 1, 1, 0.5))
-				draw_line(Vector2(-13, 6.0 * sd - 3.4), Vector2(-13, 6.0 * sd + 3.4), lo, 1.4)
-			draw_colored_polygon(_rnd(Vector2.ZERO, 11.0, 10.0), K)
-			draw_colored_polygon(_rnd(Vector2.ZERO, 9.8, 8.8), col)
-			draw_colored_polygon(_rnd(Vector2(-3, -3), 5.2, 3.4), Color(hi, 0.55))
-			draw_rect(Rect2(5, -3.2, 13, 6.4), K)
-			draw_rect(Rect2(6, -2.2, 11, 4.4), Color("#8a949e"))
-			draw_rect(Rect2(15, -3.0, 3, 6.0), lo)
-			draw_circle(Vector2(20, 0), 2.2 + 0.8 * glow, Color(acc if acc != Color(1, 1, 1, 0.9) else Color("#ffb040"), 0.7 + 0.3 * glow))
-			draw_circle(Vector2(1, -4.5), 2.4, K)
-			draw_circle(Vector2(1, -4.5), 1.5, Color(1.0, 0.75, 0.3, glow))
+				draw_colored_polygon(_rnd(Vector2(-11, 6.5 * sd), 5.8, 5.0), K)
+				draw_colored_polygon(_rnd(Vector2(-11, 6.5 * sd), 4.7, 3.9), tk)
+				draw_rect(Rect2(-12.2, 6.5 * sd - 3.9, 2.4, 7.8), Color("#ff7a3a") if acc == Color(1, 1, 1, 0.9) else acc)
+			draw_colored_polygon(_rnd(Vector2.ZERO, 11.5, 10.5), K)
+			draw_colored_polygon(_rnd(Vector2.ZERO, 10.2, 9.2), col)
+			draw_colored_polygon(_rnd(Vector2(-3, -3.5), 5.0, 3.2), Color(hi, 0.5))
+			draw_line(Vector2(5.5, -5.5), Vector2(5.5, 5.5), K, 3.6)
+			draw_line(Vector2(5.5, -4.6), Vector2(5.5, 4.6), Color(1.0, 0.72, 0.25, 0.65 + 0.35 * glow), 2.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(9, -3.2), Vector2(13, -3.2), Vector2(19, -8), Vector2(19, 8), Vector2(13, 3.2), Vector2(9, 3.2)]), K)
+			draw_colored_polygon(PackedVector2Array([Vector2(10, -2.2), Vector2(13.4, -2.2), Vector2(18, -6.4), Vector2(18, 6.4), Vector2(13.4, 2.2), Vector2(10, 2.2)]), Color("#a8b0ba"))
+			draw_line(Vector2(18, -6.4), Vector2(18, 6.4), Color(1.0, 0.6, 0.2, 0.7 + 0.3 * glow), 1.6)
 		"guard":
 			# 묵직한 둥근 갑옷 · 어깨 갑주 · 앞쪽 방패 · 빛나는 바이저
 			for sd in [-1.0, 1.0]:
@@ -9764,6 +9927,16 @@ func _ipg(pts: Array, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array(pts), col)
 
 func item_icon(c: Vector2, id: String, sc: float) -> void:
+	# 아이템마다 전용 그림 (tools/item_icons.py → assets/items.png)
+	if item_tex == null:
+		item_tex = load("res://assets/items.png")
+	if item_tex != null and IA.IDX.has(id):
+		var ii: int = int(IA.IDX[id])
+		var src := Rect2((ii % IA.COLS) * IA.PX, (ii / IA.COLS) * IA.PX, IA.PX, IA.PX)
+		draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * sc, 0.0, c))
+		draw_texture_rect_region(item_tex, Rect2(-14, -14, 28, 28), src)
+		draw_set_transform_matrix(bx)
+		return
 	var it: Dictionary = D.ITEMS[id]
 	var col = Color(it.col)
 	var icid: String = str(it.get("ic", id))

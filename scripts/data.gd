@@ -279,31 +279,37 @@ const ITEMS := {
 	"k_thorn": {"n": "가시 조끼", "t": "comp", "cat": "def", "p": 300, "s": {"armor": 5.0, "reflect": 0.08}, "col": "#a8d060", "ic": "it_rf", "from": ["m_plate", "m_chip"], "k": "", "d": ""},
 	"k_belt": {"n": "거인 벨트", "t": "comp", "cat": "def", "p": 300, "s": {"hp": 100.0, "spd": 0.03}, "col": "#4cd06a", "ic": "it_rg", "from": ["m_cell", "m_motor"], "k": "", "d": ""},
 	"k_boots": {"n": "질주 장화", "t": "comp", "cat": "util", "p": 300, "s": {"spd": 0.07, "aspd": 0.06}, "col": "#5ad8ff", "ic": "it_sp", "from": ["m_motor", "m_chip"], "k": "", "d": ""},
+	"k_lance": {"n": "관통 창", "t": "comp", "cat": "atk", "p": 300, "s": {"ad": 0.08, "crit": 0.05, "critd": 0.15}, "col": "#ff5a6a", "ic": "k_lance", "from": ["m_blade", "m_lens"], "k": "", "d": ""},
+	"k_wingm": {"n": "마력 날개", "t": "comp", "cat": "mag", "p": 300, "s": {"ap": 0.12, "spd": 0.04}, "col": "#b88aff", "ic": "k_wingm", "from": ["m_crystal", "m_motor"], "k": "", "d": ""},
+	"k_regen": {"n": "재생 모듈", "t": "comp", "cat": "def", "p": 300, "s": {"hp": 60.0, "regen": 1.5}, "col": "#4cd06a", "ic": "k_regen", "from": ["m_cell", "m_fan"], "k": "", "d": ""},
+	"k_cloak": {"n": "회피 망토", "t": "comp", "cat": "util", "p": 300, "s": {"dodge": 0.06, "spd": 0.04}, "col": "#5a7ad0", "ic": "k_cloak", "from": ["m_motor", "m_plate"], "k": "", "d": ""},
+	"k_coil": {"n": "증폭 코일", "t": "comp", "cat": "atk", "p": 300, "s": {"aspd": 0.08, "ap": 0.08}, "col": "#d88a3a", "ic": "k_coil", "from": ["m_chip", "m_crystal"], "k": "", "d": ""},
+	"k_magnet": {"n": "수집 자석", "t": "comp", "cat": "util", "p": 300, "s": {"xp": 0.10, "goldm": 0.10, "hp": 30.0}, "col": "#ff6a5a", "ic": "k_magnet", "from": ["m_motor", "m_cell"], "k": "", "d": ""},
 	"c_bork": {"n": "왕관 파쇄기", "t": "core", "cat": "atk", "p": 1100, "s": {"ad": 0.2, "ls": 0.06, "aspd": 0.1}, "col": "#ff4a5a", "ic": "it_exe", "from": ["k_fang", "k_saw"], "k": "", "d": "", "u": ["u_bork", "몰락의 일격", "평타에 적 현재 체력 6% 추가 피해 (엘리트 절반 · 수호자 1/4)"]},
-	"c_ie": {"n": "종말의 칼날", "t": "core", "cat": "atk", "p": 1150, "s": {"ad": 0.25, "crit": 0.2, "critd": 0.5}, "col": "#ffcc33", "ic": "it_cd", "from": ["k_scope", "k_saw"], "k": "", "d": "", "u": ["u_ie", "종말", "치명 피해 +50%"]},
+	"c_ie": {"n": "종말의 칼날", "t": "core", "cat": "atk", "p": 1150, "s": {"ad": 0.25, "crit": 0.2, "critd": 0.5}, "col": "#ffcc33", "ic": "it_cd", "from": ["k_scope", "k_lance"], "k": "", "d": "", "u": ["u_ie", "종말", "치명 피해 +50%"]},
 	"c_storm": {"n": "폭풍 연사기", "t": "core", "cat": "atk", "p": 1050, "s": {"aspd": 0.3, "crit": 0.15, "spd": 0.05}, "col": "#9ad8ff", "ic": "it_cr", "from": ["k_scope", "k_boots"], "k": "", "d": "", "u": ["u_storm", "폭풍", "평타 5번째 타격마다 주변 3명에게 번개 · 공격력 120%"]},
-	"c_kraken": {"n": "삼중 파쇄포", "t": "core", "cat": "atk", "p": 1050, "s": {"aspd": 0.25, "ad": 0.1, "spd": 0.03}, "col": "#5affd4", "ic": "it_ad", "from": ["k_saw", "k_boots"], "k": "", "d": "", "u": ["u_third", "삼연타", "평타 3번째마다 공격력 150% + 적 최대 체력 4% 추가 피해"]},
+	"c_kraken": {"n": "삼중 파쇄포", "t": "core", "cat": "atk", "p": 1050, "s": {"aspd": 0.25, "ad": 0.1, "spd": 0.03}, "col": "#5affd4", "ic": "it_ad", "from": ["k_saw", "k_coil"], "k": "", "d": "", "u": ["u_third", "삼연타", "평타 3번째마다 공격력 150% + 적 최대 체력 4% 추가 피해"]},
 	"c_hydra": {"n": "용의 아가리", "t": "core", "cat": "atk", "p": 1100, "s": {"ad": 0.2, "hp": 80.0, "regen": 1.0}, "col": "#ff7a3a", "ic": "it_brs", "from": ["k_fang", "k_vest"], "k": "", "d": "", "u": ["u_hydra", "용의 숨", "평타가 주변 적에게도 40% 피해"]},
 	"c_reaper": {"n": "처형자의 낫", "t": "core", "cat": "atk", "p": 1100, "s": {"ad": 0.15, "crit": 0.1, "exec": 0.1}, "col": "#ff3a4a", "ic": "it_exe", "from": ["k_scope", "k_fang"], "k": "", "d": "", "u": ["u_exheal", "처형 흡수", "체력 10% 이하 적 즉시 처형 · 처형하면 체력 2% 회복"]},
-	"c_shock": {"n": "충격 탄두", "t": "core", "cat": "atk", "p": 950, "s": {"crit": 0.2, "critd": 0.2, "ad": 0.1}, "col": "#ff6a4a", "ic": "it_cd", "from": ["k_scope", "m_lens"], "k": "", "d": "", "u": ["u_csplash", "파열", "치명타가 터지면 주변 적에게 40% 피해"]},
+	"c_shock": {"n": "충격 탄두", "t": "core", "cat": "atk", "p": 950, "s": {"crit": 0.2, "critd": 0.2, "ad": 0.1}, "col": "#ff6a4a", "ic": "it_cd", "from": ["k_lance", "m_lens"], "k": "", "d": "", "u": ["u_csplash", "파열", "치명타가 터지면 주변 적에게 40% 피해"]},
 	"c_cap": {"n": "심연의 왕관", "t": "core", "cat": "mag", "p": 1250, "s": {"ap": 0.45}, "col": "#7a4aff", "ic": "it_ap", "from": ["k_amp", "k_voidc"], "k": "", "d": "", "u": ["u_cap", "심연", "총 마법력 +30%"]},
 	"c_void": {"n": "공허의 눈", "t": "core", "cat": "mag", "p": 1000, "s": {"ap": 0.25, "apen": 0.3}, "col": "#a07aff", "ic": "it_pen", "from": ["k_voidc", "m_crystal"], "k": "", "d": "", "u": ["u_void", "공허", "무기에 적 현재 체력 1% 추가 피해"]},
 	"c_liandry": {"n": "고통의 성화", "t": "core", "cat": "mag", "p": 1100, "s": {"ap": 0.25, "hp": 80.0}, "col": "#ff6a3a", "ic": "it_lens", "from": ["k_amp", "k_belt"], "k": "", "d": "", "u": ["u_torment", "고통", "무기에 맞은 적이 4초간 초당 최대 체력 2%씩 탐 (엘리트 절반 · 수호자 1/4)"]},
-	"c_luden": {"n": "메아리 수정", "t": "core", "cat": "mag", "p": 1050, "s": {"ap": 0.25, "spd": 0.05, "cd": 0.08}, "col": "#5af0ff", "ic": "it_pen", "from": ["k_voidc", "k_boots"], "k": "", "d": "", "u": ["u_echo", "메아리", "6초마다 다음 무기 적중이 주변 5명에게 퍼짐 · 마법력 80%"]},
-	"c_rylai": {"n": "빙결 왕홀", "t": "core", "cat": "mag", "p": 1050, "s": {"ap": 0.2, "hp": 120.0}, "col": "#9ae8ff", "ic": "it_cdr", "from": ["k_amp", "k_vest"], "k": "", "d": "", "u": ["u_frost", "냉기", "무기에 맞은 적이 1초 동안 느려짐"]},
+	"c_luden": {"n": "메아리 수정", "t": "core", "cat": "mag", "p": 1050, "s": {"ap": 0.25, "spd": 0.05, "cd": 0.08}, "col": "#5af0ff", "ic": "it_pen", "from": ["k_voidc", "k_wingm"], "k": "", "d": "", "u": ["u_echo", "메아리", "6초마다 다음 무기 적중이 주변 5명에게 퍼짐 · 마법력 80%"]},
+	"c_rylai": {"n": "빙결 왕홀", "t": "core", "cat": "mag", "p": 1050, "s": {"ap": 0.2, "hp": 120.0}, "col": "#9ae8ff", "ic": "it_cdr", "from": ["k_wingm", "k_vest"], "k": "", "d": "", "u": ["u_frost", "냉기", "무기에 맞은 적이 1초 동안 느려짐"]},
 	"c_mejai": {"n": "마력 폭주 핵", "t": "core", "cat": "mag", "p": 950, "s": {"ap": 0.2, "cd": 0.05}, "col": "#d07aff", "ic": "it_ap", "from": ["k_amp", "m_fan"], "k": "", "d": "", "u": ["u_msoul", "영혼 축적", "처치마다 마법력 영구 +0.2% (최대 +20%)"]},
-	"c_seraph": {"n": "영겁의 성배", "t": "core", "cat": "mag", "p": 1100, "s": {"ap": 0.2, "hp": 100.0, "cd": 0.05}, "col": "#4cd06a", "ic": "it_rg", "from": ["k_voidc", "k_belt"], "k": "", "d": "", "u": ["u_life", "생명줄", "체력이 30% 아래로 떨어지면 최대 체력 25% 보호막 (40초마다)"]},
+	"c_seraph": {"n": "영겁의 성배", "t": "core", "cat": "mag", "p": 1100, "s": {"ap": 0.2, "hp": 100.0, "cd": 0.05}, "col": "#4cd06a", "ic": "it_rg", "from": ["k_voidc", "k_regen"], "k": "", "d": "", "u": ["u_life", "생명줄", "체력이 30% 아래로 떨어지면 최대 체력 25% 보호막 (40초마다)"]},
 	"c_thorn": {"n": "가시 요새", "t": "core", "cat": "def", "p": 1050, "s": {"armor": 8.0, "hp": 80.0, "reflect": 0.25}, "col": "#a8d060", "ic": "it_rf", "from": ["k_thorn", "k_vest"], "k": "", "d": "", "u": ["u_tslow", "가시 덩굴", "반사 피해를 받은 적이 1.5초 동안 느려짐"]},
 	"c_sun": {"n": "태양 핵", "t": "core", "cat": "def", "p": 1100, "s": {"hp": 160.0, "armor": 4.0}, "col": "#ff9a3a", "ic": "it_lens", "from": ["k_vest", "k_belt"], "k": "", "d": "", "u": ["u_sun", "열기 방출", "1초마다 주변 적에게 최대 체력 2% + 마법력 비례 화염"]},
-	"c_warmog": {"n": "거인의 심장", "t": "core", "cat": "def", "p": 1100, "s": {"hp": 350.0}, "col": "#4cd06a", "ic": "it_hp", "from": ["k_belt", "m_cell"], "k": "", "d": "", "u": ["u_warmog", "재생 심장", "3초 동안 맞지 않으면 초당 최대 체력 5% 회복"]},
+	"c_warmog": {"n": "거인의 심장", "t": "core", "cat": "def", "p": 1100, "s": {"hp": 350.0}, "col": "#4cd06a", "ic": "it_hp", "from": ["k_belt", "k_regen"], "k": "", "d": "", "u": ["u_warmog", "재생 심장", "3초 동안 맞지 않으면 초당 최대 체력 5% 회복"]},
 	"c_randuin": {"n": "수호 방패", "t": "core", "cat": "def", "p": 1050, "s": {"armor": 8.0, "hp": 120.0}, "col": "#c8ccd8", "ic": "it_ar", "from": ["k_thorn", "k_belt"], "k": "", "d": "", "u": ["u_randuin", "수호", "받는 피해 -15%"]},
 	"c_shd": {"n": "반발 장막", "t": "core", "cat": "def", "p": 1000, "s": {"shield": 0.25, "hp": 60.0, "armor": 3.0}, "col": "#7ad8ff", "ic": "it_shd", "from": ["k_vest", "m_fan"], "k": "", "d": "", "u": ["u_shdboom", "반발", "12초마다 보호막 · 깨지면 충격파로 밀어냄"]},
 	"c_ga": {"n": "부활 코어", "t": "core", "cat": "def", "p": 1300, "s": {"armor": 5.0, "ad": 0.1, "ap": 0.1}, "col": "#fff1a8", "ic": "it_nano", "from": ["k_vest", "k_scope"], "k": "", "d": "", "u": ["u_ga", "부활", "쓰러지면 한 번 체력 50%로 부활"]},
-	"c_boots": {"n": "광속 부츠", "t": "core", "cat": "util", "p": 900, "s": {"spd": 0.15, "dodge": 0.05}, "col": "#5ad8ff", "ic": "it_iner", "from": ["k_boots", "m_motor"], "k": "", "d": "", "u": ["u_ooc", "순항", "5초 동안 맞지 않으면 이동 속도 +10%"]},
+	"c_boots": {"n": "광속 부츠", "t": "core", "cat": "util", "p": 900, "s": {"spd": 0.15, "dodge": 0.05}, "col": "#5ad8ff", "ic": "it_iner", "from": ["k_boots", "k_cloak"], "k": "", "d": "", "u": ["u_ooc", "순항", "5초 동안 맞지 않으면 이동 속도 +10%"]},
 	"c_cdr": {"n": "초월 칩", "t": "core", "cat": "util", "p": 1000, "s": {"cd": 0.25, "ap": 0.1}, "col": "#9ae8ff", "ic": "it_cdr", "from": ["k_voidc", "m_fan"], "k": "", "d": "", "u": ["u_cdr", "초월", "쿨타임 -25%"]},
 	"c_area": {"n": "확장 코어", "t": "core", "cat": "util", "p": 1000, "s": {"area": 0.25, "ap": 0.1}, "col": "#7affd4", "ic": "it_lens", "from": ["k_amp", "m_lens"], "k": "", "d": "", "u": ["u_area", "확장", "무기 범위 +25%"]},
 	"c_cmd": {"n": "지휘관 휘장", "t": "core", "cat": "util", "p": 1000, "s": {"sq": 0.4, "armor": 3.0}, "col": "#ffd76a", "ic": "it_cmd", "from": ["k_vest", "k_saw"], "k": "", "d": "", "u": ["u_squad", "호위 대형", "동료 1대마다 방어 +1 (최대 6)"]},
-	"c_gold": {"n": "황금 엔진", "t": "core", "cat": "util", "p": 800, "s": {"goldm": 0.3, "xp": 0.15}, "col": "#ffcc33", "ic": "it_gold", "from": ["k_boots", "m_crystal"], "k": "", "d": "", "u": ["u_bounty", "현상금", "엘리트 처치 골드 +25 · 수호자 +75"]},
+	"c_gold": {"n": "황금 엔진", "t": "core", "cat": "util", "p": 800, "s": {"goldm": 0.3, "xp": 0.15}, "col": "#ffcc33", "ic": "it_gold", "from": ["k_magnet", "m_crystal"], "k": "", "d": "", "u": ["u_bounty", "현상금", "엘리트 처치 골드 +25 · 수호자 +75"]},
 	"acp_proc": {"n": "임시 프로세서", "t": "acomp", "cat": "act", "p": 250, "s": {"armor": 2.0}, "col": "#ffd25a", "ic": "ac_proc", "from": [], "k": "act", "d": "1.5초 굳어 무적 · 한 판에 1번", "cd": 999.0},
 	"acp_bomb": {"n": "신호탄", "t": "acomp", "cat": "act", "p": 250, "s": {"ad": 0.03}, "col": "#ff6a3a", "ic": "ac_bomb", "from": [], "k": "act", "d": "적 4명에게 작은 폭격", "cd": 40.0},
 	"acp_heal": {"n": "응급 패치", "t": "acomp", "cat": "act", "p": 250, "s": {"hp": 20.0}, "col": "#8be28b", "ic": "ac_heal", "from": [], "k": "act", "d": "체력 15% 회복", "cd": 60.0},
@@ -321,7 +327,7 @@ const ITEMS := {
 	"g_bulw": {"n": "성채 갑주", "t": "rcore", "cat": "rob", "p": 1000, "s": {"armor": 10.0, "hp": 80.0}, "col": "#ff7a3a", "ic": "it_rage", "from": ["r_guard", "k_thorn"], "k": "", "d": "", "u": ["u_g_whirl", "성채 회오리", "분쇄 회오리 피해 +30%"], "only": "guard"},
 	"r_snipe": {"n": "조준 모듈", "t": "rmat", "cat": "rob", "p": 200, "s": {"crit": 0.04}, "col": "#5fe0e6", "ic": "it_rage", "from": [], "k": "", "d": "", "only": "snipe"},
 	"s_rail": {"n": "레일 캐논", "t": "rcore", "cat": "rob", "p": 1000, "s": {"crit": 0.15, "critd": 0.3, "ad": 0.1}, "col": "#5fe0e6", "ic": "it_cd", "from": ["r_snipe", "k_scope"], "k": "", "d": "", "u": ["u_s_focus", "완전 조준", "최대 집중일 때 치명 피해 +30%"], "only": "snipe"},
-	"s_ghost": {"n": "유령 망토", "t": "rcore", "cat": "rob", "p": 1000, "s": {"spd": 0.08, "dodge": 0.08, "ad": 0.08}, "col": "#5fe0e6", "ic": "it_cd", "from": ["r_snipe", "k_boots"], "k": "", "d": "", "u": ["u_s_ambush", "매복", "3초 동안 맞지 않으면 다음 평타 피해 +80%"], "only": "snipe"},
+	"s_ghost": {"n": "유령 망토", "t": "rcore", "cat": "rob", "p": 1000, "s": {"spd": 0.08, "dodge": 0.08, "ad": 0.08}, "col": "#5fe0e6", "ic": "it_cd", "from": ["r_snipe", "k_cloak"], "k": "", "d": "", "u": ["u_s_ambush", "매복", "3초 동안 맞지 않으면 다음 평타 피해 +80%"], "only": "snipe"},
 	"r_runner": {"n": "추진 핀", "t": "rmat", "cat": "rob", "p": 200, "s": {"spd": 0.03}, "col": "#ffd25a", "ic": "it_rage", "from": [], "k": "", "d": "", "only": "runner"},
 	"n_burner": {"n": "애프터버너", "t": "rcore", "cat": "rob", "p": 1000, "s": {"spd": 0.12, "aspd": 0.1}, "col": "#ffd25a", "ic": "it_iner", "from": ["r_runner", "k_boots"], "k": "", "d": "", "u": ["u_r_stk", "과급기", "질주 최대치 +5"], "only": "runner"},
 	"n_wing": {"n": "잔상 날개", "t": "rcore", "cat": "rob", "p": 1000, "s": {"aspd": 0.14, "ad": 0.1}, "col": "#ffd25a", "ic": "it_iner", "from": ["r_runner", "k_saw"], "k": "", "d": "", "u": ["u_r_trail", "불꽃 잔상", "잔상 피해 +40%"], "only": "runner"},
@@ -486,7 +492,7 @@ const ABIL := {
 		["P", "치료", "힐팩을 먹으면 체력을 회복하고 최대 체력이 영구적으로 증가합니다."],
 		["A", "빛의 고동", "주기적으로 빛의 충격파를 퍼뜨려 범위 안의 모든 적에게 29 {ap:100} {ehp} [마법] 피해를 입힙니다. 무기 레벨마다 비례 피해가 1.25%씩 오르고, 엘리트에게는 1/4 · 보스에게는 1/8만 들어갑니다."]],
 	"pyro": [
-		["P", "압력", "불을 뿜는 동안 압력이 6초에 걸쳐 차오릅니다. 압력에 따라 불길 피해가 1배에서 2배까지 늘고, 불길이 주황 → 빨강 → 파랑으로 바뀝니다. 멈춰 있으면 압력이 천천히 빠집니다."],
+		["P", "압력", "불을 뿜는 동안 압력이 10초에 걸쳐 차오르고, 체력바 아래 게이지에 색으로 보입니다. 압력에 따라 불길 피해가 1배에서 2배까지 늘고, 불길이 주황 → 빨강 → 파랑으로 바뀝니다. 멈춰 있으면 압력이 천천히 빠집니다."],
 		["A", "화염 방사", "움직이는 동안에만 바라보는 방향으로 불길을 뿜어 부채꼴 안의 모든 적에게 0.15초마다 9 {ap:100} [마법] 피해를 입힙니다. 치명타와 적중 효과가 적용됩니다."],
 		["P", "과열 폭발", "압력이 가득 차면 크게 폭발해 주변 적에게 70 {ap:100} + 적 최대 체력 6% [마법] 피해를 입힙니다. 그 뒤 3초 동안 압력이 거꾸로 빠지며 불을 뿜을 수 없습니다."]],
 }
@@ -516,6 +522,21 @@ const TBOX_PRICE := 400       # 테마 상자 (안 가진 테마만)
 # 영구 강화 (로봇마다 · 단계당) · 약하게
 const PERM := [["hp", "체력", "최대 체력 +3%"], ["ad", "공격력", "공격력 +3%"], ["ap", "마법력", "마법력 +3%"], ["armor", "방어", "방어 +1"]]
 const PERM_COST := [300, 600, 1000, 1500, 2200]
+# 영구 강화 종류: [이름, 설명, 단계당 값, 표시 단위]
+const PERM_DEF := {"hp": ["체력", "최대 체력 +3%", 3.0, "%"], "ad": ["공격력", "공격력 +3%", 3.0, "%"], "ap": ["마법력", "마법력 +3%", 3.0, "%"],
+	"armor": ["방어", "방어 +1", 1.0, ""], "aspd": ["공격 속도", "공격 속도 +3%", 3.0, "%"], "spd": ["이동 속도", "이동 속도 +2%", 2.0, "%"],
+	"crit": ["치명타", "치명타 확률 +2%", 2.0, "%"], "regen": ["재생", "초당 체력 +0.5", 0.5, ""], "cd": ["쿨타임", "쿨타임 -2%", 2.0, "%"]}
+# 로봇마다 쓸모 있는 영구 강화 4개
+const PERM_OF := {"guard": ["hp", "ad", "armor", "regen"], "snipe": ["hp", "ad", "crit", "aspd"], "runner": ["hp", "ad", "aspd", "spd"],
+	"miner": ["hp", "ad", "ap", "armor"], "medic": ["hp", "ap", "armor", "cd"], "pyro": ["hp", "ap", "armor", "spd"]}
+# 상점 추천 빌드 (★ 표시 · 추천 탭)
+const REC_BUILD := {
+	"guard": ["c_hydra", "g_heart", "c_warmog", "c_randuin", "c_thorn", "g_bulw", "c_sun", "ac_proc"],
+	"snipe": ["c_ie", "s_rail", "c_storm", "c_bork", "c_shock", "s_ghost", "c_reaper", "ac_blink"],
+	"runner": ["c_kraken", "n_burner", "c_storm", "c_bork", "n_wing", "c_ie", "c_boots", "ac_bomb"],
+	"miner": ["c_cap", "m_drill", "c_liandry", "c_luden", "m_quake", "c_void", "c_area", "ac_emp"],
+	"medic": ["c_cap", "d_lamp", "c_mejai", "c_cdr", "d_spring", "c_warmog", "c_area", "ac_heal"],
+	"pyro": ["c_cap", "p_nozzle", "c_liandry", "p_tank", "c_void", "c_rylai", "c_boots", "ac_time"]}
 # 숙련도 (로봇마다) · 7단계 이후에도 점수는 계속 쌓여요
 const MAST_NEED := [0, 1200, 3000, 6000, 10000, 16000, 25000]
 const MAST_REWARD := ["", "결정 300 · 칭호 「견습」", "숙련 테두리 · 칭호 「숙련자」", "정비소 2번째 칸 · 결정 500", "숙련 스킨 I", "숙련 문장 · 칭호 「달인」", "정비소 3번째 칸 · 숙련 스킨 II · 칭호 「전설」"]
