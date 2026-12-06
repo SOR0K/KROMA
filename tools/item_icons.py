@@ -363,6 +363,41 @@ def _(p):
     chip_base(p, 50, 50, 20, hx('#3a1a22')); p.rect(38, 38, 62, 62, hx('#d83a5a'), ol=False, r=3)
     p.poly([(50, 40), (57, 50), (50, 60), (43, 50)], hx('#ffd0d8'), ol=False)
 
+@ic('g_echo')
+def _(p):
+    p.glow(50, 50, 34, hx('#ff7a3a'), 100)
+    for r in (34, 24): p.arc(50, 50, r, 200, 520, hx('#ffb07a') if r == 34 else hx('#ff7a3a'), 5)
+    crystal(p, 50, 50, 14, 9, hx('#ff5a3a'))
+@ic('s_steady')
+def _(p):
+    p.glow(50, 50, 34, hx('#5fe0e6'), 100)
+    p.ring(50, 50, 26, hx('#5fe0e6'), 4); p.ring(50, 50, 14, hx('#dffcff'), 3)
+    for (a, b, c, d) in [(50, 14, 50, 32), (50, 68, 50, 86), (14, 50, 32, 50), (68, 50, 86, 50)]: p.line([(a, b), (c, d)], WHITE, 3)
+    p.circ(50, 50, 4, RED)
+@ic('n_static')
+def _(p):
+    p.glow(50, 50, 34, hx('#ffd25a'), 100)
+    p.rect(30, 30, 70, 74, hx('#3a3a48'), r=8); p.rect(40, 20, 60, 30, STEEL, r=3)
+    bolt(p, 50, 52, 1.4); bolt(p, 80, 30, 0.6, hx('#9ad8ff')); bolt(p, 20, 70, 0.6, hx('#9ad8ff'))
+@ic('m_chain')
+def _(p):
+    p.glow(50, 50, 34, hx('#ff9a4a'), 100)
+    for (x, y, s) in [(36, 60, 1.0), (60, 42, 0.8), (70, 66, 0.6)]:
+        p.circ(x, y, 12 * s, hx('#5a4a3e')); p.line([(x - 6 * s, y), (x + 5 * s, y - 3 * s)], ORG, 2.5, ol=False)
+    p.line([(36, 48), (34, 34), (42, 26)], hx('#3a2a1a'), 2.5); p.circ(42, 25, 4, hx('#ffe14a'), ol=False)
+@ic('d_beat')
+def _(p):
+    p.glow(50, 50, 34, GRN, 100)
+    heart(p, 50, 48, 22, hx('#6ae08a'))
+    p.line([(18, 54), (34, 54), (40, 40), (48, 66), (56, 46), (62, 54), (82, 54)], WHITE, 3, ol=False)
+@ic('p_valve')
+def _(p):
+    p.glow(50, 50, 34, hx('#ff7a3a'), 100)
+    p.rect(22, 42, 78, 58, STEEL_D, r=4); p.circ(50, 50, 16, hx('#c84a2a')); p.circ(50, 50, 8, STEEL, ol=False)
+    for a in range(0, 360, 60):
+        r = math.radians(a); p.line([(50, 50), (50 + math.cos(r) * 15, 50 + math.sin(r) * 15)], hx('#ffd0b0'), 2.5, ol=False)
+    flame(p, 82, 34, 0.7)
+
 # ── 코어 (크고 화려하게 · 빛 후광) ──
 @ic('c_blood')
 def _(p):

@@ -478,6 +478,8 @@ func max_speed() -> float:
 		s *= 1.0 + 0.1 * float(P.get("mom", 0.0))
 	if uq("u_ooc") and T - float(P.get("lhit", -9.0)) >= 5.0:
 		s *= 1.1
+	if uq("u_p_valve") and P.ch == "pyro":
+		s *= 1.0 + 0.2 * float(P.get("pr", 0.0))
 	if float(P.get("rk_spd", 0.0)) > 0.0:
 		s *= 1.2
 	if P.ch == "pyro" and CA.has("p_spd") and float(P.get("pr", 0.0)) >= 0.5:
@@ -641,6 +643,13 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 			d += D.CHARS[P.ch].atk.dmg * dmg_ad() * 1.5 + float(e.mh) * 0.04 * bmi
 		if uq("u_bork"):
 			d += float(e.hp) * 0.06 * bmi
+		if uq("u_s_steady") and P.ch == "snipe" and P.focus >= 0.99 and int(P.hits) % 4 == 0:
+			FX.append({"k": "ring", "p": e.p, "t": 0.3, "r": 80.0, "c": Color("#9ae8ff")})
+			var sdm: float = D.CHARS.snipe.atk.dmg * (1.0 + lvl * 0.12) * dmg_ad() * 1.5
+			for q in near(e.p, 80.0):
+				if not is_same(q, e):
+					hurt(q, sdm, "syn")
+			d += sdm
 		if uq("u_heat"):
 			P.heat = mini(10, int(P.get("heat", 0)) + 1)
 			P.heat_t = 2.0
@@ -899,6 +908,8 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		x = minf(x, P.mh * 0.15)
 	if uq("u_randuin"):
 		x *= 0.85
+	if uq("u_p_valve") and float(P.get("oh", 0.0)) > 0.0:
+		x *= 0.8
 	if float(P.get("shd", 0.0)) > 0.0:
 		var ab = minf(float(P.shd), x)
 		P.shd = float(P.shd) - ab
@@ -1001,6 +1012,12 @@ func _rock_boom(p: Vector2) -> void:
 	magf = mmagf()
 	for q in near(p, r):
 		hurt(q, _rock_dmg(), "w")
+	if uq("u_m_chain"):
+		for k in 3:
+			var cp2: Vector2 = p + Vector2.from_angle(rng.randf() * TAU) * r * rng.randf_range(0.6, 1.0)
+			FX.append({"k": "rockboom", "p": cp2, "t": 0.45, "r": r * 0.5, "a": rng.randf() * TAU})
+			for q in near(cp2, r * 0.5):
+				hurt(q, _rock_dmg() * 0.4, "w")
 	magf = 1.0
 	cur_src = keep
 	_sfx("mine", -8.0, 0.4)
@@ -1009,7 +1026,7 @@ func _miner_kit(dt: float, _moving: bool) -> void:
 	# 폭탄 돌 던지기
 	P.rk_t = float(P.get("rk_t", 1.5)) - dt
 	if P.rk_t <= 0.0:
-		P.rk_t = 4.0 * cd_mul()
+		P.rk_t = (3.0 if uq("u_m_chain") else 4.0) * cd_mul()
 		var dir: Vector2 = face.normalized()
 		MR.append({"p": P.p, "a": P.p, "b": P.p + dir * 300.0, "t": 0.0, "st": "fly", "life": 3.0})
 	for r in MR:
@@ -1136,7 +1153,7 @@ func _overheat() -> void:
 	FX.append({"k": "strike", "p": P.p, "t": 0.3})
 	shake = maxf(shake, 0.35)
 	_sfx("boss", -6.0)
-	var od: float = 3.0 * (0.6 if CA.has("p_cool") else 1.0) * (0.5 if awk(3) else 1.0)
+	var od: float = 3.0 * (0.6 if CA.has("p_cool") else 1.0) * (0.5 if awk(3) else 1.0) * (0.7 if uq("u_p_valve") else 1.0)
 	P.oh = od
 	P.oh_d = od
 	P.pr = 1.0
@@ -1261,9 +1278,13 @@ func _whirl() -> void:
 	cur_src = "whirl"
 	_whirl_hit(r)
 	cur_src = keep_src
+	if uq("u_g_echo"):
+		heal(P.mh * 0.04)
+		P.echo_t = T + 1.0
+		P.echo_r = r
 
-func _whirl_hit(r: float) -> void:
-	var dm: float = (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0) * (2.0 if CA.has("X_g") else 1.0) * (1.3 if uq("u_g_whirl") else 1.0)
+func _whirl_hit(r: float, mul: float = 1.0) -> void:
+	var dm: float = mul * (34.0 + 6.0 * lvl + (ST.armor * 8.0 if CA.has("g_armor") else 0.0)) * (kmul(1.0, 0.0) + P.mh / 400.0) * (2.0 if CA.has("X_g") else 1.0) * (1.3 if uq("u_g_whirl") else 1.0)
 	var sn = false
 	for q in near(P.p, r):
 		hurt(q, dm, "p")
@@ -1751,6 +1772,14 @@ func _weapons(dt: float) -> void:
 			"pulse":
 				if _wcd("pulse", 1.3 - 0.1 * L, dt):
 					var r = (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0) * (1.4 if CA.has("X_d") else 1.0) * (1.15 if uq("u_d_area") else 1.0)
+					var beat: bool = false
+					if uq("u_d_beat"):
+						P.beat = int(P.get("beat", 0)) + 1
+						beat = int(P.beat) % 3 == 0
+					if beat:
+						r *= 1.5
+						heal(P.mh * 0.04)
+						FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": r * 1.05, "c": Color("#d8ffd0")})
 					var pc1: Color = Color(SKN().pc[1]) if skin_id != "" else Color("#b0ffb8")
 					if P.ch == "medic":
 						_atk_sfx()
@@ -1767,9 +1796,9 @@ func _weapons(dt: float) -> void:
 						var bm: float = 0.125 if (e.t == "boss" or e.get("fin", false)) else (0.25 if e.t == "elite" else 1.0)
 						var pmh: float = float(e.mh) * medic_pct(L) * bm
 						if P.ch == "medic":
-							_onhit(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0))
+							_onhit(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) * (2.0 if beat else 1.0))
 							if float(e.hp) > 0.0:
-								hurt(e, pmh)
+								hurt(e, pmh * (2.0 if beat else 1.0))
 						else:
 							hurt(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) + pmh)
 						if awk(2):
@@ -1990,6 +2019,13 @@ func _passives(dt: float) -> void:
 		heal(P.mh * 0.01 * dt)
 	if LU.has("s_mrg") and moving:
 		heal(1.0 * dt)
+	if P.ch == "guard" and float(P.get("echo_t", -9.0)) > 0.0 and T >= float(P.echo_t):
+		P.echo_t = -9.0
+		FX.append({"k": "whirl", "p": P.p, "t": 0.4, "r": float(P.echo_r) * 0.85})
+		var keep_e = cur_src
+		cur_src = "whirl"
+		_whirl_hit(float(P.echo_r) * 0.85, 0.6)
+		cur_src = keep_e
 	if P.ch == "miner":
 		_miner_kit(dt, moving)
 	elif P.ch == "pyro":
@@ -1998,7 +2034,7 @@ func _passives(dt: float) -> void:
 		"snipe":
 			# 집중: 맞힐수록 쌓이고, 1.5초 못 맞히면 줄어요 (멈춰 있으면 조금씩 더 쌓임)
 			if T - float(P.get("fhit", -9.0)) > 1.5:
-				P.focus = maxf(0.5 if CA.has("s_keep") else 0.0, P.focus - dt * 0.4)
+				P.focus = maxf(0.5 if CA.has("s_keep") else 0.0, P.focus - dt * 0.4 * (0.5 if uq("u_s_steady") else 1.0))
 			if not moving:
 				P.focus = minf(1.0, P.focus + dt * 0.08 * (1.5 if awk(1) else 1.0))
 			if P.focus >= 0.99:
@@ -2045,8 +2081,21 @@ func _passives(dt: float) -> void:
 			elif P.keep > 0.0:
 				P.keep = maxf(0.0, P.keep - dt)
 			else:
-				P.stk = maxf(0.0, P.stk - dt * 3.0)
+				P.stk = maxf(0.0, P.stk - dt * 3.0 * (0.5 if uq("u_n_static") else 1.0))
 			P.was_mv = moving
+			if uq("u_n_static") and P.stk >= smx:
+				P.stz = float(P.get("stz", 1.0)) - dt
+				if P.stz <= 0.0:
+					P.stz = 1.0
+					var ns = 0
+					var keep_z = cur_src
+					cur_src = "static"
+					for q in near(P.p, 220.0):
+						if ns < 3:
+							ns += 1
+							FX.append({"k": "zap", "a": P.p, "b": q.p, "t": 0.18})
+							hurt(q, D.CHARS.runner.atk.dmg * dmg_ad() * 0.8, "p")
+					cur_src = keep_z
 			if awk(3) and P.stk >= smx:
 				P.brg = float(P.get("brg", 3.0)) - dt
 				if P.brg <= 0.0:
@@ -8909,6 +8958,7 @@ func src_name(k: String) -> String:
 		"whirl": return "분쇄 회오리"
 		"cc": return "커튼콜"
 		"rock": return "폭탄 돌"
+		"static": return "방전"
 		"flame": return "화염 방사"
 		"ovh": return "과열 폭발"
 		"quake": return "지진"
@@ -8987,6 +9037,7 @@ func _src_desc(k: String) -> String:
 		"trail": return "이동 경로에 남는 불꽃"
 		"mineb": return "마이너 패시브 · 광맥 폭발"
 		"rock": return "마이너 패시브 · 폭탄 돌 폭발"
+		"static": return "정전기 발전기 · 질주 최대일 때 번개"
 		"flame": return "파이롯 기본 공격 · 움직이는 동안 뿜는 불길"
 		"ovh": return "파이롯 패시브 · 압력이 가득 차면 폭발"
 		"quake": return "마이너 패시브 · 지진 (둔화 · 방어 저하)"
