@@ -4,6 +4,7 @@ extends RefCounted
 var cv: CanvasItem
 var t := 0.0
 var moving := true
+var no_cone := false
 
 func ell(c: Vector2, rx: float, ry: float, rot := 0.0, n := 24) -> PackedVector2Array:
 	var p = PackedVector2Array()
@@ -807,6 +808,8 @@ func gem_bomb(lit: float) -> void:
 
 # ── 파이롯 ──
 func fcone(p: Vector2, L: float, half: float, blue: float, rune := false) -> void:
+	if no_cone:
+		return
 	var c1 = Color(1.0, 0.45, 0.1).lerp(Color(0.25, 0.55, 1.0), blue)
 	var c2 = Color(1.0, 0.8, 0.3).lerp(Color(0.7, 0.9, 1.0), blue)
 	for k in 14:

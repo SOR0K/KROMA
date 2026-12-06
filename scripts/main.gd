@@ -1194,38 +1194,96 @@ func _draw_pyro() -> void:
 	var pc: Color = pyro_col(pr)
 	var fd: Vector2 = face.normalized()
 	var fa: float = fd.angle()
+	var alch: bool = skin_id == "lg_alch"
+	# 불 색: 뜨거운 속 → 가운데 → 바깥 (압력이 차면 파랗게)
+	var hot: Color = Color("#fffbe0")
+	var mid: Color = Color("#ffd24a").lerp(Color("#9ae0ff"), clampf((pr - 0.6) * 2.5, 0.0, 1.0))
+	var out: Color = pc
+	if alch:
+		mid = Color("#8ae8ff").lerp(Color("#c8a0ff"), pr)
+		out = Color("#3a7aff").lerp(Color("#7a4aff"), pr)
 	if bool(P.get("fl_on", false)):
 		var R: float = _pyro_rng()
 		var hf: float = _pyro_half()
-		var org: Vector2 = P.p + fd * 16.0
-		# 바깥 열기 (은은한 빛)
-		for i in 7:
-			var gq: float = (float(i) + 0.5) / 7.0
-			draw_circle(org + fd * R * gq * 0.9, 10.0 + R * 0.32 * gq, Color(pc, 0.07))
-		for i in 40:
-			var h: float = fmod(float(i) * 0.6180339 + 0.13, 1.0)
-			var s2: float = fmod(T * 2.6 + float(i) * 0.137, 1.0)
-			var ang: float = fa + (h - 0.5) * 2.0 * hf * pow(s2, 0.35)
-			var pp: Vector2 = org + Vector2.from_angle(ang) * (R * s2)
-			var rad: float = 3.5 + 14.0 * s2
-			var c2: Color
-			if s2 < 0.25:
-				c2 = Color("#fffbe0").lerp(Color("#ffe14a") if pr < 0.7 else Color("#8ad8ff"), s2 * 4.0)
-			else:
-				c2 = (Color("#ffe14a") if pr < 0.7 else Color("#8ad8ff")).lerp(pc, clampf((s2 - 0.25) * 2.2, 0.0, 1.0))
-			c2.a = 0.95 * pow(1.0 - s2, 0.7)
-			draw_circle(pp, rad, c2)
+		var org: Vector2 = P.p + fd * 18.0
+		# 땅에 비친 열기
+		for i in 5:
+			var gq: float = (float(i) + 0.5) / 5.0
+			draw_colored_polygon(_rot_ell(org + fd * R * gq * 0.85, R * 0.18 + 6.0, 8.0 + R * 0.3 * gq * sin(hf), fa), Color(out, 0.06))
+		# 연기 (끝자락에서 피어오름)
 		for i in 10:
-			var s3: float = fmod(T * 3.4 + float(i) * 0.31, 1.0)
-			var h3: float = fmod(float(i) * 0.37 + 0.5, 1.0)
-			var p3: Vector2 = org + Vector2.from_angle(fa + (h3 - 0.5) * hf) * (R * 0.45 * s3)
-			draw_circle(p3, 3.0 + 4.0 * s3, Color(1, 1, 0.9, 0.6 * (1.0 - s3)))
+			var sm: float = fmod(T * 1.1 + float(i) * 0.1, 1.0)
+			var hs: float = fmod(float(i) * 0.618 + 0.2, 1.0) - 0.5
+			var sp: Vector2 = org + Vector2.from_angle(fa + hs * 2.0 * hf * 0.9) * R * (0.75 + 0.35 * sm) + Vector2(0, -18.0 * sm)
+			draw_circle(sp, 8.0 + 14.0 * sm, Color(0.22, 0.2, 0.22, 0.22 * sin(sm * PI)))
+		# 바탕 불덩이 (불혀 사이를 메워요)
+		for i in 18:
+			var sb: float = fmod(T * 2.2 + float(i) * 0.0556, 1.0)
+			var hb: float = fmod(float(i) * 0.6180339, 1.0) - 0.5
+			var bp: Vector2 = org + Vector2.from_angle(fa + hb * 1.6 * hf * pow(sb, 0.4)) * R * sb * 0.95
+			var bc: Color = mid.lerp(out, clampf(sb * 1.5, 0.0, 1.0))
+			bc.a = 0.32 * pow(1.0 - sb, 0.6)
+			draw_circle(bp, 6.0 + 18.0 * sb, bc)
+		# 불혀: 앞이 뾰족하고 뒤가 둥근 불꽃 (바깥 → 안쪽 순서로 겹쳐 그림)
+		for layer in 3:
+			for i in 26:
+				var h: float = fmod(float(i) * 0.6180339 + 0.13 + layer * 0.21, 1.0)
+				var s2: float = fmod(T * (2.4 + layer * 0.5) + float(i) * 0.137 + layer * 0.3, 1.0)
+				var spread: float = (h - 0.5) * 2.0 * hf * pow(s2, 0.4) * (1.0 - layer * 0.28)
+				var wig: float = sin(T * 14.0 + float(i) * 2.3) * 0.08 * s2
+				var ang: float = fa + spread + wig
+				var dv: Vector2 = Vector2.from_angle(ang)
+				var pp: Vector2 = org + dv * (R * s2 * (1.0 - layer * 0.18))
+				var w: float = (4.5 + 14.0 * s2) * (1.0 - layer * 0.3)
+				var L: float = w * (2.2 - s2 * 0.8)
+				var c2: Color
+				match layer:
+					0: c2 = mid.lerp(out, clampf(s2 * 1.6, 0.0, 1.0))
+					1: c2 = hot.lerp(mid, clampf(s2 * 2.0, 0.0, 1.0))
+					_: c2 = hot
+				c2.a = (0.85 if layer == 0 else 0.9) * pow(1.0 - s2, 0.6 if layer == 0 else 1.2)
+				if c2.a < 0.03:
+					continue
+				var o: Vector2 = dv.orthogonal() * w
+				var fl = PackedVector2Array([pp + dv * L, pp + dv * L * 0.35 + o * 0.75])
+				for j3 in 7:
+					var aa: float = PI / 2.0 + j3 * PI / 6.0
+					fl.append(pp - dv * w * 0.15 + (dv * cos(aa) + dv.orthogonal() * sin(aa)) * w)
+				fl.append(pp + dv * L * 0.35 - o * 0.75)
+				draw_colored_polygon(fl, c2)
+		# 노즐 바로 앞 하얀 심지
+		var cl: float = 26.0 + 8.0 * sin(T * 30.0)
+		draw_colored_polygon(PackedVector2Array([org + fd.orthogonal() * 3.5, org + fd * cl, org - fd.orthogonal() * 3.5]), Color(hot, 0.9))
+		draw_circle(org, 6.0, Color(mid, 0.6))
+		# 불티: 앞으로 튀어 나가는 작은 꼬리 점
+		for i in 14:
+			var se: float = fmod(T * 1.7 + float(i) * 0.0714, 1.0)
+			var he: float = fmod(float(i) * 0.419 + 0.33, 1.0) - 0.5
+			var ea: float = fa + he * 2.4 * hf + sin(float(i) + T * 3.0) * 0.1
+			var ep: Vector2 = org + Vector2.from_angle(ea) * R * (0.2 + 1.0 * se) + Vector2(0, -10.0 * se * se)
+			var ev: Vector2 = Vector2.from_angle(ea) * 7.0
+			draw_line(ep - ev, ep, Color(mid, 0.8 * (1.0 - se)), 1.6)
+			draw_circle(ep, 1.4, Color(hot, 1.0 - se))
+		if alch:
+			for k in 3:
+				var ph2: float = fmod(T * 1.3 + k * 0.33, 1.0)
+				var q2: Vector2 = org + Vector2.from_angle(fa + (k - 1) * hf * 0.4) * R * (0.15 + ph2 * 0.6)
+				var rr: float = 6.0 + ph2 * 6.0
+				var rc: Color = Color(1.0, 0.95, 0.8, 0.8 * (1.0 - ph2))
+				draw_arc(q2, rr, 0, TAU, 16, rc, 1.4, true)
+				var tri = PackedVector2Array()
+				for j2 in 4:
+					tri.append(q2 + Vector2.from_angle(T * 2.0 + j2 * TAU / 3.0) * rr)
+				draw_polyline(tri, rc, 1.2)
 	elif oh > 0.0:
+		# 과열: 노즐에서 김 · 몸 주위 아지랑이
+		for i in 8:
+			var s4: float = fmod(T * 1.2 + float(i) * 0.125, 1.0)
+			var p4: Vector2 = P.p + fd * 16.0 + Vector2(sin(float(i) * 2.1 + T) * 10.0, -8.0 - s4 * 46.0)
+			draw_circle(p4, 5.0 + 11.0 * s4, Color(0.85, 0.88, 0.92, 0.3 * (1.0 - s4)))
 		for i in 6:
-			var s4: float = fmod(T * 1.2 + float(i) * 0.17, 1.0)
-			var p4: Vector2 = P.p + Vector2(sin(float(i) * 2.1) * 12.0, -10.0 - s4 * 40.0)
-			draw_circle(p4, 5.0 + 9.0 * s4, Color(0.85, 0.88, 0.92, 0.35 * (1.0 - s4)))
-	pass
+			var s5: float = fmod(T * 2.0 + float(i) * 0.166, 1.0)
+			draw_circle(P.p + Vector2.from_angle(float(i) * 1.05 + T) * (14.0 + s5 * 10.0), 1.6, Color(out, 0.8 * (1.0 - s5)))
 
 # 편대 미사일: 계산은 한 발, 화면에는 n발이 따로 흔들리며 날아가요
 func _missile_pack(b: Dictionary, SKp: Dictionary, col: Color) -> void:
@@ -5883,6 +5941,7 @@ func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bo
 				sw = 2 if float(P.get("oh", 0.0)) > 0.0 else (1 if bool(P.get("fl_on", false)) else 0)
 			_:
 				sw = 1 if atk else 0
+	LA.no_cone = ingame
 	LA.call(LG_FN[lid], sw, _evo_on())
 	if flash:
 		draw_circle(Vector2.ZERO, 15.0, Color(1, 1, 1, 0.45))
