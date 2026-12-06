@@ -285,6 +285,12 @@ const ITEMS := {
 	"k_cloak": {"n": "회피 망토", "t": "comp", "cat": "util", "p": 300, "s": {"dodge": 0.06, "spd": 0.04}, "col": "#5a7ad0", "ic": "k_cloak", "from": ["m_motor", "m_plate"], "k": "", "d": ""},
 	"k_coil": {"n": "증폭 코일", "t": "comp", "cat": "atk", "p": 300, "s": {"aspd": 0.08, "ap": 0.08}, "col": "#d88a3a", "ic": "k_coil", "from": ["m_chip", "m_crystal"], "k": "", "d": ""},
 	"k_magnet": {"n": "수집 자석", "t": "comp", "cat": "util", "p": 300, "s": {"xp": 0.10, "goldm": 0.10, "hp": 30.0}, "col": "#ff6a5a", "ic": "k_magnet", "from": ["m_motor", "m_cell"], "k": "", "d": ""},
+	"k_vamp": {"n": "핏빛 렌즈", "t": "comp", "cat": "atk", "p": 300, "s": {"crit": 0.06, "ls": 0.03, "hp": 20.0}, "col": "#ff4a6a", "ic": "k_vamp", "from": ["m_lens", "m_cell"], "k": "", "d": ""},
+	"k_bloodc": {"n": "혈류 칩", "t": "comp", "cat": "atk", "p": 300, "s": {"aspd": 0.08, "ls": 0.03, "hp": 20.0}, "col": "#d83a5a", "ic": "k_bloodc", "from": ["m_chip", "m_cell"], "k": "", "d": ""},
+	"c_blood": {"n": "피의 갈증", "t": "core", "cat": "atk", "p": 1150, "s": {"ad": 0.25, "crit": 0.15, "ls": 0.12}, "col": "#c8102e", "ic": "c_blood", "from": ["k_fang", "k_scope"], "k": "", "d": "", "u": ["u_bt", "피의 방패", "흡혈로 넘친 회복은 보호막이 돼요 (최대 체력 25%까지)"]},
+	"c_lifebow": {"n": "생명선 활", "t": "core", "cat": "atk", "p": 1100, "s": {"aspd": 0.2, "crit": 0.2, "ls": 0.08}, "col": "#ff6a5a", "ic": "c_lifebow", "from": ["k_vamp", "k_saw"], "k": "", "d": "", "u": ["u_lifebow", "생명선", "체력이 35% 아래로 떨어지면 최대 체력 30% 보호막 · 3초 동안 흡혈 2배 (45초마다)"]},
+	"c_crimson": {"n": "진홍 처단검", "t": "core", "cat": "atk", "p": 1100, "s": {"ad": 0.15, "crit": 0.2, "critd": 0.25, "ls": 0.05}, "col": "#ff3a5a", "ic": "c_crimson", "from": ["k_vamp", "k_lance"], "k": "", "d": "", "u": ["u_crheal", "핏빛 치명", "치명타가 터지면 피해의 5%를 추가로 회복 (한 번에 최대 체력 3%까지)"]},
+	"c_berserk": {"n": "광전사의 칼날", "t": "core", "cat": "atk", "p": 1050, "s": {"aspd": 0.2, "crit": 0.15, "ls": 0.05}, "col": "#ff7a3a", "ic": "c_berserk", "from": ["k_bloodc", "k_scope"], "k": "", "d": "", "u": ["u_berserk", "광폭", "잃은 체력만큼 치명타 확률 증가 (최대 +25%)"]},
 	"c_bork": {"n": "왕관 파쇄기", "t": "core", "cat": "atk", "p": 1100, "s": {"ad": 0.2, "ls": 0.06, "aspd": 0.1}, "col": "#ff4a5a", "ic": "it_exe", "from": ["k_fang", "k_saw"], "k": "", "d": "", "u": ["u_bork", "몰락의 일격", "평타에 적 현재 체력 6% 추가 피해 (엘리트 절반 · 수호자 1/4)"]},
 	"c_ie": {"n": "종말의 칼날", "t": "core", "cat": "atk", "p": 1150, "s": {"ad": 0.25, "crit": 0.2, "critd": 0.5}, "col": "#ffcc33", "ic": "it_cd", "from": ["k_scope", "k_lance"], "k": "", "d": "", "u": ["u_ie", "종말", "치명 피해 +50%"]},
 	"c_storm": {"n": "폭풍 연사기", "t": "core", "cat": "atk", "p": 1050, "s": {"aspd": 0.3, "crit": 0.15, "spd": 0.05}, "col": "#9ad8ff", "ic": "it_cr", "from": ["k_scope", "k_boots"], "k": "", "d": "", "u": ["u_storm", "폭풍", "평타 5번째 타격마다 주변 3명에게 번개 · 공격력 120%"]},
@@ -532,8 +538,8 @@ const PERM_OF := {"guard": ["hp", "ad", "armor", "regen"], "snipe": ["hp", "ad",
 # 상점 추천 빌드 (★ 표시 · 추천 탭)
 const REC_BUILD := {
 	"guard": ["c_hydra", "g_heart", "c_warmog", "c_randuin", "c_thorn", "g_bulw", "c_sun", "ac_proc"],
-	"snipe": ["c_ie", "s_rail", "c_storm", "c_bork", "c_shock", "s_ghost", "c_reaper", "ac_blink"],
-	"runner": ["c_kraken", "n_burner", "c_storm", "c_bork", "n_wing", "c_ie", "c_boots", "ac_bomb"],
+	"snipe": ["c_ie", "s_rail", "c_storm", "c_blood", "c_crimson", "s_ghost", "c_reaper", "ac_blink"],
+	"runner": ["c_kraken", "n_burner", "c_storm", "c_lifebow", "n_wing", "c_ie", "c_berserk", "ac_bomb"],
 	"miner": ["c_cap", "m_drill", "c_liandry", "c_luden", "m_quake", "c_void", "c_area", "ac_emp"],
 	"medic": ["c_cap", "d_lamp", "c_mejai", "c_cdr", "d_spring", "c_warmog", "c_area", "ac_heal"],
 	"pyro": ["c_cap", "p_nozzle", "c_liandry", "p_tank", "c_void", "c_rylai", "c_boots", "ac_time"]}

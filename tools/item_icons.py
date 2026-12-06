@@ -353,7 +353,43 @@ def _(p):
     p.rect(22, 60, 34, 70, STEEL, r=1); p.rect(66, 60, 78, 70, STEEL, r=1)
     p.circ(50, 72, 8, GOLD); p.circ(50, 72, 4, GOLD_D, ol=False)
 
+@ic('k_vamp')
+def _(p):
+    p.circ(50, 46, 24, STEEL_D); p.circ(50, 46, 18, hx('#c8102e')); p.circ(50, 46, 9, dk(RED, 0.4), ol=False)
+    p.ell(42, 37, 6, 4, (255, 255, 255, 200), ol=False)
+    p.poly([(50, 70), (57, 80), (50, 90), (43, 80)], hx('#ff3a4a'))
+@ic('k_bloodc')
+def _(p):
+    chip_base(p, 50, 50, 20, hx('#3a1a22')); p.rect(38, 38, 62, 62, hx('#d83a5a'), ol=False, r=3)
+    p.poly([(50, 40), (57, 50), (50, 60), (43, 50)], hx('#ffd0d8'), ol=False)
+
 # ── 코어 (크고 화려하게 · 빛 후광) ──
+@ic('c_blood')
+def _(p):
+    p.glow(50, 50, 38, hx('#c8102e'), 110)
+    blade(p, 50, 72, 50, 10, 9, hx('#ffd0d8')); p.line([(50, 18), (50, 64)], hx('#c8102e'), 3, ol=False)
+    p.poly([(28, 68), (50, 74), (72, 68), (68, 76), (32, 76)], hx('#8a1a24'))
+    p.rect(46, 76, 54, 90, hx('#3a1018'), r=2); p.circ(50, 92, 4.5, RED)
+    for (x, y) in [(62, 30), (66, 44), (36, 50)]: p.poly([(x, y - 5), (x + 4, y + 2), (x, y + 6), (x - 4, y + 2)], hx('#ff2a3a'))
+@ic('c_lifebow')
+def _(p):
+    p.glow(50, 50, 36, hx('#ff6a5a'), 100)
+    p.arc(56, 50, 32, 120, 240, hx('#8a3a2a'), 7)
+    p.line([(40, 22), (40, 78)], (255, 240, 230, 255), 2, ol=False)
+    p.line([(30, 50), (86, 50)], STEEL, 3); p.poly([(86, 44), (96, 50), (86, 56)], STEEL)
+    heart(p, 70, 30, 11, RED)
+@ic('c_crimson')
+def _(p):
+    p.glow(50, 50, 36, hx('#ff3a5a'), 110)
+    blade(p, 26, 80, 76, 24, 8, hx('#ff8a9a')); hilt(p, 26, 80, -48, GOLD, hx('#3a1018'), 11, 9)
+    p.spark(74, 28, 9)
+    p.poly([(60, 64), (66, 74), (60, 82), (54, 74)], hx('#ff2a3a'))
+@ic('c_berserk')
+def _(p):
+    p.glow(50, 50, 36, ORG, 100)
+    for (x0, y0, x1, y1) in [(22, 80, 64, 24), (78, 80, 36, 24)]:
+        blade(p, x0, y0, x1, y1, 7, hx('#ffc8a8'))
+    flame(p, 50, 58, 1.1, hx('#ff3a2a'), ORG)
 @ic('c_bork')
 def _(p):
     p.glow(50, 50, 36, RED, 90)

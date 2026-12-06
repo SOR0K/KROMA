@@ -651,12 +651,13 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 					ns += 1
 					FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.18})
 					hurt(q, D.CHARS[P.ch].atk.dmg * dmg_ad() * 1.2, "syn")
-	if src == "atk" and rng.randf() < ST.crit:
+	var crx: float = (clampf(1.0 - P.hp / P.mh, 0.0, 1.0) * 0.25) if uq("u_berserk") else 0.0
+	if src == "atk" and rng.randf() < ST.crit + crx:
 		d *= ST.critd * ((ST.critd + 0.3) / ST.critd if (uq("u_s_focus") and P.ch == "snipe" and P.focus >= 0.99) else 1.0)
 		cr = true
 		if LU.has("k_critrush"):
 			P.rush = 3.0
-	elif (src == "w" or src == "p") and rng.randf() < ST.crit:
+	elif (src == "w" or src == "p") and rng.randf() < ST.crit + crx:
 		# 무기 · 패시브 치명타: 치명 피해의 절반 효율
 		d *= 1.0 + (ST.critd - 1.0) * 0.5
 		cr = true
@@ -684,7 +685,12 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	if dmg_nums and not cr and src != "burn" and TXT.size() < 70 and d >= 1.0:
 		TXT.append({"p": e.p + Vector2(rng.randf_range(-8, 8), -16), "s": str(int(round(d))), "t": 0.45, "c": Color(1, 1, 1, 0.85), "z": 12})
 	if ST.ls > 0.0 and src != "burn":
-		heal(d * ST.ls)
+		var lsv: float = d * ST.ls * (2.0 if T < float(P.get("lb_t", -9.0)) else 1.0)
+		if uq("u_bt"):
+			var over: float = P.hp + lsv * ST.heal - P.mh
+			if over > 0.0:
+				P.shd = maxf(float(P.get("shd", 0.0)), minf(float(P.get("shd", 0.0)) + over, P.mh * 0.25))
+		heal(lsv)
 	if src == "atk" or src == "w" or src == "p":
 		if syn_n("fire") >= 3:
 			e.burn = maxf(e.burn, 3.0)
@@ -705,6 +711,8 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 				hurt(o, d * 0.5, "syn")
 	if cr:
 		TXT.append({"p": e.p + Vector2(0, -20), "s": str(int(round(d))) + "!", "t": 0.7, "c": Color("#ffe14a"), "z": 18})
+		if uq("u_crheal"):
+			heal(minf(d * 0.05, P.mh * 0.03))
 		if uq("u_czap"):
 			for q in near(e.p, 150.0):
 				if not is_same(q, e):
@@ -904,6 +912,13 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 			return
 	P.hp -= x
 	PDMG[hit_tag] = float(PDMG.get(hit_tag, 0.0)) + x
+	if uq("u_lifebow") and P.hp > 0.0 and P.hp < P.mh * 0.35 and T >= float(P.get("lb_cd", -99.0)):
+		P.lb_cd = T + 45.0
+		P.lb_t = T + 3.0
+		cdreg("u_lifebow", 45.0)
+		P.shd = float(P.get("shd", 0.0)) + P.mh * 0.3
+		FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 90.0, "c": Color("#ff6a5a")})
+		TXT.append({"p": P.p + Vector2(0, -40), "s": "생명선", "t": 0.8, "c": Color("#ff8a7a"), "z": 16})
 	if uq("u_life") and P.hp > 0.0 and P.hp < P.mh * 0.3 and T >= float(P.get("life_cd", -99.0)):
 		P.life_cd = T + 40.0
 		cdreg("u_life", 40.0)
