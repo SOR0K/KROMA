@@ -7393,7 +7393,7 @@ func _pause_ui(vs: Vector2) -> void:
 	var gr = Rect2(vs.x / 2.0 + 250, vs.y - 90, 220, 54)
 	btns.append([gr, "giveup"])
 	box(gr, Color("#3a1418") if gq else Color(0.08, 0.11, 0.15, 0.95), Color("#ff6a5a") if gq else Color(1, 0.4, 0.35, 0.4), 2.0, 10.0)
-	txc("진짜 포기해" if gq else "포기하고 나가기", gr.get_center().x, gr.get_center().y + 7.2, 20, Color("#ffd0c8") if gq else Color("#ffb0a8"))
+	txc("나가기", gr.get_center().x, gr.get_center().y + 7.2, 20, Color("#ffd0c8") if gq else Color("#ffb0a8"))
 	if gq:
 		txc("한 번 더 누르면 판이 날아가 · 보상 없음", gr.get_center().x, gr.position.y - 12, 13, Color(1, 0.75, 0.7, 0.95), F())
 	var sn = Time.get_ticks_msec() * 0.001 - save_note
@@ -7456,7 +7456,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		var xr = Rect2(cr.end.x + 12, cr.position.y + 14, 112, 48)
 		btns.append([xr, "cont_x"])
 		box(xr, Color("#3a1418") if xq else Color(0.08, 0.11, 0.15, 0.95), Color("#ff6a5a") if xq else Color(1, 0.4, 0.35, 0.35), 2.0, 10.0)
-		txc("진짜 버려" if xq else "버리기", xr.get_center().x, xr.get_center().y + 6.5, 18, Color("#ffd0c8") if xq else Color("#ffb0a8"))
+		txc("버리기", xr.get_center().x, xr.get_center().y + 6.5, 18, Color("#ffd0c8") if xq else Color("#ffb0a8"))
 		if xq:
 			txc("한 번 더 누르면 지워져", xr.get_center().x, xr.end.y + 20, 13, Color(1, 0.75, 0.7, 0.9), F())
 	var M: Dictionary = D.LUMI[LS.main]
