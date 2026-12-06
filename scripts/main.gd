@@ -970,8 +970,8 @@ func _rock_dmg() -> float:
 
 func _rock_boom(p: Vector2) -> void:
 	var r: float = 85.0 * area() * (1.2 if uq("u_m_rock") else 1.0)
-	FX.append({"k": "ring", "p": p, "t": 0.35, "r": r, "c": Color("#ff9a4a")})
-	FX.append({"k": "strike", "p": p, "t": 0.3})
+	FX.append({"k": "rockboom", "p": p, "t": 0.6, "r": r, "a": rng.randf() * TAU})
+	shake = maxf(shake, 0.12)
 	var keep = cur_src
 	cur_src = "rock"
 	magf = mmagf()
@@ -1014,7 +1014,10 @@ func _miner_kit(dt: float, _moving: bool) -> void:
 					ST.ap += 0.01
 				P.rk_spd = 2.0
 				FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": 50.0, "c": Color("#ffd25a")})
-				TXT.append({"p": P.p + Vector2(0, -34), "s": "+마법력", "t": 0.7, "c": Color("#d0a0ff")})
+				var rkn: int = int(round(float(P.get("rk_ap", 0.0)) * 100.0))
+				TXT.append({"p": P.p + Vector2(0, -34), "s": ("마법력 +1% (" + str(rkn) + "/30)") if rkn < 30 or float(P.get("rk_full", 0.0)) <= 0.0 else "체력 회복", "t": 0.9, "c": Color("#d0a0ff")})
+				if rkn >= 30:
+					P.rk_full = 1.0
 				_sfx("coin", -8.0)
 			elif r.life <= 0.0:
 				_rock_boom(r.p)
@@ -5389,6 +5392,45 @@ func _status_fx(e: Dictionary, p: Vector2, r: float, t: float, lod: bool) -> voi
 			draw_colored_polygon(PackedVector2Array([fx + Vector2(-r * 0.25, 0), fx + Vector2(0, -fh), fx + Vector2(r * 0.25, 0)]), Color(1.0, 0.45, 0.1, 0.85))
 			draw_colored_polygon(PackedVector2Array([fx + Vector2(-r * 0.12, 0), fx + Vector2(0, -fh * 0.55), fx + Vector2(r * 0.12, 0)]), Color(1.0, 0.9, 0.4, 0.9))
 
+# 폭탄 돌 폭발: 섬광 → 충격파 → 돌 파편이 튀었다 떨어짐 → 흙먼지
+func _rockboom_draw(f: Dictionary) -> void:
+	var q: float = 1.0 - f.t / 0.6
+	var p: Vector2 = f.p
+	var r: float = f.r
+	# 흙먼지 (천천히 퍼지며 옅어짐)
+	for i in 7:
+		var da: float = f.a + i * TAU / 7.0
+		var dp: Vector2 = p + Vector2.from_angle(da) * r * (0.25 + 0.55 * sqrt(q)) + Vector2(0, -8.0 * q)
+		draw_circle(dp, r * (0.18 + 0.22 * q), Color(0.5, 0.43, 0.36, 0.32 * minf(1.0, q * 4.0) * (1.0 - q)))
+	# 불꽃 핵
+	if q < 0.45:
+		var k: float = q / 0.45
+		draw_circle(p, r * (0.3 + 0.5 * k), Color(1.0, 0.42, 0.1, 0.55 * (1.0 - k)))
+		draw_circle(p, r * (0.2 + 0.3 * k), Color(1.0, 0.72, 0.2, 0.8 * (1.0 - k)))
+		draw_circle(p, r * (0.1 + 0.15 * k), Color(1.0, 0.97, 0.75, 0.95 * (1.0 - k)))
+	# 충격파
+	draw_arc(p, r * (0.3 + 0.75 * q), 0, TAU, 40, Color(1.0, 0.65, 0.25, 0.85 * (1.0 - q)), 4.0 * (1.0 - q) + 1.0, true)
+	# 돌 파편 (포물선)
+	for i in 8:
+		var da2: float = f.a + i * TAU / 8.0 + 0.2 * sin(i * 3.1)
+		var sp: float = r * (0.9 + 0.5 * fmod(i * 0.618, 1.0))
+		var dp2: Vector2 = p + Vector2.from_angle(da2) * sp * q + Vector2(0, -50.0 * q + 90.0 * q * q)
+		var rs: float = 5.5 + 3.5 * fmod(i * 0.37, 1.0)
+		var rot: float = q * 9.0 + i
+		var pts = PackedVector2Array()
+		for k2 in 5:
+			pts.append(dp2 + Vector2.from_angle(rot + k2 * TAU / 5.0) * rs * (1.0 if k2 % 2 == 0 else 0.7))
+		var pts2 = PackedVector2Array()
+		for pp2 in pts:
+			pts2.append(dp2 + (pp2 - dp2) * 1.35)
+		draw_colored_polygon(pts2, Color(0.08, 0.06, 0.05, 1.0 - q * 0.6))
+		draw_colored_polygon(pts, Color(0.62, 0.5, 0.4, 1.0 - q * 0.6))
+		if q < 0.5:
+			draw_circle(dp2, rs * 0.45, Color(1.0, 0.6, 0.2, 0.8 * (1.0 - q * 2.0)))
+	# 첫 순간 섬광
+	if q < 0.12:
+		draw_circle(p, r * 0.9, Color(1, 1, 0.92, 0.55 * (1.0 - q / 0.12)))
+
 # 스킨 처치 효과: 스킨 탄환 모양에 맞춘 사라짐
 func _skd_draw(f: Dictionary) -> void:
 	var q: float = 1.0 - f.t / 0.5
@@ -6069,6 +6111,8 @@ func _world(vs: Vector2) -> void:
 				draw_arc(f.p, 16, f.a - 1.0, f.a + 1.0, 10, Color(1, 1, 1, f.t / 0.15), 3.0)
 			"skd":
 				_skd_draw(f)
+			"rockboom":
+				_rockboom_draw(f)
 			"spark":
 				var q: float = 1.0 - f.t / 0.18
 				for i in 5:
@@ -6530,6 +6574,8 @@ func _chip_desc(s0: String) -> String:
 			if ab[0] == "P" and s0.contains(str(ab[1]).substr(0, 2)):
 				return str(ab[1]) + " · " + str(ab[2])
 		return str(C.p)
+	if s0.begins_with("돌 "):
+		return "주운 폭탄 돌. 하나당 마법력 +1%, 최대 30개 (+30%). 판이 끝나면 사라져요."
 	if s0.begins_with("보호막"):
 		return "피해를 먼저 막아 주는 보호막이에요."
 	if s0.begins_with("가열"):
@@ -6567,6 +6613,8 @@ func _simple_tip(at: Vector2, title: String, ds: String, col: Color) -> void:
 func _buff_row(hr: Rect2) -> void:
 	var C: Dictionary = D.CHARS[P.ch]
 	var chips: Array = []   # [글, 색]
+	if P.ch == "miner" and float(P.get("rk_ap", 0.0)) > 0.0:
+		chips.append(["돌 " + str(int(round(float(P.rk_ap) * 100.0))) + "/30", Color("#d0a0ff")])
 	if LS.has("key"):
 		var lkn = "루미"
 		for kk in D.LUMI[LS.main].key:
@@ -7444,21 +7492,22 @@ func _lobby_char(vs: Vector2, t: float) -> void:
 		var dv: int = int(D.DIFF.get(id, 1))
 		for k in 3:
 			_star5(r.position + Vector2(16 + k * 15, 16), 6.0, Color("#ffd76a") if k < dv else Color(1, 1, 1, 0.15))
-	_char_detail(Rect2(x0, 232, cw * n + 12.0 * (n - 1), 272), sel_char, t)
+	var dyy: float = clampf(vs.y - 742.0, 0.0, 68.0)
+	_char_detail(Rect2(x0, 232, cw * n + 12.0 * (n - 1), 272 + dyy), sel_char, t)
 	var C: Dictionary = D.CHARS[sel_char]
 	pass
 	var M: Dictionary = D.LUMI[LS.main]
 	var ltxt: String = ("추천 루미" if lumi_rec_on(sel_char) else "내 루미") + "  ·  " + M.n + " — " + lumi_find(LS.key)[2][1] + ", " + lumi_find(LS.a)[2][1] + ", " + lumi_find(LS.b)[2][1] + "  ·  보조 " + lumi_find(LS.s)[2][1]
 	var lw: float = F().get_string_size(ltxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 519), LS.main, 12.0, Color(M.c))
-	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 519), LS.key, 12.0, Color(M.c))
-	txc(ltxt, vs.x / 2.0 + 10, 524, 14, Color(M.c))
-	button(Rect2(vs.x / 2.0 - 260, 536, 200, 46), "to_main", "뒤로")
-	button(Rect2(vs.x / 2.0 - 40, 536, 300, 46), "to_lumi", "다음", true, 20)
-	tx("모드", Vector2(vs.x / 2.0 - 330, 618), 16, Color(1, 1, 1, 0.7))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 36, 519 + dyy), LS.main, 12.0, Color(M.c))
+	lumi_glyph(Vector2(vs.x / 2.0 - lw / 2.0 - 10, 519 + dyy), LS.key, 12.0, Color(M.c))
+	txc(ltxt, vs.x / 2.0 + 10, 524 + dyy, 14, Color(M.c))
+	button(Rect2(vs.x / 2.0 - 260, 536 + dyy, 200, 46), "to_main", "뒤로")
+	button(Rect2(vs.x / 2.0 - 40, 536 + dyy, 300, 46), "to_lumi", "다음", true, 20)
+	tx("모드", Vector2(vs.x / 2.0 - 330, 618 + dyy), 16, Color(1, 1, 1, 0.7))
 	var mds = [20, 0]
 	for i in mds.size():
-		var mr = Rect2(vs.x / 2.0 - 220 + i * 230, 594, 210, 34)
+		var mr = Rect2(vs.x / 2.0 - 220 + i * 230, 594 + dyy, 210, 34)
 		var on: bool = mode_min == mds[i]
 		btns.append([mr, "mode_" + str(mds[i])])
 		box(mr, Color("#16202c") if on else Color("#0e141c"), Color("#5ad8ff") if on else Color(1, 1, 1, 0.15), 2.0 if on else 1.0, 10.0)
@@ -10246,10 +10295,26 @@ func _char_detail(r: Rect2, id: String, t: float) -> void:
 	draw_line(Vector2(sx - 18, r.position.y + 16), Vector2(sx - 18, r.end.y - 16), Color(1, 1, 1, 0.08), 1.0)
 	var sw = r.end.x - sx - 20.0
 	var ab: Array = D.ABIL[id]
-	var gap = (r.size.y - 20.0) / ab.size()
+	# 설명 길이에 맞춰 칸 높이를 정해요 (넘치면 글자를 줄여요)
+	var dsz: int = 13
+	var hs: Array = []
+	var tot: float = 0.0
+	while true:
+		hs.clear()
+		tot = 0.0
+		for a0 in ab:
+			var hh: float = 34.0 + _rich(0, 0, sw - 56, a0[2], dsz, Color.WHITE, true)
+			hs.append(hh)
+			tot += hh
+		if tot <= r.size.y - 24.0 or dsz <= 10:
+			break
+		dsz -= 1
+	var extra: float = maxf(0.0, (r.size.y - 24.0 - tot) / ab.size())
+	var ay = r.position.y + 12.0
 	for i in ab.size():
 		var a: Array = ab[i]
-		var ay = r.position.y + 14.0 + i * gap
+		if i > 0:
+			ay += hs[i - 1] + extra
 		var tag: String = a[0]
 		var tc: Color = {"P": Color("#ffd76a"), "A": Color("#ff9a4a"), "W": Color("#5ad8ff"), "U": Color("#c08cff")}[tag]
 		var ic = Vector2(sx + 22, ay + 24)
@@ -10260,7 +10325,7 @@ func _char_detail(r: Rect2, id: String, t: float) -> void:
 		var nw2: float = F().get_string_size(a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var tl: String = {"P": "패시브", "A": "평타", "W": "기본 무기", "U": "증강"}[tag]
 		tx(tl, Vector2(sx + 64 + nw2, ay + 19), 12, tc)
-		_rich(sx + 56, ay + 42, sw - 56, a[2], 13, Color(1, 1, 1, 0.78))
+		_rich(sx + 56, ay + 40, sw - 56, a[2], dsz, Color(1, 1, 1, 0.78))
 
 # 스킬 아이콘 (로봇마다 · 순서대로)
 func _abil_icon(c: Vector2, id: String, i: int, col: Color, t: float) -> void:
@@ -10318,7 +10383,7 @@ func _abil_icon(c: Vector2, id: String, i: int, col: Color, t: float) -> void:
 			draw_circle(c, 6, col)
 
 # 색이 섞인 문장 (스킬 계수 · 피해 유형 · 숫자 강조) · 띄어쓰기에서 줄바꿈
-func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color) -> float:
+func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color, dry := false) -> float:
 	var toks: Array = []
 	var re = RegEx.create_from_string("\\{(ad|ap):(\\d+)\\}|\\{hp\\}|\\{ehp\\}|\\[(물리|마법|혼합)\\]|\\S+")
 	for m in re.search_all(s):
@@ -10347,7 +10412,8 @@ func _rich(x: float, y: float, w: float, s: String, sz: int, base: Color) -> flo
 		if cx > x and cx + tw > x + w:
 			cx = x
 			cy += lh
-		draw_string(tk[2], Vector2(cx, cy), tk[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, tk[1])
+		if not dry:
+			draw_string(tk[2], Vector2(cx, cy), tk[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, tk[1])
 		cx += tw + sp
 	return cy - y + lh
 
