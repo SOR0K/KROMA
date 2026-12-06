@@ -3,6 +3,13 @@ extends Node2D
 
 const D = preload("res://scripts/data.gd")
 const IA = preload("res://scripts/item_atlas.gd")
+const LA_S = preload("res://scripts/leg_art.gd")
+var LA = LA_S.new()
+var lg_atk_ms := -9999
+var lg_sk_ms := -9999
+# 전설 스킨 → 몸 그림 함수
+const LG_FN := {"lg_yone": "draw_d", "lg_lava": "draw_l", "lg_blade": "draw_s1", "lg_moon": "draw_s2", "lg_stealth": "draw_r1",
+	"lg_bolt": "draw_r2c", "lg_mine": "draw_m1d", "lg_gem": "draw_m2c", "lg_rain": "draw_d1d", "lg_petal": "draw_d2c"}
 var item_tex = null
 const WIN_T = 1200.0
 const CELL = 80.0
@@ -177,6 +184,7 @@ var save_acc = 0.0
 var save_note = -99.0
 
 func _ready() -> void:
+	LA.cv = self
 	get_window().content_scale_size = Vector2i(1280, 720)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
@@ -918,6 +926,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		P.rage += 1
 		if P.rage >= int(ST.rage_need):
 			P.rage = 0
+			lg_sk_ms = Time.get_ticks_msec()
 			_whirl()
 			if uq("u_g_heal"):
 				heal(P.mh * 0.05)
@@ -5506,6 +5515,7 @@ func _skd_draw(f: Dictionary) -> void:
 const LG_SFX := {"lg_yone": "lg_slash", "lg_blade": "lg_whoosh", "lg_stealth": "lg_whoosh", "lg_mine": "lg_clink", "lg_rain": "lg_chime",
 	"lg_lava": "lg_boom", "lg_moon": "lg_whoosh", "lg_bolt": "lg_zap", "lg_gem": "lg_clink", "lg_petal": "lg_chime"}
 func _atk_sfx() -> void:
+	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
 		_sfx(LG_SFX[skin_id], -9.0, 0.09)
 
@@ -5730,6 +5740,10 @@ func bot_art(p: Vector2, k: String, fa: float, s: float, col: Color, star: int =
 		acc = Color(sk.a)
 		if col != Color.WHITE:
 			col = Color(sk.c) if sk.get("n", "") != "프리즘 코어" else Color.from_hsv(fmod(T * 0.15 + Time.get_ticks_msec() * 0.0002, 1.0), 0.25, 1.0)
+	if D.CHARS.has(k) and sk.get("g", "") == "leg" and LG_FN.has(str(sk.get("lid", ""))):
+		_lg_body(p, k, fa, s, str(sk.lid), col == Color.WHITE)
+		draw_set_transform_matrix(bx)
+		return
 	if D.CHARS.has(k):
 		hero_art(k, col, K, acc, Time.get_ticks_msec() * 0.001)
 		draw_set_transform_matrix(bx)
@@ -5769,6 +5783,32 @@ func bot_art(p: Vector2, k: String, fa: float, s: float, col: Color, star: int =
 	if star > 1:
 		for i in star - 1:
 			draw_circle(p + Vector2(-5 + i * 10, -16 * s), 3.0, Color("#ffe14a"))
+
+# 전설 스킨: 몸 전체를 새로 그려요 (평타 · 스킬 · 진화 자세 포함)
+func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bool) -> void:
+	draw_set_transform_matrix(bx * Transform2D(fa, Vector2(s, s) * 0.73, 0.0, p))
+	var now = Time.get_ticks_msec()
+	LA.t = now * 0.001
+	var sw = 0
+	var ingame = scene != "lobby" and not P.is_empty() and k == P.ch and p == P.p
+	if ingame:
+		var atk = now - lg_atk_ms < 240
+		var skl = now - lg_sk_ms < 420
+		match k:
+			"guard":
+				sw = 2 if skl else (1 if atk else 0)
+			"snipe":
+				sw = 1 if atk else (2 if P.focus >= 0.99 else 0)
+			"runner":
+				var full = P.stk >= float(run_max()) - 0.5
+				sw = 1 if atk else (2 if full else 0)
+				if lid == "lg_bolt" and mv.length() < 0.1 and sw != 1:
+					sw = 3
+			_:
+				sw = 1 if atk else 0
+	LA.call(LG_FN[lid], sw, _evo_on())
+	if flash:
+		draw_circle(Vector2.ZERO, 15.0, Color(1, 1, 1, 0.45))
 
 func _ell(c: Vector2, rx: float, ry: float, n = 14) -> PackedVector2Array:
 	var p = PackedVector2Array()
@@ -5828,6 +5868,15 @@ func _world(vs: Vector2) -> void:
 		else:
 			draw_colored_polygon(_ell(rp + Vector2(0, 8), 10.0, 3.5), Color(0, 0, 0, 0.3))
 		var c0: Vector2 = rp - Vector2(0, lift)
+		if skin_id == "lg_mine" or skin_id == "lg_gem":
+			draw_set_transform_matrix(bx * Transform2D(-0.4 if skin_id == "lg_mine" else 0.0, Vector2.ONE * 2.0, 0.0, c0))
+			LA.t = T
+			if skin_id == "lg_mine":
+				LA.dynamite(Vector2(-3, 0), 0.5 + 0.5 * sin(T * 20.0))
+			else:
+				LA.gem_bomb(0.5 + 0.5 * sin(T * 20.0))
+			draw_set_transform_matrix(bx)
+			continue
 		draw_colored_polygon(PackedVector2Array([c0 + Vector2(-10, -4), c0 + Vector2(-3, -11), c0 + Vector2(8, -8), c0 + Vector2(11, 2), c0 + Vector2(3, 10), c0 + Vector2(-8, 7)]), Color("#5a4a3e"))
 		draw_colored_polygon(PackedVector2Array([c0 + Vector2(-10, -4), c0 + Vector2(-3, -11), c0 + Vector2(8, -8), c0 + Vector2(0, -3)]), Color("#7a6a5a"))
 		draw_polyline(PackedVector2Array([c0 + Vector2(-6, -2), c0 + Vector2(-1, 1), c0 + Vector2(4, -3), c0 + Vector2(7, 3)]), Color(1.0, 0.55 + 0.3 * sin(T * 12.0), 0.15), 1.8)
@@ -5845,8 +5894,8 @@ func _world(vs: Vector2) -> void:
 			if ti > 0:
 				var p0: Vector2 = TR[ti - 1].p
 				var mid: Vector2 = (p0 + tr.p) / 2.0 + (tr.p - p0).orthogonal().normalized() * (6.0 if (ti + int(T * 14.0)) % 2 == 0 else -6.0)
-				draw_polyline(PackedVector2Array([p0, mid, tr.p]), Color(1.0, 0.9, 0.3, 0.8 * a), 3.0)
-				draw_polyline(PackedVector2Array([p0, mid, tr.p]), Color(1, 1, 0.9, a), 1.2)
+				draw_polyline(PackedVector2Array([p0, mid, tr.p]), Color(0.45, 0.8, 1.0, 0.8 * a), 3.0)
+				draw_polyline(PackedVector2Array([p0, mid, tr.p]), Color(0.9, 0.97, 1.0, a), 1.2)
 		else:
 			draw_circle(tr.p, 12.0 * a + 3.0, Color(1.0, 0.55, 0.15, 0.35 * a))
 	# 화염 장판
@@ -5951,7 +6000,7 @@ func _world(vs: Vector2) -> void:
 		var n: int = 1 + W.blade
 		for i in n:
 			var a = T * 3.2 + i * TAU / n
-			_blade_draw(P.p, a, 72.0 * area(), area(), skin_id if P.ch == "guard" else "", T)
+			_blade_draw(P.p, a, 72.0 * area(), area(), skin_id if P.ch == "guard" else "", T, i)
 	if W.has("sat"):
 		var n: int = 1 + W.sat / 2
 		for i in n:
@@ -8055,6 +8104,9 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 		_mas_decor(sk, id.ends_with("2"), t, front)
 		draw_set_transform_matrix(bx)
 		return
+	if sk.get("g", "") == "leg" and LG_FN.has(id):
+		draw_set_transform_matrix(bx)
+		return
 	if sk.get("g", "") == "leg":
 		_leg_decor(id, sk, t, front, p, s)
 		if _evo_on():
@@ -8650,13 +8702,19 @@ var box_star = false
 var box_shown = 0
 
 # ═════════ 가디언 칼날 (스킨마다 다른 무기 · 휘두른 자국) ═════════
-func _blade_draw(c: Vector2, a: float, rad: float, sc: float, sid: String, t: float) -> void:
+func _blade_draw(c: Vector2, a: float, rad: float, sc: float, sid: String, t: float, bi: int = 0) -> void:
 	var sk: Dictionary = _skin_of(sid)
 	var tc: Color = Color(sk.a) if not sk.is_empty() else Color("#bfe0ff")
 	# 휘두른 자국
 	for k in 3:
 		draw_arc(c, rad, a - 0.75 + k * 0.2, a, 12, Color(tc, 0.07 + k * 0.06), (10.0 - k * 2.5) * sc, true)
 	var bp = c + Vector2.from_angle(a) * rad
+	if sid == "lg_yone" or sid == "lg_lava":
+		draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * sc * 1.6, 0.0, bp))
+		LA.t = Time.get_ticks_msec() * 0.001
+		LA.blade1("l" if sid == "lg_lava" else "d", bi, a)
+		draw_set_transform_matrix(bx)
+		return
 	var spin = a * 3.0
 	if sid in ["m1", "m7", "m6", "k7", "k8", "k1", "mx2", "m10", "k10", "mx1", "m5", "k9", "lg_yone", "lg_lava"]:
 		spin = a + PI / 2.0
