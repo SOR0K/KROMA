@@ -545,12 +545,15 @@ const PERM_OF := {"guard": ["hp", "ad", "armor", "regen"], "snipe": ["hp", "ad",
 	"miner": ["hp", "ad", "ap", "armor"], "medic": ["hp", "ap", "armor", "cd"], "pyro": ["hp", "ap", "armor", "spd"]}
 # 상점 추천 빌드 (★ 표시 · 추천 탭)
 const REC_BUILD := {
-	"guard": ["c_hydra", "g_heart", "c_warmog", "c_randuin", "c_thorn", "g_bulw", "c_sun", "ac_proc"],
-	"snipe": ["c_ie", "s_rail", "c_storm", "c_blood", "c_crimson", "s_ghost", "c_reaper", "ac_blink"],
-	"runner": ["c_kraken", "n_burner", "c_storm", "c_lifebow", "n_wing", "c_ie", "c_berserk", "ac_bomb"],
-	"miner": ["c_cap", "m_drill", "c_liandry", "c_luden", "m_quake", "c_void", "c_area", "ac_emp"],
-	"medic": ["c_cap", "d_lamp", "c_mejai", "c_cdr", "d_spring", "c_warmog", "c_area", "ac_heal"],
-	"pyro": ["c_cap", "p_nozzle", "c_liandry", "p_tank", "c_void", "c_rylai", "c_boots", "ac_time"]}
+	"guard": ["g_heart", "g_echo", "c_hydra", "c_bork", "c_blood", "c_reaper", "c_warmog", "c_randuin", "c_thorn", "g_bulw", "c_boots", "ac_proc"],
+	"snipe": ["c_ie", "s_rail", "s_steady", "c_crimson", "c_blood", "c_storm", "c_reaper", "c_shd", "c_ga", "s_ghost", "c_boots", "ac_blink"],
+	"runner": ["c_kraken", "c_storm", "c_ie", "n_wing", "n_static", "c_berserk", "c_lifebow", "c_shd", "c_ga", "n_burner", "c_boots", "ac_bomb"],
+	"miner": ["c_cap", "m_drill", "m_chain", "c_void", "c_luden", "c_liandry", "c_mejai", "m_quake", "c_rylai", "c_area", "c_cdr", "ac_emp"],
+	"medic": ["c_cap", "d_lamp", "d_beat", "c_mejai", "c_void", "c_liandry", "d_spring", "c_warmog", "c_seraph", "c_cdr", "c_area", "ac_heal"],
+	"pyro": ["c_cap", "p_nozzle", "p_valve", "c_liandry", "c_void", "c_luden", "c_mejai", "p_tank", "c_rylai", "c_boots", "c_cdr", "ac_time"],
+}
+# 추천 빌드 묶음 크기: [공격, 방어, 유틸, 사용] · 앞 4개가 핵심 (금색 ★)
+const REC_SPLIT := {"guard": [6, 4, 1, 1], "snipe": [7, 2, 2, 1], "runner": [7, 2, 2, 1], "miner": [7, 2, 2, 1], "medic": [6, 3, 2, 1], "pyro": [7, 2, 2, 1]}
 # 숙련도 (로봇마다) · 7단계 이후에도 점수는 계속 쌓여요
 const MAST_NEED := [0, 1200, 3000, 6000, 10000, 16000, 25000]
 const MAST_REWARD := ["", "결정 300 · 칭호 「견습」", "숙련 테두리 · 칭호 「숙련자」", "정비소 2번째 칸 · 결정 500", "숙련 스킨 I", "숙련 문장 · 칭호 「달인」", "정비소 3번째 칸 · 숙련 스킨 II · 칭호 「전설」"]

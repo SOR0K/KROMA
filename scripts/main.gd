@@ -871,7 +871,7 @@ func _kill(e: Dictionary) -> void:
 	if e.t == "boss":
 		PK.append({"k": "chest", "p": e.p, "t": 0.0, "min": 2})
 		add_gold(150)
-		msg("수호자 격파! 보물 상자를 주우세요 · 돈 +150")
+		msg("수호자 파괴 확인 · 보급 +150G")
 
 func add_gold(v: int) -> void:
 	var g = int(v * ST.goldm)
@@ -1434,7 +1434,7 @@ func _director(dt: float) -> void:
 			E.append(_mk_enemy(et, P.p + Vector2.from_angle(i * TAU / nn) * 560.0))
 		PK.append({"k": "pack", "p": P.p + Vector2.from_angle(rng.randf() * TAU) * 120.0, "t": 0.0})
 		gold += 20 * ev_n
-		msg("습격! 사방에서 몰려와요 · 보급 +" + str(20 * ev_n) + "G")
+		msg("몰려온다! 적 다수 접근 · 보급 +" + str(20 * ev_n) + "G")
 		_sfx("boss", -8.0)
 		_vib(200)
 	if x >= next_elite:
@@ -2169,7 +2169,7 @@ func _passives(dt: float) -> void:
 			if CA.has("r_burst") and P.stk >= smx and P.burst_cd <= 0.0:
 				P.burst = 5.0
 				P.burst_cd = 20.0
-				msg("폭주! 5초 동안 유도탄 ×2")
+				msg("출력 과부하! 유도탄 ×2")
 		"miner":
 			mine_t -= dt
 			if mine_t <= 0.0:
@@ -3761,7 +3761,7 @@ func _run_load() -> void:
 	_calc_syn()
 	paused = true
 	_run_save()
-	msg("이어서 시작해요")
+	msg("이어하기")
 
 # ═════════ 과부하 · 최종 보스 ═════════
 func _ovl_up(n: int) -> void:
@@ -5240,7 +5240,7 @@ func _daily_start() -> void:
 	CU[dsp.cu] = true
 	if dsp.cu == "C_heal":
 		ST.heal *= 0.5
-	msg("일일 도전 시작! 저주: " + _curse_name(dsp.cu))
+	msg("일일 도전 개시 · 저주 " + _curse_name(dsp.cu))
 
 func _curse_name(id: String) -> String:
 	for a in D.CURSES:
@@ -7173,7 +7173,7 @@ func _shop_search(vs: Vector2, on: bool) -> void:
 	elif shop_le.has_focus():
 		shop_le.release_focus()
 
-func _rec_star(c: Vector2, r: float) -> void:
+func _rec_star(c: Vector2, r: float, dim: bool = false) -> void:
 	var pts = PackedVector2Array()
 	for i in 10:
 		var a: float = -PI / 2.0 + i * PI / 5.0
@@ -7182,7 +7182,7 @@ func _rec_star(c: Vector2, r: float) -> void:
 	var pts2 = PackedVector2Array()
 	for q in pts:
 		pts2.append(c + (q - c) * 0.78)
-	draw_colored_polygon(pts2, Color("#ffd76a"))
+	draw_colored_polygon(pts2, Color("#ffd76a", 0.4) if dim else Color("#ffd76a"))
 
 func _shop_ui(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.95))
@@ -7238,7 +7238,7 @@ func _shop_ui(vs: Vector2) -> void:
 			box(r.grow(5.0), Color(1.0, 0.85, 0.3, 0.10 + 0.12 * gp), Color(1.0, 0.85, 0.35, 0.55 + 0.4 * gp), 2.5, 9.0)
 		item_tile(r, id, 1 if own else 0, shop_sel == id, not can and not own)
 		if recb.has(id):
-			_rec_star(r.position + Vector2(r.size.x - 3, 3), 7.0)
+			_rec_star(r.position + Vector2(r.size.x - 3, 3), 7.0, recb.find(id) >= 4)
 		if own:
 			txc("보유", r.get_center().x, r.end.y + 15, 12, Color("#9ae8ff"), F())
 		else:
@@ -7253,8 +7253,11 @@ func _shop_ui(vs: Vector2) -> void:
 		tx(it.n, dr.position + Vector2(104, 46), 21, Color.WHITE)
 		tx(("전용 · " if it.has("only") else "") + str(TIER_N.get(it.t, "")) + "  ·  " + str(it.p) + " G", dr.position + Vector2(104, 72), 13, Color(it.col))
 		if (D.REC_BUILD.get(P.ch, []) as Array).has(shop_sel):
-			_rec_star(dr.position + Vector2(112, 90), 6.0)
-			tx(D.CHARS[P.ch].n + " 추천", dr.position + Vector2(122, 95), 12, Color("#ffd76a"))
+			var ri: int = (D.REC_BUILD[P.ch] as Array).find(shop_sel)
+			var sp: Array = D.REC_SPLIT.get(P.ch, [12, 0, 0, 0])
+			var gn: String = "공격" if ri < int(sp[0]) else ("방어" if ri < int(sp[0]) + int(sp[1]) else ("유틸" if ri < int(sp[0]) + int(sp[1]) + int(sp[2]) else "사용"))
+			_rec_star(dr.position + Vector2(112, 90), 6.0, ri >= 4)
+			tx(D.CHARS[P.ch].n + " 추천 · " + gn + (" 핵심" if ri < 4 else ""), dr.position + Vector2(122, 95), 12, Color("#ffd76a"))
 		var yy = dr.position.y + 112.0
 		yy += wtxt(FM(), dr.position.x + 18, yy, _item_desc(shop_sel), dr.size.x - 36, 14, 9, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT) + 8.0
 		# 조합식
@@ -7290,7 +7293,7 @@ func _shop_ui(vs: Vector2) -> void:
 			box(b, Color("#d9b04e") if can2 else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can2 else Color(0, 0, 0, 0), 2.0, 10.0)
 			var bl: String = ("조합  " if not _plan(shop_sel).is_empty() else "구매  ") + str(cost2)
 			if not item_ok(shop_sel):
-				bl = "칸이 가득 찼어요"
+				bl = "칸 가득"
 			elif gold < cost2:
 				bl = "골드 부족  (" + str(cost2) + ")"
 			txc(bl, b.get_center().x, b.get_center().y + 8, 19, Color("#2a1a02") if can2 else Color(1, 1, 1, 0.45), F())
