@@ -1039,7 +1039,7 @@ func _miner_kit(dt: float, _moving: bool) -> void:
 func pyro_col(pr: float) -> Color:
 	if pr < 0.5:
 		return Color("#ff9a3a").lerp(Color("#ff3a2a"), pr * 2.0)
-	return Color("#ff3a2a").lerp(Color("#4ac8ff"), (pr - 0.5) * 2.0)
+	return Color("#ff3a2a").lerp(Color("#2a7aff"), clampf((pr - 0.5) * 2.5, 0.0, 1.0))
 
 func _pyro_rng() -> float:
 	return D.CHARS.pyro.atk.rng * (1.3 if CA.has("p_long") else 1.0) * sqrt(area())
@@ -1133,9 +1133,9 @@ func _draw_pyro() -> void:
 			var rad: float = 3.5 + 14.0 * s2
 			var c2: Color
 			if s2 < 0.25:
-				c2 = Color("#fffbe0").lerp(Color("#ffe14a") if pr < 0.7 else Color("#dff6ff"), s2 * 4.0)
+				c2 = Color("#fffbe0").lerp(Color("#ffe14a") if pr < 0.7 else Color("#8ad8ff"), s2 * 4.0)
 			else:
-				c2 = (Color("#ffe14a") if pr < 0.7 else Color("#dff6ff")).lerp(pc, clampf((s2 - 0.25) * 2.2, 0.0, 1.0))
+				c2 = (Color("#ffe14a") if pr < 0.7 else Color("#8ad8ff")).lerp(pc, clampf((s2 - 0.25) * 2.2, 0.0, 1.0))
 			c2.a = 0.95 * pow(1.0 - s2, 0.7)
 			draw_circle(pp, rad, c2)
 		for i in 10:
