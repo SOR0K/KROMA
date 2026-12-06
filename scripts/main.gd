@@ -394,7 +394,7 @@ func _medic() -> float:
 
 # 메딕: 빛의 고동 적 최대 체력 비례 피해 (마법력이 절반 효율로 키워요 · 엘리트 · 보스는 1/4)
 func medic_pct(L: int) -> float:
-	var pct: float = 0.15 + 0.0125 * (L - 1) + (0.01 if uq("u_d_pct") else 0.0)
+	var pct: float = 0.15 + 0.0125 * (L - 1) + (0.03 if uq("u_d_pct") else 0.0)
 	if awk(3):
 		pct += 0.03
 	return pct * (1.0 + 0.5 * maxf(0.0, dmg_ap() - 1.0)) * (1.4 if CA.has("d_heart") else 1.0)
@@ -413,6 +413,8 @@ func dmg_ap() -> float:
 		m += 0.6
 	if P.ch == "miner":
 		m *= 1.2
+	if uq("u_cap"):
+		m *= 1.3
 	return m
 
 func _run_bonus() -> float:
@@ -452,6 +454,8 @@ func max_speed() -> float:
 		s *= 1.15
 	if uq("u_momentum"):
 		s *= 1.0 + 0.1 * float(P.get("mom", 0.0))
+	if uq("u_ooc") and T - float(P.get("lhit", -9.0)) >= 5.0:
+		s *= 1.1
 	return s
 
 func area() -> float:
@@ -596,8 +600,11 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 			P.amb_t = T
 			TXT.append({"p": e.p + Vector2(0, -26), "s": "매복", "t": 0.5, "c": Color("#7ad0a0")})
 		P.hits = int(P.get("hits", 0)) + 1
+		var bmi: float = 0.25 if (e.t == "boss" or e.get("fin", false)) else (0.5 if e.t == "elite" else 1.0)
 		if uq("u_third") and int(P.hits) % 3 == 0:
-			d += D.CHARS[P.ch].atk.dmg * dmg_ad() * 0.6
+			d += D.CHARS[P.ch].atk.dmg * dmg_ad() * 1.5 + float(e.mh) * 0.04 * bmi
+		if uq("u_bork"):
+			d += float(e.hp) * 0.06 * bmi
 		if uq("u_heat"):
 			P.heat = mini(10, int(P.get("heat", 0)) + 1)
 			P.heat_t = 2.0
@@ -607,7 +614,7 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 				if not is_same(q, e) and ns < 3:
 					ns += 1
 					FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.18})
-					hurt(q, D.CHARS[P.ch].atk.dmg * dmg_ad() * 0.6, "syn")
+					hurt(q, D.CHARS[P.ch].atk.dmg * dmg_ad() * 1.2, "syn")
 	if src == "atk" and rng.randf() < ST.crit:
 		d *= ST.critd * ((ST.critd + 0.3) / ST.critd if (uq("u_s_focus") and P.ch == "snipe" and P.focus >= 0.99) else 1.0)
 		cr = true
@@ -665,7 +672,24 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 			FX.append({"k": "ring", "p": e.p, "t": 0.25, "r": 60.0, "c": Color("#ff3a5a")})
 			for q in near(e.p, 60.0):
 				if not is_same(q, e):
-					hurt(q, d * 0.3, "syn")
+					hurt(q, d * 0.4, "syn")
+	if src == "atk" and uq("u_hydra"):
+		for q in near(e.p, 70.0):
+			if not is_same(q, e):
+				hurt(q, d * 0.4, "syn")
+	if (src == "w" or src == "p") and uq("u_torment"):
+		var bmt: float = 0.25 if (e.t == "boss" or e.get("fin", false)) else (0.5 if e.t == "elite" else 1.0)
+		e.burn = maxf(float(e.burn), 4.0)
+		e.bdmg = maxf(float(e.bdmg), float(e.mh) * 0.02 * bmt)
+	if src == "w" and uq("u_echo") and T >= float(P.get("echo_t", 0.0)):
+		P.echo_t = T + 6.0
+		cdreg("u_echo", 6.0)
+		var ne = 0
+		for q in near(e.p, 200.0):
+			if not is_same(q, e) and ne < 5:
+				ne += 1
+				FX.append({"k": "zap", "a": e.p, "b": q.p, "t": 0.2})
+				hurt(q, 40.0 * dmg_ap() * 0.8, "syn")
 	if mine_src:
 		if src == "w" and uq("u_frost"):
 			e.slow = maxf(e.slow, 1.0)
@@ -702,6 +726,9 @@ func _uq_kill(e: Dictionary) -> void:
 		P.soul = float(P.get("soul", 0.0)) + 0.0005
 		ST.ad += 0.0005
 		ST.ap += 0.0005
+	if uq("u_msoul") and float(P.get("msoul", 0.0)) < 0.2:
+		P.msoul = float(P.get("msoul", 0.0)) + 0.002
+		ST.ap += 0.002
 	if uq("u_bounty"):
 		if e.t == "elite":
 			add_gold(25)
@@ -722,6 +749,8 @@ func _uq_tick(dt: float) -> void:
 		P.heat = 0
 	if uq("u_momentum"):
 		P.mom = minf(1.0, float(P.get("mom", 0.0)) + dt / 3.0) if mv.length() > 0.1 else 0.0
+	if uq("u_warmog") and T - float(P.get("lhit", -9.0)) >= 3.0:
+		heal(P.mh * 0.05 * dt)
 	if uq("u_regenlow") and P.hp < P.mh * 0.3:
 		heal(P.mh * 0.01 * dt)
 	if uq("u_sun"):
@@ -731,7 +760,7 @@ func _uq_tick(dt: float) -> void:
 			var keep = cur_src
 			cur_src = "item"
 			for q in near(P.p, 120.0 * area()):
-				hurt(q, 5.0 + P.mh * 0.01, "syn")
+				hurt(q, P.mh * 0.02 + 10.0 * dmg_ap(), "syn")
 			cur_src = keep
 
 func heal(v: float) -> void:
@@ -739,6 +768,7 @@ func heal(v: float) -> void:
 
 func _kill(e: Dictionary) -> void:
 	kills += 1
+	gold += 1
 	_uq_kill(e)
 	_sfx("kill", -10.0, 0.05)
 	if e.has("ls") and DMG.has(e.ls):
@@ -811,6 +841,8 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		x *= 0.6
 	if uq("u_tough"):
 		x = minf(x, P.mh * 0.15)
+	if uq("u_randuin"):
+		x *= 0.85
 	if float(P.get("shd", 0.0)) > 0.0:
 		var ab = minf(float(P.shd), x)
 		P.shd = float(P.shd) - ab
@@ -859,6 +891,13 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 260.0, "c": Color("#ffcc55")})
 		msg("비상 재부팅")
 		return
+	if P.hp <= 0 and uq("u_ga") and not P.get("ga_used", false):
+		P.ga_used = true
+		cdreg("u_ga", 1e9)
+		P.hp = P.mh * 0.5
+		P.inv = 1.5
+		FX.append({"k": "ring", "p": P.p, "t": 0.7, "r": 240.0, "c": Color("#fff1a8")})
+		msg("부활 코어")
 	if P.hp <= 0 and CA.has("X_undying") and not P.get("undy", false):
 		P.undy = true
 		cdreg("X_undying", 1e9)
@@ -1642,7 +1681,7 @@ func _passives(dt: float) -> void:
 					q.p = (q.p as Vector2).move_toward(P.p, 500.0 * dt)
 				if d < 26.0:
 					q.done = true
-					var k = 1.6 if CA.has("d_big") else 1.0
+					var k = (1.6 if CA.has("d_big") else 1.0) * (2.0 if uq("u_d_spring") else 1.0)
 					add_stat("hp", 8.0 * k)
 					heal(P.mh * 0.25 * k)
 					if CA.has("d_wave"):
@@ -1928,48 +1967,87 @@ func pick_card(i: int) -> void:
 	cards = []
 	FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 90.0, "c": Color(D.RAR[int(c.r)].c)})
 
-# ═════════ 상점 ═════════
-func item_ok(id: String) -> bool:
+# ═════════ 상점 (재료 → 하위 → 코어 조합 · 12칸 + 사용 2칸) ═════════
+const SLOT_N = 12
+func _is_act(id: String) -> bool:
+	return str(D.ITEMS[id].k) == "act"
+
+func item_vis(id: String) -> bool:
 	var it: Dictionary = D.ITEMS[id]
 	if it.has("only") and it.only != P.ch:
 		return false
-	if (D.NOSTAT[P.ch] as Array).has(it.k):
-		return false
-	var lv: int = INV.get(id, 0)
-	if lv >= int(it.get("max", 3)):
-		return false
-	var act: bool = it.k == "act"
-	if lv == 0 and INV.keys().filter(func(k): return (D.ITEMS[k].k == "act") == act).size() >= (2 if act else 6):
+	var ks: Array = (it.s as Dictionary).keys()
+	if not ks.is_empty() and (D.NOSTAT[P.ch] as Array).has(ks[0]):
 		return false
 	return true
 
+# 이 아이템을 만들 때 쓰일 내가 가진 아이템들 (롤처럼 하위 재료가 있으면 그만큼 싸져요)
+func _plan(id: String) -> Array:
+	var used: Array = []
+	_plan_rec(id, used)
+	return used
+
+func _plan_rec(id: String, used: Array) -> void:
+	for c in D.ITEMS[id].from:
+		if INV.has(c) and not used.has(c):
+			used.append(c)
+		else:
+			_plan_rec(c, used)
+
+func item_cost(id: String) -> int:
+	var c: int = int(D.ITEMS[id].p)
+	for u in _plan(id):
+		c -= int(D.ITEMS[u].p)
+	return maxi(0, c)
+
+func item_ok(id: String) -> bool:
+	if not item_vis(id) or INV.has(id):
+		return false
+	var pl: Array = _plan(id)
+	var act: bool = _is_act(id)
+	var n: int = INV.keys().filter(func(k): return _is_act(k) == act).size()
+	var freed: int = pl.filter(func(k): return _is_act(k) == act).size()
+	return n - freed + 1 <= (2 if act else SLOT_N)
+
+func item_price(id: String) -> int:
+	return item_cost(id)
+
 func item_spent(id: String) -> int:
-	var t = 0
-	for i in int(INV.get(id, 0)):
-		t += int(D.ITEM_PRICE[mini(2, i)])
-	return t
+	return int(D.ITEMS[id].p)
 
 func sell_price(id: String) -> int:
 	return int(item_spent(id) * 0.7)
 
+func _item_apply(it: Dictionary, sg: float) -> void:
+	for k in it.s:
+		var v: float = float(it.s[k])
+		if sg > 0.0:
+			add_stat(k, v)
+			continue
+		var x: float = v * eff(k)
+		match str(k):
+			"rage": ST.rage_need = int(ST.rage_need) + 1
+			"exec": ST.exec = 0.0
+			"dodge": ST.dodge = maxf(0.0, ST.dodge - x)
+			"cd": ST.cdm = minf(1.0, ST.cdm + x)
+			"apen": ST.apen = maxf(0.0, ST.apen - x)
+			"movedr": ST.movedr = maxf(0.0, ST.movedr - x)
+			_: add_stat(k, -v)
+	if sg < 0.0:
+		P.hp = clampf(P.hp, 1.0, P.mh)
+
+func _item_remove(id: String) -> void:
+	if not INV.has(id):
+		return
+	_item_apply(D.ITEMS[id], -1.0)
+	INV.erase(id)
+	ACT_T.erase(id)
+
 func sell(id: String) -> void:
 	if not INV.has(id):
 		return
-	var it: Dictionary = D.ITEMS[id]
-	var lv: int = int(INV[id])
 	gold += sell_price(id)
-	for i in lv:
-		match str(it.k):
-			"reflect": ST.reflect -= it.v
-			"act": pass
-			"rage": ST.rage_need = int(ST.rage_need) + 1
-			"exec": ST.exec = 0.0
-			_: add_stat(it.k, -float(it.v))
-		_item_bonus(it, -1.0)
-	if str(it.k) == "hp":
-		P.hp = clampf(P.hp, 1.0, P.mh)
-	INV.erase(id)
-	ACT_T.erase(id)
+	_item_remove(id)
 	shop_sel = ""
 	_sfx("coin", -2.0)
 
@@ -1977,62 +2055,56 @@ func sell(id: String) -> void:
 func item_move(id: String, d: int) -> void:
 	if not INV.has(id):
 		return
-	var act: bool = D.ITEMS[id].k == "act"
-	var grp: Array = INV.keys().filter(func(k): return (D.ITEMS[k].k == "act") == act)
+	var act: bool = _is_act(id)
+	var grp: Array = INV.keys().filter(func(k): return _is_act(k) == act)
 	var i = grp.find(id)
 	var j = i + d
 	if j < 0 or j >= grp.size():
 		return
 	grp[i] = grp[j]
 	grp[j] = id
-	var other: Array = INV.keys().filter(func(k): return (D.ITEMS[k].k == "act") != act)
+	var other: Array = INV.keys().filter(func(k): return _is_act(k) != act)
 	var nv = {}
 	for k in (other + grp if act else grp + other):
 		nv[k] = INV[k]
 	INV = nv
 
-func item_price(id: String) -> int:
-	return D.ITEM_PRICE[mini(2, int(INV.get(id, 0)))]
-
 func buy(id: String) -> void:
-	if not item_ok(id) or gold < item_price(id):
+	if not D.ITEMS.has(id) or not item_ok(id):
+		return
+	var cost: int = item_cost(id)
+	if gold < cost and not inf_gold:
 		return
 	if not inf_gold:
-		gold -= item_price(id)
-	INV[id] = int(INV.get(id, 0)) + 1
+		gold -= cost
+	# 하위템을 써서 만들면 그 자리를 이어받아요
+	var pl: Array = _plan(id)
+	var keep_slot = ""
+	for u in pl:
+		if _is_act(u) == _is_act(id) and keep_slot == "":
+			keep_slot = u
+	if keep_slot != "":
+		var nv = {}
+		for k in INV:
+			nv[id if k == keep_slot else k] = 1 if k == keep_slot else INV[k]
+		_item_apply(D.ITEMS[keep_slot], -1.0)
+		ACT_T.erase(keep_slot)
+		INV = nv
+		for u in pl:
+			if u != keep_slot:
+				_item_remove(u)
+	else:
+		for u in pl:
+			_item_remove(u)
+		INV[id] = 1
+	_item_apply(D.ITEMS[id], 1.0)
 	_sfx("coin", -4.0)
 	var it: Dictionary = D.ITEMS[id]
-	if it.k == "reflect":
-		ST.reflect += it.v
-	elif it.k == "act":
-		pass
-	else:
-		add_stat(it.k, it.v)
-	_item_bonus(it, 1.0)
-	FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 70.0, "c": Color(it.col)})
-
-# 아이템 부가 효과 (끼워팔기 능력치)
-func _item_bonus(it: Dictionary, sg: float) -> void:
-	var b: Dictionary = it.get("b", {})
-	for k in b:
-		match str(k):
-			"reflect": ST.reflect += float(b[k]) * sg
-			_: add_stat(k, float(b[k]) * sg)
+	FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 70.0 if it.t in ["mat", "comp"] else 120.0, "c": Color(it.col)})
+	shop_sel = id
 
 const BONUS_N = {"ad": ["공격력", "%"], "ap": ["마법력", "%"], "aspd": ["공격 속도", "%"], "crit": ["치명타", "%"], "critd": ["치명 피해", "%"], "spd": ["이동 속도", "%"],
 	"hp": ["체력", ""], "armor": ["방어", ""], "dodge": ["회피", "%"], "regen": ["초당 회복", ""], "cd": ["쿨타임", "%"], "ls": ["흡혈", "%"], "reflect": ["반사", "%"], "goldm": ["골드", "%"]}
-func _bonus_txt(id: String, lv: int) -> String:
-	var b: Dictionary = D.ITEMS[id].get("b", {})
-	var o: Array = []
-	for k in b:
-		if scene == "game" and (D.NOSTAT[P.ch] as Array).has(k):
-			continue
-		var nm: Array = BONUS_N.get(k, [str(k), ""])
-		var v: float = float(b[k]) * maxi(lv, 1) * (eff(k) if (scene == "game" and k != "reflect") else 1.0)
-		var vs2: String = (str(int(round(v * 100.0))) if nm[1] == "%" else (String.num(v, 1) if v < 10.0 and v != round(v) else str(int(round(v)))))
-		o.append(nm[0] + " " + ("-" if k == "cd" else "+") + vs2 + nm[1])
-	return " · ".join(o)
-
 # ═════════ 진행 ═════════
 func _physics_process(dt: float) -> void:
 	if ext:
@@ -2569,10 +2641,11 @@ func _auto_dir() -> Vector2:
 
 # 자동 조종용 상점 쇼핑 (효율 좋은 것 먼저)
 func auto_shop() -> void:
-	var L: Array = D.ITEMS.keys().filter(func(k): return item_ok(k))
-	L.sort_custom(func(a, b): return eff(D.ITEMS[a].k) > eff(D.ITEMS[b].k))
+	var L: Array = D.ITEMS.keys().filter(func(k): return item_ok(k) and D.ITEMS[k].t in ["core", "rcore", "comp", "mat"])
+	L.shuffle()
+	L.sort_custom(func(a, b): return int(D.ITEMS[a].p) > int(D.ITEMS[b].p))
 	for id in L:
-		if gold >= item_price(id):
+		if gold >= item_cost(id):
 			buy(id)
 			return
 
@@ -3104,6 +3177,11 @@ func _run_load() -> void:
 			set(k, d[k])
 	# 옛 버전 저장에 없는 새 능력치는 기본값으로 채우기 (없으면 게임이 멈춰요)
 	ST = st0.merged(ST, true) if ST is Dictionary else st0
+	var inv2 = {}
+	for k in INV:
+		if D.ITEMS.has(k):
+			inv2[k] = 1
+	INV = inv2
 	P = p0.merged(d.P, true)
 	for pair in [[SQ, "SQ"], [PK, "PK"], [MN, "MN"], [TU, "TU"]]:
 		pair[0].clear()
@@ -4707,11 +4785,15 @@ var ACT_T = {}      # 남은 쿨타임
 var tslow_t = 0.0
 
 func act_list() -> Array:
-	return INV.keys().filter(func(k): return D.ITEMS[k].k == "act")
+	return INV.keys().filter(func(k): return _is_act(k))
 
 func act_cd(id: String) -> float:
-	var lv: int = int(INV.get(id, 1))
-	return float(D.ITEMS[id].cd) * (1.0 - 0.15 * (lv - 1))
+	return float(D.ITEMS[id].cd) * cd_mul()
+
+# 사용형 아이템 피해: 공격력/마법력 중 높은 쪽 % + 적 최대 체력 % (엘리트 절반 · 수호자 1/4)
+func act_dmg(e: Dictionary, mul: float, pct: float) -> float:
+	var bm: float = 0.25 if (e.t == "boss" or e.get("fin", false)) else (0.5 if e.t == "elite" else 1.0)
+	return 40.0 * maxf(dmg_ad(), dmg_ap()) * mul + float(e.mh) * pct * bm
 
 func use_act(i: int) -> void:
 	var L = act_list()
@@ -4720,47 +4802,65 @@ func use_act(i: int) -> void:
 	var id: String = L[i]
 	if float(ACT_T.get(id, 0.0)) > 0.0:
 		return
-	var lv: int = int(INV.get(id, 1))
 	var it: Dictionary = D.ITEMS[id]
+	if id == "acp_proc" and P.get("proc_used", false):
+		return
 	ACT_T[id] = act_cd(id)
 	var col = Color(it.col)
 	match id:
-		"ac_heal":
-			heal(P.mh * (0.3 + 0.1 * (lv - 1)))
+		"ac_heal", "acp_heal":
+			heal(P.mh * (0.35 if id == "ac_heal" else 0.15))
+			if id == "ac_heal":
+				P.shd = float(P.get("shd", 0.0)) + P.mh * 0.15
 			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 120.0, "c": col})
 			_sfx("levelup", -6.0)
-		"ac_emp":
-			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 340.0, "c": col})
-			for q in near(P.p, 340.0):
-				q.stun = maxf(float(q.get("stun", 0.0)), (1.5 + 0.5 * (lv - 1)) * (0.3 if q.t == "boss" else 1.0))
+		"ac_emp", "acp_emp":
+			var big: bool = id == "ac_emp"
+			var rr: float = 340.0 if big else 200.0
+			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": rr, "c": col})
+			for q in near(P.p, rr):
+				q.stun = maxf(float(q.get("stun", 0.0)), (2.0 if big else 1.0) * (0.3 if q.t == "boss" else 1.0))
 				_shock(q)
-				hurt(q, (40.0 + 6.0 * lvl) * maxf(dmg_ad(), dmg_ap()), "syn")
+				hurt(q, act_dmg(q, 1.5 if big else 0.6, 0.05 if big else 0.0), "syn")
 			_sfx("zap", -2.0)
 			_sfx("stun", -4.0)
-		"ac_blink":
+		"ac_blink", "acp_blink":
 			var dir: Vector2 = mv.normalized() if mv.length() > 0.1 else face
 			FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": 50.0, "c": col})
-			P.p += dir * (260.0 + 40.0 * (lv - 1))
-			P.inv = maxf(float(P.get("inv", 0.0)), 1.0)
-			FX.append({"k": "ring", "p": P.p, "t": 0.45, "r": 80.0, "c": col})
+			P.p += dir * (320.0 if id == "ac_blink" else 180.0)
+			P.inv = maxf(float(P.get("inv", 0.0)), 0.6)
+			FX.append({"k": "ring", "p": P.p, "t": 0.45, "r": 110.0 if id == "ac_blink" else 60.0, "c": col})
+			if id == "ac_blink":
+				for q in near(P.p, 110.0):
+					hurt(q, act_dmg(q, 1.0, 0.03), "syn")
+					q.kb = ((q.p as Vector2) - P.p).normalized() * 380.0
 			_sfx("pick", -4.0)
 		"ac_time":
-			tslow_t = 6.0 + 2.0 * (lv - 1)
+			tslow_t = 6.0
 			FX.append({"k": "ring", "p": P.p, "t": 0.9, "r": 1200.0, "c": col})
 			_sfx("freeze", -2.0)
-		"ac_proc":
-			P.stasis = 2.5 + 0.5 * (lv - 1)
+		"acp_time":
+			FX.append({"k": "ring", "p": P.p, "t": 0.6, "r": 260.0, "c": col})
+			for q in near(P.p, 260.0):
+				q.slow = maxf(q.slow, 2.5)
+			_sfx("freeze", -6.0)
+		"ac_proc", "acp_proc":
+			P.stasis = 2.5 if id == "ac_proc" else 1.5
+			if id == "acp_proc":
+				P.proc_used = true
+				cdreg("acp_proc", 1e9)
 			P.inv = maxf(float(P.get("inv", 0.0)), float(P.stasis))
 			FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": 90.0, "c": col})
 			_sfx("freeze", -4.0, 0.7)
-		"ac_bomb":
+		"ac_bomb", "acp_bomb":
+			var big2: bool = id == "ac_bomb"
 			var L2 = near(P.p, 700.0)
 			L2.shuffle()
-			for k in mini(12 + 4 * (lv - 1), L2.size()):
-				FX.append({"k": "ring", "p": L2[k].p, "t": 0.4, "r": 70.0, "c": col})
+			for k in mini(14 if big2 else 4, L2.size()):
+				FX.append({"k": "ring", "p": L2[k].p, "t": 0.4, "r": 70.0 if big2 else 50.0, "c": col})
 				FX.append({"k": "strike", "p": L2[k].p, "t": 0.35})
-				hurt(L2[k], (70.0 + 10.0 * lvl) * maxf(dmg_ad(), dmg_ap()), "syn")
-			shake = maxf(shake, 0.4)
+				hurt(L2[k], act_dmg(L2[k], 2.5 if big2 else 1.0, 0.10 if big2 else 0.04), "syn")
+			shake = maxf(shake, 0.4 if big2 else 0.15)
 			_sfx("boss", -10.0)
 	_vib(40)
 
@@ -4775,7 +4875,7 @@ func _item_tip(id: String, r: Rect2, vs: Vector2) -> void:
 	var w = 300.0
 	var tr := Rect2(minf(r.position.x - 40.0, vs.x - w - 8.0), r.position.y - 182.0, w, 172)
 	box(tr, Color("#0b1118", 0.97), Color(it.col), 2.0, 10.0)
-	tx(it.n + "  " + str(lv) + "단계", tr.position + Vector2(12, 24), 15, Color(it.col))
+	tx(it.n, tr.position + Vector2(12, 24), 15, Color(it.col))
 	wtxt(FM(), tr.position.x + 12, tr.position.y + 48, ds, w - 24.0, 13, 7, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT)
 
 func _act_ui(vs: Vector2) -> void:
@@ -4783,7 +4883,7 @@ func _act_ui(vs: Vector2) -> void:
 	var mp3 = get_viewport().get_mouse_position()
 	for i in L.size():
 		var id: String = L[i]
-		var c = Vector2(vs.x - 60 - (L.size() - 1 - i) * 82, vs.y - 128)
+		var c = Vector2(vs.x - 60 - (L.size() - 1 - i) * 82, vs.y - 158)
 		var rad = 34.0 if touch_ui else 28.0
 		var it: Dictionary = D.ITEMS[id]
 		var left: float = float(ACT_T.get(id, 0.0))
@@ -6050,16 +6150,16 @@ func _hud(vs: Vector2) -> void:
 	_buff_row(hr)
 	box(Rect2(hr.position.x - 66, hr.position.y - 3, 58, 28), Color(0.03, 0.05, 0.08, 0.75), Color(1, 1, 1, 0.15), 1.0, 8.0)
 	txc("Lv " + str(lvl), hr.position.x - 37, hr.position.y + 17, 16, Color("#9ae8ff"), FT())
-	var iw = 40.0
-	var ix = vs.x - (6 * iw + 5 * 6) - 16.0
+	var iw = 38.0
+	var ix = vs.x - (6 * iw + 5 * 5) - 16.0
 	var keys = INV.keys()
 	_act_ui(vs)
-	keys = keys.filter(func(k): return D.ITEMS[k].k != "act")
+	keys = keys.filter(func(k): return not _is_act(k))
 	var mp2 = get_viewport().get_mouse_position()
 	var tipid = ""
 	var tipr = Rect2()
-	for i in 6:
-		var r = Rect2(ix + i * (iw + 6), vs.y - 64, iw, iw)
+	for i in SLOT_N:
+		var r = Rect2(ix + (i % 6) * (iw + 5), vs.y - 62 - (1 - int(i / 6)) * (iw + 5), iw, iw)
 		if i < keys.size():
 			btns.append([r, "htip_" + keys[i]])
 			if (touch_ui and hud_tip == keys[i]) or (not touch_ui and r.has_point(mp2)):
@@ -6118,64 +6218,51 @@ func _hud(vs: Vector2) -> void:
 		draw_arc(joy_o, 60, 0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
 		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
 
-const SHOP_TAB = [["all", "전체"], ["atk", "공격"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"], ["act", "사용"]]
-const SHOP_CAT = {"it_ad": "atk", "it_as": "atk", "it_cr": "atk", "it_cd": "atk", "it_exe": "atk", "it_brs": "atk", "it_ap": "mag", "it_cdr": "mag", "it_pen": "mag", "it_lens": "mag",
-	"it_hp": "def", "it_ar": "def", "it_rf": "def", "it_rage": "def", "it_rg": "def", "it_shd": "def", "it_nano": "def", "it_iner": "def",
-	"it_sp": "util", "it_dg": "util", "it_ls": "util", "it_xp": "util", "it_cmd": "util", "it_gold": "util",
-	"ac_heal": "act", "ac_emp": "act", "ac_blink": "act", "ac_time": "act", "ac_bomb": "act", "ac_proc": "act",
-	"it_storm": "atk", "it_titan": "def", "it_void": "mag", "it_hunt": "atk", "it_chain": "mag",
-	"it_bulw": "def", "it_rail": "atk", "it_ghil": "util", "it_turbo": "util", "it_tail": "atk", "it_drill": "atk", "it_vein": "util", "it_pulse": "def", "it_cell": "def"}
+const SHOP_TAB = [["all", "전체"], ["mat", "재료"], ["comp", "하위"], ["atk", "물리"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"], ["act", "사용"], ["rob", "전용"]]
+const TIER_N = {"mat": "재료", "comp": "하위", "core": "코어", "acomp": "사용 · 하위", "act": "사용 · 코어", "rmat": "전용 재료", "rcore": "전용 코어"}
+func _tab_has(id: String) -> bool:
+	var it: Dictionary = D.ITEMS[id]
+	match shop_tab:
+		"all": return true
+		"mat": return it.t == "mat"
+		"comp": return it.t == "comp"
+		"act": return it.t in ["acomp", "act"]
+		"rob": return it.t in ["rmat", "rcore"]
+	return it.t == "core" and it.cat == shop_tab
+
 var shop_q = ""
 var hud_tip = ""
 var shop_le: LineEdit
 
-func _item_desc(id: String, lv: int) -> String:
-	var bt = _bonus_txt(id, lv)
+func _item_desc(id: String, _lv: int = 1) -> String:
 	var it0: Dictionary = D.ITEMS[id]
-	var ut: String = ("\n고유 · " + str(it0.u[1]) + ": " + str(it0.u[2])) if it0.has("u") else ""
-	return _item_desc0(id, lv) + ("\n부가: " + bt if bt != "" else "") + ut
+	var parts: Array = []
+	for k in it0.s:
+		if scene == "game" and (D.NOSTAT[P.ch] as Array).has(k) and parts.size() > 0:
+			continue
+		parts.append(_stat_txt(str(k), float(it0.s[k])))
+	var o: String = " · ".join(parts)
+	if str(it0.k) == "act":
+		o += "\n사용 · " + str(it0.d) + (" (재사용 " + str(int(it0.cd)) + "초)" if float(it0.cd) < 900.0 else "")
+	if it0.has("u"):
+		o += "\n고유 · " + str(it0.u[1]) + ": " + str(it0.u[2])
+	return o
 
-func _item_desc0(id: String, lv: int) -> String:
-	var it: Dictionary = D.ITEMS[id]
-	var e: float = eff(it.k) if it.k != "rage" else 1.0
-	var v: float = float(it.v) * e * maxi(lv, 1)
-	match it.k:
-		"ad": return "공격력이 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"ap": return "마법력이 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"aspd": return "공격 속도가 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"crit": return "치명타 확률이 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"critd": return "치명타 피해가 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"spd": return "이동 속도가 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"hp": return "최대 체력이 " + str(int(round(v))) + " 증가합니다."
-		"armor": return "방어가 " + str(int(round(v))) + " 증가합니다."
-		"reflect": return "받은 피해의 " + str(int(round(float(it.v) * maxi(lv, 1) * 100.0))) + "%를 주변 적에게 되돌려줍니다."
-		"dodge": return "회피 확률이 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"ls": return "입힌 피해의 " + str(int(round(v * 100.0))) + "%만큼 체력을 회복합니다."
-		"cd": return "무기 쿨타임이 " + str(int(round(v * 100.0))) + "% 감소합니다."
-		"apen": return "적의 마법 저항을 " + str(int(round(v * 100.0))) + "% 무시합니다."
-		"rage": return "분쇄에 필요한 피격 횟수가 " + str(maxi(lv, 1)) + " 줄어듭니다."
-		"regen": return "매초 체력을 " + String.num(v, 1) + " 회복합니다."
-		"xp": return "얻는 경험치가 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"area": return "무기 범위가 " + str(int(round(v * 100.0))) + "% 넓어집니다."
-		"sq": return "동료 로봇의 공격력이 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"goldm": return "증강을 고를 때 얻는 골드가 " + str(int(round(v * 100.0))) + "% 늘어납니다."
-		"shield": return "12초마다 최대 체력의 " + str(int(round(v * 100.0))) + "%만큼 피해를 막는 보호막이 생깁니다."
-		"exec": return "체력이 " + str(int(round(minf(0.2, float(it.v) * (1.0 + 0.5 * (maxi(lv, 1) - 1))) * 100.0))) + "% 이하인 적을 바로 처치합니다. (보스 제외)"
-		"bers": return "체력이 50% 이하일 때 공격력과 마법력이 " + str(int(round(v * 100.0))) + "% 증가합니다."
-		"heal": return "받는 회복이 " + str(int(round(v * 100.0))) + "% 늘어납니다."
-		"movedr": return "움직이는 동안 받는 피해가 " + str(int(round(v * 100.0))) + "% 줄어듭니다."
-		"act":
-			var cdv: float = float(it.cd) * (1.0 - 0.15 * (maxi(lv, 1) - 1))
-			var ex = ""
-			match shop_sel:
-				"ac_heal": ex = "체력을 " + str(30 + 10 * (maxi(lv, 1) - 1)) + "% 회복합니다."
-				"ac_emp": ex = "주변 적을 " + String.num(1.5 + 0.5 * (maxi(lv, 1) - 1), 1) + "초 기절시키고 감전 피해를 줍니다."
-				"ac_blink": ex = "이동 방향으로 순간이동하고 1초 동안 피해를 받지 않습니다."
-				"ac_time": ex = str(6 + 2 * (maxi(lv, 1) - 1)) + "초 동안 모든 적이 50% 느려집니다."
-				"ac_proc": ex = String.num(2.5 + 0.5 * (maxi(lv, 1) - 1), 1) + "초 동안 몸이 굳어 움직이거나 공격할 수 없지만 어떤 피해도 받지 않습니다."
-				"ac_bomb": ex = "주변 적 " + str(12 + 4 * (maxi(lv, 1) - 1)) + "명에게 궤도 폭격을 떨어뜨립니다."
-			return ex + " (재사용 " + str(int(cdv)) + "초 · " + ("Q / E 키 또는 버튼" if not touch_ui else "화면 버튼") + ")"
-	return it.d
+func _stat_txt(k: String, v: float) -> String:
+	var x: float = v * (eff(k) if scene == "game" else 1.0)
+	var nm: Array = BONUS_N.get(k, [k, ""])
+	match k:
+		"rage": return "분쇄 피격 -1"
+		"exec": return "처형 " + str(int(round(v * 100.0))) + "%"
+		"shield": return "보호막 최대 체력 " + str(int(round(x * 100.0))) + "%"
+		"sq": return "동료 공격력 +" + str(int(round(x * 100.0))) + "%"
+		"xp": return "경험치 +" + str(int(round(x * 100.0))) + "%"
+		"apen": return "마법 관통 +" + str(int(round(x * 100.0))) + "%"
+		"area": return "범위 +" + str(int(round(x * 100.0))) + "%"
+		"heal": return "받는 회복 +" + str(int(round(x * 100.0))) + "%"
+	if nm[1] == "%":
+		return nm[0] + ("  -" if k == "cd" else " +") + str(int(round(x * 100.0))) + "%"
+	return nm[0] + " +" + (String.num(x, 1) if x < 10.0 and x != round(x) else str(int(round(x))))
 
 func _shop_search(vs: Vector2, on: bool) -> void:
 	if shop_le == null:
@@ -6222,101 +6309,118 @@ func _shop_ui(vs: Vector2) -> void:
 	# 분류 탭 (왼쪽)
 	var ty = pr.position.y + 70.0
 	for tb in SHOP_TAB:
-		var r = Rect2(pr.position.x + 14, ty, 120, 42)
+		var r = Rect2(pr.position.x + 14, ty, 120, 36)
 		var on: bool = shop_tab == tb[0]
 		btns.append([r, "stab_" + tb[0]])
 		box(r, Color("#1a2430") if on else Color("#0e151c"), Color("#c9a255") if on else Color(1, 1, 1, 0.08), 2.0 if on else 1.0, 8.0)
-		txc(tb[1], r.get_center().x, r.get_center().y + 6, 16, Color("#ffe9a0") if on else Color(1, 1, 1, 0.65), F())
-		ty += 50.0
-	# 아이콘 격자 (가운데)
+		txc(tb[1], r.get_center().x, r.get_center().y + 6, 15, Color("#ffe9a0") if on else Color(1, 1, 1, 0.65), F())
+		ty += 42.0
+	# 아이콘 격자 (가운데) · 재료 → 하위 → 코어 순
 	var q2 = shop_q.strip_edges()
-	var ids: Array = D.ITEMS.keys().filter(func(k): return (not D.ITEMS[k].has("only") or D.ITEMS[k].only == P.ch) and not (D.NOSTAT[P.ch] as Array).has(D.ITEMS[k].k) and (shop_tab == "all" or SHOP_CAT.get(k, "util") == shop_tab) and (q2 == "" or str(D.ITEMS[k].n).contains(q2) or str(D.ITEMS[k].d).contains(q2)))
+	var TO = {"mat": 0, "comp": 1, "rmat": 2, "acomp": 3, "core": 4, "rcore": 5, "act": 6}
+	var ids: Array = D.ITEMS.keys().filter(func(k): return item_vis(k) and _tab_has(k) and (q2 == "" or str(D.ITEMS[k].n).contains(q2) or _item_desc(k).contains(q2)))
+	ids.sort_custom(func(x, y): return [TO[D.ITEMS[x].t], int(D.ITEMS[x].p)] < [TO[D.ITEMS[y].t], int(D.ITEMS[y].p)])
 	if ids.is_empty():
 		txc("\"" + q2 + "\" 검색 결과가 없어요", pr.position.x + 160 + (pr.size.x - 520) / 2.0, pr.position.y + 140, 16, Color(1, 1, 1, 0.5), F())
 	if shop_sel == "" or not D.ITEMS.has(shop_sel) or (not ids.has(shop_sel) and not INV.has(shop_sel)):
 		shop_sel = ids[0] if not ids.is_empty() else ""
 	var gx = pr.position.x + 160.0
-	var gw = pr.size.x - 160.0 - 360.0
-	var ts = 60.0 if ids.size() > 14 else 72.0
-	var gap = 22.0
+	var gw = pr.size.x - 160.0 - 380.0
+	var ts = 50.0
+	var gap = 14.0
 	var cols = maxi(1, int((gw + gap) / (ts + gap)))
-	for i in ids.size():
+	var gy0 = pr.position.y + 78.0
+	var maxrows = int((pr.size.y - 200.0) / (ts + 30.0))
+	for i in mini(ids.size(), cols * maxrows):
 		var id: String = ids[i]
-		var r = Rect2(gx + (i % cols) * (ts + gap), pr.position.y + 78 + int(i / cols) * (ts + 38.0), ts, ts)
-		var lv: int = int(INV.get(id, 0))
-		var mx: int = int(D.ITEMS[id].get("max", 3))
-		var can: bool = item_ok(id) and gold >= item_price(id)
+		var r = Rect2(gx + (i % cols) * (ts + gap), gy0 + int(i / cols) * (ts + 30.0), ts, ts)
+		var own: bool = INV.has(id)
+		var cost: int = item_cost(id)
+		var can: bool = item_ok(id) and gold >= cost
 		btns.append([r.grow(4.0), "ssel_" + id])
-		item_tile(r, id, lv, shop_sel == id, not can and lv < mx)
-		if eff(D.ITEMS[id].k) > 1.0:
-			txc("★", r.end.x - 8, r.position.y + 14, 13, Color("#ffd76a"), F())
-		var pc: Color = Color("#ffd76a") if can else Color(1, 1, 1, 0.35)
-		txc("최대" if lv >= mx else str(item_price(id)), r.get_center().x, r.end.y + 17, 13, Color("#9ae8ff") if lv >= mx else pc, F())
-		if D.ITEMS[id].k == "act":
-			draw_circle(r.position + Vector2(8, 8), 6, Color("#ffd76a"))
-			txc("!", r.position.x + 8, r.position.y + 13, 11, Color("#2a1a02"), F())
+		item_tile(r, id, 1 if own else 0, shop_sel == id, not can and not own)
+		if own:
+			txc("보유", r.get_center().x, r.end.y + 15, 12, Color("#9ae8ff"), F())
+		else:
+			txc(str(cost), r.get_center().x, r.end.y + 15, 12, Color("#ffd76a") if can else Color(1, 1, 1, 0.35), F())
 	# 상세 (오른쪽)
-	var dr = Rect2(pr.end.x - 344, pr.position.y + 66, 328, pr.size.y - 82)
+	var dr = Rect2(pr.end.x - 364, pr.position.y + 66, 348, pr.size.y - 82)
 	box(dr, Color("#0e161e"), Color(1, 1, 1, 0.1), 1.0, 10.0)
 	if shop_sel != "":
 		var it: Dictionary = D.ITEMS[shop_sel]
-		var lv: int = int(INV.get(shop_sel, 0))
-		var mx: int = int(it.get("max", 3))
-		item_tile(Rect2(dr.position + Vector2(20, 20), Vector2(84, 84)), shop_sel, lv, false, false)
-		tx(it.n, dr.position + Vector2(120, 50), 22, Color.WHITE)
-		tx(("전용 · " if it.has("only") else "") + {"atk": "공격", "mag": "마법", "def": "방어", "util": "유틸", "act": "사용 아이템"}[SHOP_CAT.get(shop_sel, "util")] + "  ·  " + str(lv) + " / " + str(mx) + "단계", dr.position + Vector2(120, 76), 13, Color(it.col))
-		if eff(it.k) > 1.0:
-			tx("★ 특화 능력 · 효과 1.5배", dr.position + Vector2(120, 98), 12, Color("#ffd76a"))
-		var yy = dr.position.y + 140.0
-		if lv > 0:
-			tx("현재", Vector2(dr.position.x + 20, yy), 13, Color(1, 1, 1, 0.5))
-			yy += wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv), dr.size.x - 40, 14, 9, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT) + 32.0
-		if lv < mx:
-			tx("구매하면" if lv == 0 else "다음 단계", Vector2(dr.position.x + 20, yy), 13, Color("#9ae8ff"))
-			wtxt(FM(), dr.position.x + 20, yy + 22, _item_desc(shop_sel, lv + 1), dr.size.x - 40, 14, 9, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-			var can: bool = item_ok(shop_sel) and gold >= item_price(shop_sel)
-			var b = Rect2(dr.position.x + 20, dr.end.y - 74, dr.size.x - 40, 56)
-			if can:
+		var own: bool = INV.has(shop_sel)
+		item_tile(Rect2(dr.position + Vector2(18, 18), Vector2(72, 72)), shop_sel, 1 if own else 0, false, false)
+		tx(it.n, dr.position + Vector2(104, 46), 21, Color.WHITE)
+		tx(("전용 · " if it.has("only") else "") + str(TIER_N.get(it.t, "")) + "  ·  " + str(it.p) + " G", dr.position + Vector2(104, 72), 13, Color(it.col))
+		var yy = dr.position.y + 112.0
+		yy += wtxt(FM(), dr.position.x + 18, yy, _item_desc(shop_sel), dr.size.x - 36, 14, 9, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT) + 8.0
+		# 조합식
+		if not (it.from as Array).is_empty():
+			tx("조합", Vector2(dr.position.x + 18, yy + 4), 12, Color(1, 1, 1, 0.5))
+			var x = dr.position.x + 60.0
+			for c in it.from:
+				var cr = Rect2(x, yy - 14, 36, 36)
+				btns.append([cr, "ssel_" + c])
+				item_tile(cr, c, 1 if INV.has(c) else 0, false, false)
+				if INV.has(c):
+					draw_circle(cr.end - Vector2(4, 4), 6.0, Color("#4cd06a"))
+				x += 44.0
+			txc("+ " + str(int(it.p) - (it.from as Array).reduce(func(acc, c): return acc + int(D.ITEMS[c].p), 0)), x + 22, yy + 8, 13, Color("#ffd76a"), F())
+			yy += 34.0
+		# 이걸로 만들 수 있는 것
+		var ups: Array = D.ITEMS.keys().filter(func(k): return (D.ITEMS[k].from as Array).has(shop_sel) and item_vis(k))
+		if not ups.is_empty():
+			tx("상위", Vector2(dr.position.x + 18, yy + 4), 12, Color(1, 1, 1, 0.5))
+			var x2 = dr.position.x + 60.0
+			for k in ups.slice(0, 6):
+				var ur = Rect2(x2, yy - 14, 36, 36)
+				btns.append([ur, "ssel_" + k])
+				item_tile(ur, k, 1 if INV.has(k) else 0, false, false)
+				x2 += 44.0
+			yy += 34.0
+		if not own:
+			var cost2: int = item_cost(shop_sel)
+			var can2: bool = item_ok(shop_sel) and gold >= cost2
+			var b = Rect2(dr.position.x + 18, dr.end.y - 70, dr.size.x - 36, 54)
+			if can2:
 				btns.append([b, "buy_" + shop_sel])
-			box(b, Color("#d9b04e") if can else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can else Color(0, 0, 0, 0), 2.0, 10.0)
-			var bl: String = ("강화  " if lv > 0 else "구매  ") + str(item_price(shop_sel))
+			box(b, Color("#d9b04e") if can2 else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can2 else Color(0, 0, 0, 0), 2.0, 10.0)
+			var bl: String = ("조합  " if not _plan(shop_sel).is_empty() else "구매  ") + str(cost2)
 			if not item_ok(shop_sel):
 				bl = "칸이 가득 찼어요"
-			elif gold < item_price(shop_sel):
-				bl = "돈이 부족해요  (" + str(item_price(shop_sel)) + ")"
-			txc(bl, b.get_center().x, b.get_center().y + 8, 20, Color("#2a1a02") if can else Color(1, 1, 1, 0.45), F())
+			elif gold < cost2:
+				bl = "골드 부족  (" + str(cost2) + ")"
+			txc(bl, b.get_center().x, b.get_center().y + 8, 19, Color("#2a1a02") if can2 else Color(1, 1, 1, 0.45), F())
 		else:
-			txc("최대 단계예요", dr.get_center().x, dr.end.y - 100, 18, Color("#9ae8ff"), F())
-		if lv > 0:
-			# 자리 옮기기 · 판매
-			var yb = dr.end.y - (140.0 if lv < mx else 74.0)
-			var ml = Rect2(dr.position.x + 20, yb, 64, 48)
-			var mr = Rect2(dr.position.x + 92, yb, 64, 48)
+			var yb = dr.end.y - 70.0
+			var ml = Rect2(dr.position.x + 18, yb, 60, 50)
+			var mr = Rect2(dr.position.x + 86, yb, 60, 50)
 			btns.append([ml, "imv_l"])
 			btns.append([mr, "imv_r"])
 			box(ml, Color("#16202c"), Color(1, 1, 1, 0.2), 1.5, 8.0)
 			box(mr, Color("#16202c"), Color(1, 1, 1, 0.2), 1.5, 8.0)
 			txc("◀", ml.get_center().x, ml.get_center().y + 7, 18, Color.WHITE, F())
 			txc("▶", mr.get_center().x, mr.get_center().y + 7, 18, Color.WHITE, F())
-			var sr = Rect2(dr.position.x + 166, yb, dr.size.x - 186, 48)
+			var sr = Rect2(dr.position.x + 156, yb, dr.size.x - 174, 50)
 			btns.append([sr, "isell"])
 			box(sr, Color("#3a1a1a"), Color("#ff8a7a", 0.7), 1.5, 8.0)
 			txc("판매  +" + str(sell_price(shop_sel)) + " G", sr.get_center().x, sr.get_center().y + 7, 16, Color("#ffd0c8"), F())
-	# 내 장비 6칸 (아래)
-	var iy = pr.end.y - 86.0
-	tx("내 장비", Vector2(gx, iy - 10), 14, Color(1, 1, 1, 0.6))
-	var keys: Array = INV.keys().filter(func(k): return D.ITEMS[k].k != "act")
+	# 내 장비 12칸 + 사용 2칸 (아래)
+	var iy = pr.end.y - 70.0
+	tx("내 장비", Vector2(gx, iy - 8), 13, Color(1, 1, 1, 0.6))
+	var keys: Array = INV.keys().filter(func(k): return not _is_act(k))
 	var ak: Array = act_list()
-	for k in 8:
-		var r = Rect2(gx + k * 70.0 + (16.0 if k >= 6 else 0.0), iy, 60, 60)
-		var L3: Array = keys if k < 6 else ak
-		var j = k if k < 6 else k - 6
+	var tw = 46.0
+	for k in SLOT_N + 2:
+		var r = Rect2(gx + k * (tw + 6.0) + (14.0 if k >= SLOT_N else 0.0), iy, tw, tw)
+		var L3: Array = keys if k < SLOT_N else ak
+		var j = k if k < SLOT_N else k - SLOT_N
 		if j < L3.size():
 			btns.append([r, "ssel_" + L3[j]])
-			item_tile(r, L3[j], int(INV[L3[j]]), shop_sel == L3[j], false)
+			item_tile(r, L3[j], 1, shop_sel == L3[j], false)
 		else:
-			box(r, Color("#0b1117"), Color("#ffd76a", 0.25) if k >= 6 else Color(1, 1, 1, 0.08), 1.0, 6.0)
-	tx("사용 칸", Vector2(gx + 6 * 70.0 + 16.0, iy - 10), 12, Color("#ffd76a", 0.7))
+			box(r, Color("#0b1117"), Color("#5af0ff", 0.3) if k >= SLOT_N else Color(1, 1, 1, 0.08), 1.0, 6.0)
+	tx("사용", Vector2(gx + SLOT_N * (tw + 6.0) + 14.0, iy - 8), 12, Color("#5af0ff", 0.8))
 	button(Rect2(vs.x / 2.0 - 120, vs.y - 74, 240, 54), "shop_x", "닫기", true, 20)
 
 func _pause_ui(vs: Vector2) -> void:
@@ -9091,12 +9195,13 @@ func _ipg(pts: Array, col: Color) -> void:
 func item_icon(c: Vector2, id: String, sc: float) -> void:
 	var it: Dictionary = D.ITEMS[id]
 	var col = Color(it.col)
+	var icid: String = str(it.get("ic", id))
 	var K = col.darkened(0.65)
 	var L = col.lightened(0.35)
 	var W = Color(1, 1, 1, 0.75)
 	draw_set_transform_matrix(bx * Transform2D(0.0, Vector2.ONE * sc, 0.0, c))
 	var tm = Time.get_ticks_msec() * 0.001
-	match {"it_storm": "it_cr", "it_titan": "it_hp", "it_void": "it_pen", "it_hunt": "it_cr", "it_chain": "ac_bomb", "it_bulw": "it_ar", "it_rail": "it_cd", "it_ghil": "it_dg", "it_turbo": "it_sp", "it_tail": "it_as", "it_drill": "it_ad", "it_vein": "it_xp", "it_pulse": "it_nano", "it_cell": "it_rg"}.get(id, id):
+	match icid:
 		"it_ad":  # 탄두: 황동 탄피 + 구리 탄두
 			_ipg([Vector2(-6, 12), Vector2(-6, 0), Vector2(6, 0), Vector2(6, 12)], Color("#6a4a14"))
 			_ipg([Vector2(-5, 11), Vector2(-5, 1), Vector2(5, 1), Vector2(5, 11)], Color("#d8a83a"))
@@ -9338,7 +9443,8 @@ func _draw_search_icon(c: Vector2) -> void:
 func item_tile(r: Rect2, id: String, lv: int, sel: bool, dim: bool) -> void:
 	var it: Dictionary = D.ITEMS[id]
 	var col = Color(it.col)
-	var tc: Color = [Color(1, 1, 1, 0.18), Color("#c8d0dc"), Color("#ffcc55"), Color("#d8a8ff")][mini(lv, 3)]
+	var tc: Color = {"mat": Color(1, 1, 1, 0.25), "comp": Color("#c8d0dc"), "core": Color("#ffcc55"), "acomp": Color("#9ae8ff"), "act": Color("#5af0ff"), "rmat": Color("#ff9a6a"), "rcore": Color("#ff7a3a")}.get(str(it.get("t", "")), Color(1, 1, 1, 0.2))
+	lv = 0
 	box(r.grow(2.0), Color("#05080c"), Color("#ffe9a0") if sel else tc, 3.0 if sel else (2.0 if lv > 0 else 1.0), 6.0)
 	box(r, Color(col.darkened(0.82), 1.0), Color(0, 0, 0, 0), 0.0, 5.0)
 	draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, r.size.y * 0.45)), Color(col, 0.08))
