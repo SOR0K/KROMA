@@ -406,6 +406,8 @@ const LEG_SKIN := {
 	"lg_moon": {"g": "leg", "lid": "lg_moon", "only": "snipe", "n": "달빛 사냥꾼", "c": "#8a9ad8", "a": "#dfe8ff", "pj": "arrow", "pc": ["#ffffff", "#dfe8ff"], "d": "장궁을 든 사냥꾼 · 달빛 화살 · 집중 최대 보름달 · 진화 달빛 늑대"},
 	"lg_bolt": {"g": "leg", "lid": "lg_bolt", "only": "runner", "n": "번개 질주자", "c": "#3a8ad8", "a": "#9ae0ff", "pj": "bolt", "pc": ["#ffffff", "#5ac8ff"], "d": "푸른 번개 전투기 · 움직일 때만 잔상 · 연쇄 번개 · 진화 번개새"},
 	"lg_gem": {"g": "leg", "lid": "lg_gem", "only": "miner", "n": "보석 드릴러", "c": "#6a4a9a", "a": "#ff4a8a", "pj": "", "pc": ["#5af0ff", "#ff4a8a"], "d": "흑요석 몸에 박힌 보석 · 금 쌍 드릴 · 보석 폭탄 · 진화 보석 고리"},
+	"lg_dragon": {"g": "leg", "lid": "lg_dragon", "only": "pyro", "n": "용의 숨결", "c": "#3a2a30", "a": "#ff5a2a", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "뿔 투구 기사 · 용머리 화염방사기 · 과열하면 푸른 용의 포효 · 진화 불꽃 날개"},
+	"lg_alch": {"g": "leg", "lid": "lg_alch", "only": "pyro", "n": "푸른 불꽃 연금술사", "c": "#24304a", "a": "#5ac8ff", "pj": "", "pc": ["#dff6ff", "#3a8aff"], "d": "두건 망토 · 플라스크 세 개 · 문양이 섞인 불길 · 과열 마법진 · 진화 떠도는 플라스크"},
 	"lg_petal": {"g": "leg", "lid": "lg_petal", "only": "medic", "n": "벚꽃 무녀", "c": "#ffd0e0", "a": "#ff8ab0", "pj": "petal", "pc": ["#ffd0d8", "#ff6fa0"], "d": "긴 소매 · 붉은 하카마 · 벚꽃 가지 지팡이 · 꽃잎 폭풍 · 진화 벚꽃나무 기운"},
 }
 

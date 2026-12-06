@@ -9,7 +9,8 @@ var lg_atk_ms := -9999
 var lg_sk_ms := -9999
 # 전설 스킨 → 몸 그림 함수
 const LG_FN := {"lg_yone": "draw_d", "lg_lava": "draw_l", "lg_blade": "draw_s1", "lg_moon": "draw_s2", "lg_stealth": "draw_r1",
-	"lg_bolt": "draw_r2c", "lg_mine": "draw_m1d", "lg_gem": "draw_m2c", "lg_rain": "draw_d1d", "lg_petal": "draw_d2c"}
+	"lg_bolt": "draw_r2c", "lg_mine": "draw_m1d", "lg_gem": "draw_m2c", "lg_rain": "draw_d1d", "lg_petal": "draw_d2c",
+	"lg_dragon": "draw_p1", "lg_alch": "draw_p2"}
 var item_tex = null
 const WIN_T = 1200.0
 const CELL = 80.0
@@ -1159,6 +1160,7 @@ func _overheat() -> void:
 	P.pr = 1.0
 	cdreg("p_oh", od)
 	TXT.append({"p": P.p + Vector2(0, -44), "s": "과열!", "t": 0.9, "c": Color("#4ac8ff")})
+	_atk_sfx()
 
 # 파이롯 압력 게이지 (체력바 아래) · 숫자 없이 색으로: 주황 → 빨강 → 파랑 · 과열이면 회색으로 거꾸로 빠지며 김
 func _pyro_gauge(r: Rect2) -> void:
@@ -5586,7 +5588,7 @@ func _skd_draw(f: Dictionary) -> void:
 
 # 전설 스킨: 평타마다 전용 소리
 const LG_SFX := {"lg_yone": "lg_slash", "lg_blade": "lg_whoosh", "lg_stealth": "lg_whoosh", "lg_mine": "lg_clink", "lg_rain": "lg_chime",
-	"lg_lava": "lg_boom", "lg_moon": "lg_whoosh", "lg_bolt": "lg_zap", "lg_gem": "lg_clink", "lg_petal": "lg_chime"}
+	"lg_lava": "lg_boom", "lg_moon": "lg_whoosh", "lg_bolt": "lg_zap", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime"}
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
@@ -5877,6 +5879,8 @@ func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bo
 				sw = 1 if atk else (2 if full else 0)
 				if lid == "lg_bolt" and mv.length() < 0.1 and sw != 1:
 					sw = 3
+			"pyro":
+				sw = 2 if float(P.get("oh", 0.0)) > 0.0 else (1 if bool(P.get("fl_on", false)) else 0)
 			_:
 				sw = 1 if atk else 0
 	LA.call(LG_FN[lid], sw, _evo_on())

@@ -804,3 +804,149 @@ func gem_bomb(lit: float) -> void:
 	cv.draw_colored_polygon(ell(Vector2.ZERO, 10.0, 10.0), Color(1.0, 0.8, 0.95, 0.15))
 	gem_cut(Vector2.ZERO, 5.0, Color("#ff3a7a"), t)
 	sparkle(Vector2.ZERO, 6.0 * (0.6 + 0.4 * lit), 0.9)
+
+# ── 파이롯 ──
+func fcone(p: Vector2, L: float, half: float, blue: float, rune := false) -> void:
+	var c1 = Color(1.0, 0.45, 0.1).lerp(Color(0.25, 0.55, 1.0), blue)
+	var c2 = Color(1.0, 0.8, 0.3).lerp(Color(0.7, 0.9, 1.0), blue)
+	for k in 14:
+		var ph = fmod(t * 2.2 + k * 0.071, 1.0)
+		var a = (fmod(k * 0.618, 1.0) - 0.5) * 2.0 * half * ph
+		var q = p + Vector2.from_angle(a) * L * ph
+		var r = 3.0 + ph * 9.0
+		cv.draw_circle(q, r, Color(c1, 0.55 * (1.0 - ph * 0.7)))
+		cv.draw_circle(q, r * 0.5, Color(c2, 0.7 * (1.0 - ph)))
+	cv.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -2), p + Vector2(L * 0.45, -L * 0.45 * tan(half) * 0.6), p + Vector2(L * 0.55, 0), p + Vector2(L * 0.45, L * 0.45 * tan(half) * 0.6), p + Vector2(0, 2)]), Color(c2, 0.6))
+	if rune:
+		for k in 4:
+			var ph2 = fmod(t * 1.3 + k * 0.25, 1.0)
+			var q2 = p + Vector2.from_angle((k - 1.5) * half * 0.4) * L * (0.2 + ph2 * 0.7)
+			var rr = 2.5 + ph2 * 2.0
+			cv.draw_arc(q2, rr, 0, TAU, 12, Color(1.0, 0.95, 0.7, 0.9 * (1.0 - ph2)), 0.8, true)
+			cv.draw_polyline(PackedVector2Array([q2 + Vector2(0, -rr), q2 + Vector2(rr * 0.87, rr * 0.5), q2 + Vector2(-rr * 0.87, rr * 0.5), q2 + Vector2(0, -rr)]), Color(1.0, 0.95, 0.7, 0.9 * (1.0 - ph2)), 0.7)
+
+func draw_p1(sw := 0, evo := false) -> void:
+	var steel = Color("#3a2a30")
+	var crim = Color("#8a1a24")
+	var gold = Color("#d8a828")
+	var blue = 1.0 if sw == 2 else 0.0
+	var eye = Color("#ff3a2a").lerp(Color("#5ac8ff"), blue)
+	if evo:
+		for sd in [-1.0, 1.0]:
+			for k in 5:
+				var fl = sin(t * 8.0 + k) * 1.5
+				var a = PI - (0.35 + k * 0.28) * sd
+				var b = Vector2(-4, 7 * sd)
+				var tip = b + Vector2.from_angle(a) * (26.0 - k * 2.5 + fl)
+				var o = Vector2.from_angle(a).orthogonal() * 3.2
+				cv.draw_colored_polygon(PackedVector2Array([b + o, tip, b - o]), Color(1.0, 0.4 + k * 0.08, 0.1, 0.75))
+				cv.draw_colored_polygon(PackedVector2Array([b + o * 0.4, b + Vector2.from_angle(a) * (16.0 - k * 1.5), b - o * 0.4]), Color(1.0, 0.85, 0.4, 0.8))
+	if sw == 2:
+		var q = fmod(t * 1.5, 1.0)
+		for k in 18:
+			var a = k * TAU / 18.0 + t
+			var rr = 18.0 + q * 26.0
+			cv.draw_circle(Vector2.from_angle(a) * rr, 4.0 + 3.0 * (1.0 - q), Color(0.35, 0.6, 1.0, 0.5 * (1.0 - q)))
+			cv.draw_circle(Vector2.from_angle(a + 0.17) * rr * 0.8, 3.0, Color(1.0, 0.5, 0.15, 0.5 * (1.0 - q)))
+		cv.draw_arc(Vector2.ZERO, 18.0 + q * 26.0, 0, TAU, 40, Color(0.8, 0.9, 1.0, 0.7 * (1.0 - q)), 2.0, true)
+	# 등의 연료통 (비늘 무늬)
+	poly(PackedVector2Array([Vector2(-8, -9), Vector2(-17, -8), Vector2(-20, 0), Vector2(-17, 8), Vector2(-8, 9)]), Color("#5a2020"))
+	for k in 3:
+		cv.draw_arc(Vector2(-12 - k * 3.0, 0), 4.0, -1.2, 1.2, 8, Color("#c84a2a"), 1.0, true)
+	cv.draw_line(Vector2(-14, 4), Vector2(4, 11), Color("#2a1a1a"), 1.6)
+	# 몸 · 망토 · 금테 갑옷
+	poly(PackedVector2Array([Vector2(-9, -13), Vector2(4, -12), Vector2(8, -6), Vector2(8, 6), Vector2(4, 12), Vector2(-9, 13), Vector2(-12, 0)]), steel)
+	cv.draw_polyline(PackedVector2Array([Vector2(-9, -13), Vector2(4, -12), Vector2(8, -6)]), gold, 1.0, true)
+	for sd in [-1.0, 1.0]:
+		poly(PackedVector2Array([Vector2(-6, 9 * sd), Vector2(2, 9 * sd), Vector2(4, 15 * sd), Vector2(-4, 17 * sd), Vector2(-8, 13 * sd)]), crim)
+		poly(PackedVector2Array([Vector2(-2, 15 * sd), Vector2(-7, 19 * sd), Vector2(-4, 14 * sd)]), gold, Color("#0c0a14"), 0.7)
+	# 투구 (뿔 두 개 · 눈구멍 빛)
+	for sd in [-1.0, 1.0]:
+		poly(PackedVector2Array([Vector2(-1, 4 * sd), Vector2(-9, 9 * sd), Vector2(-13, 7 * sd), Vector2(-4, 3 * sd)]), Color("#2a1a1a"), Color("#0c0a14"), 0.8)
+	poly(ell(Vector2(1, 0), 6.0, 6.0), Color("#4a3038"))
+	cv.draw_colored_polygon(PackedVector2Array([Vector2(4, -3.5), Vector2(7, -1), Vector2(7, 1), Vector2(4, 3.5)]), Color("#120a0c"))
+	cv.draw_line(Vector2(5, -2), Vector2(6.5, -1), eye, 1.2)
+	cv.draw_line(Vector2(5, 2), Vector2(6.5, 1), eye, 1.2)
+	cv.draw_line(Vector2(-4, 0), Vector2(3, 0), gold, 1.0)
+	# 용머리 화염방사기 (오른쪽 옆구리에 끼고)
+	var g = Vector2(6, 8)
+	poly(PackedVector2Array([g + Vector2(-6, -2), g + Vector2(8, -2.4), g + Vector2(8, 2.4), g + Vector2(-6, 2)]), Color("#3a3038"))
+	var h = g + Vector2(8, 0)
+	var jaw = 0.35 if sw == 1 else 0.12
+	poly(PackedVector2Array([h + Vector2(0, -4), h + Vector2(7, -4.5), h + Vector2(14, -1.5 - jaw * 6.0), h + Vector2(8, -0.5), h + Vector2(0, 0)]), crim)
+	poly(PackedVector2Array([h + Vector2(0, 0), h + Vector2(8, 0.5), h + Vector2(13, 1.5 + jaw * 6.0), h + Vector2(6, 4), h + Vector2(0, 4)]), Color("#6a1420"))
+	for k in 3:
+		poly(PackedVector2Array([h + Vector2(-1 - k * 2.5, -4), h + Vector2(-3 - k * 2.5, -7.5), h + Vector2(-4 - k * 2.5, -3.5)]), gold, Color("#0c0a14"), 0.6)
+	cv.draw_circle(h + Vector2(6, -2.6), 1.1, eye)
+	cv.draw_circle(h + Vector2(6, -2.6), 2.4, Color(eye, 0.3))
+	if sw == 1 or sw == 2:
+		fcone(h + Vector2(13, 0), 52.0 if sw == 1 else 60.0, 0.45, blue)
+	else:
+		for k in 3:
+			var ph = fmod(t * 2.0 + k * 0.33, 1.0)
+			cv.draw_circle(h + Vector2(14 + ph * 6.0, sin(t * 7.0 + k) * 1.5), 1.6 * (1.0 - ph) + 0.4, Color(1.0, 0.6, 0.2, 1.0 - ph))
+
+func flask(p: Vector2, col: Color, s := 1.0) -> void:
+	poly(PackedVector2Array([p + Vector2(-1.2, -5) * s, p + Vector2(1.2, -5) * s, p + Vector2(1.4, -2) * s, p + Vector2(3.6, 2) * s, p + Vector2(2.6, 4.2) * s, p + Vector2(-2.6, 4.2) * s, p + Vector2(-3.6, 2) * s, p + Vector2(-1.4, -2) * s]), Color(0.8, 0.9, 1.0, 0.35), Color("#0c0a14"), 0.8)
+	cv.draw_colored_polygon(PackedVector2Array([p + Vector2(3.0, 1) * s, p + Vector2(3.6, 2) * s, p + Vector2(2.6, 4.2) * s, p + Vector2(-2.6, 4.2) * s, p + Vector2(-3.6, 2) * s, p + Vector2(-3.0, 1) * s]), col)
+	cv.draw_rect(Rect2(p + Vector2(-1.4, -6.5) * s, Vector2(2.8, 1.6) * s), Color("#8a5a32"))
+	cv.draw_circle(p + Vector2(-1.2, 2.4) * s, 0.7 * s, Color(1, 1, 1, 0.7))
+
+func draw_p2(sw := 0, evo := false) -> void:
+	var robe = Color("#24304a")
+	var trim = Color("#d8a828")
+	var cols = [Color("#3a8aff"), Color("#5aff9a"), Color("#ff8a3a")]
+	var blue = 1.0 if sw == 2 else 0.3
+	if sw == 2:
+		var rot = t * 0.8
+		var R = 34.0
+		cv.draw_arc(Vector2.ZERO, R, 0, TAU, 48, Color(0.5, 0.8, 1.0, 0.8), 1.6, true)
+		cv.draw_arc(Vector2.ZERO, R - 4.0, 0, TAU, 48, Color(0.5, 0.8, 1.0, 0.5), 1.0, true)
+		for k in 2:
+			var tri = PackedVector2Array()
+			for j in 4:
+				tri.append(Vector2.from_angle(rot * (1 if k == 0 else -1) + j * TAU / 3.0 + k * PI) * (R - 4.0))
+			cv.draw_polyline(tri, Color(0.6, 0.85, 1.0, 0.7), 1.2, true)
+		for k in 8:
+			var a = -rot + k * TAU / 8.0
+			cv.draw_circle(Vector2.from_angle(a) * (R + 4.0), 1.4, Color(0.8, 0.95, 1.0))
+		var q = fmod(t * 1.2, 1.0)
+		cv.draw_arc(Vector2.ZERO, 14.0 + q * 30.0, 0, TAU, 40, Color(0.4, 0.7, 1.0, 0.7 * (1.0 - q)), 3.0, true)
+	if evo:
+		for k in 3:
+			var a = t * 1.4 + k * TAU / 3.0
+			var fp = Vector2.from_angle(a) * 26.0
+			cv.draw_circle(fp, 6.0, Color(cols[k], 0.2))
+			flask(fp, cols[k], 1.1)
+			for j in 3:
+				var tr = Vector2.from_angle(a - 0.12 * (j + 1)) * 26.0
+				cv.draw_circle(tr, 1.4 - j * 0.35, Color(cols[k], 0.6 - j * 0.18))
+	# 등짐: 플라스크 셋 + 관
+	for k in 3:
+		var fp2 = Vector2(-15, (k - 1) * 7.0)
+		flask(fp2, cols[k], 1.0)
+		cv.draw_line(fp2 + Vector2(1, -4), Vector2(4, 9), Color(0.55, 0.45, 0.3), 1.0)
+	# 망토 (두건 · 금테)
+	var cw = sin(t * 2.5) * 1.0
+	poly(PackedVector2Array([Vector2(3, -9), Vector2(-6, -13 - cw), Vector2(-11, -6), Vector2(-12, 0), Vector2(-11, 6), Vector2(-6, 13 + cw), Vector2(3, 9), Vector2(6, 0)]), robe)
+	cv.draw_polyline(PackedVector2Array([Vector2(-6, -13 - cw), Vector2(-11, -6), Vector2(-12, 0), Vector2(-11, 6), Vector2(-6, 13 + cw)]), trim, 1.0, true)
+	for k in 3:
+		cv.draw_circle(Vector2(-4 - k * 2.5, 0), 0.9, Color(0.6, 0.85, 1.0, 0.6 + 0.4 * sin(t * 4.0 + k)))
+	# 두건 머리 · 얼굴 그림자 · 빛나는 눈
+	poly(PackedVector2Array([Vector2(-6, 0), Vector2(-1, -6), Vector2(4, -5), Vector2(6.5, 0), Vector2(4, 5), Vector2(-1, 6)]), Color("#1a2238"))
+	cv.draw_colored_polygon(ell(Vector2(4, 0), 2.4, 3.2), Color("#0a0c14"))
+	cv.draw_circle(Vector2(5, -1.2), 0.7, Color("#8ae0ff"))
+	cv.draw_circle(Vector2(5, 1.2), 0.7, Color("#8ae0ff"))
+	# 황동 분사 지팡이
+	var sb = Vector2(0, 9)
+	var se = Vector2(18, 8)
+	cv.draw_line(sb, se, Color("#0c0a14"), 3.2)
+	cv.draw_line(sb, se, Color("#c8963a"), 2.0)
+	poly(PackedVector2Array([se + Vector2(-2, -2.6), se + Vector2(4, -3.4), se + Vector2(4, 3.4), se + Vector2(-2, 2.6)]), Color("#d8a848"))
+	cv.draw_circle(se + Vector2(-5, 0), 2.2, Color(cols[0], 0.9))
+	if sw == 1 or sw == 2:
+		fcone(se + Vector2(4, 0), 52.0 if sw == 1 else 58.0, 0.42, blue, true)
+	else:
+		for k in 3:
+			var ph = fmod(t * 1.8 + k * 0.33, 1.0)
+			cv.draw_circle(se + Vector2(5 + ph * 7.0, sin(t * 6.0 + k) * 1.5), 1.5 * (1.0 - ph) + 0.4, Color(0.5, 0.8, 1.0, 1.0 - ph))
