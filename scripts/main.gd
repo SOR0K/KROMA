@@ -3108,6 +3108,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if scene == "end" and (k == KEY_ENTER or k == KEY_SPACE):
 			start(P.ch)
 			return
+	# 상점: 아이템 우클릭 = 바로 구매
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed and scene == "game" and shop_open:
+		var rid: String = _hit_btn(ev.position)
+		if rid.begins_with("ssel_"):
+			var iid: String = rid.substr(5)
+			shop_sel = iid
+			if not INV.has(iid):
+				buy(iid)
+		return
 	var ui_p = null
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
@@ -7158,6 +7167,8 @@ func _shop_ui(vs: Vector2) -> void:
 			elif gold < cost2:
 				bl = "골드 부족  (" + str(cost2) + ")"
 			txc(bl, b.get_center().x, b.get_center().y + 8, 19, Color("#2a1a02") if can2 else Color(1, 1, 1, 0.45), F())
+			if not touch_ui:
+				txc("우클릭으로 바로 구매", b.get_center().x, b.position.y - 8, 12, Color(1, 1, 1, 0.4), FM())
 		else:
 			var yb = dr.end.y - 70.0
 			var ml = Rect2(dr.position.x + 18, yb, 60, 50)
