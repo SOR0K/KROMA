@@ -1238,7 +1238,7 @@ func _weapons(dt: float) -> void:
 						var a = rng.randf() * TAU if id == "shard" else base.angle() + rng.randf_range(-0.6, 0.6)
 						var pm: float = mkmul() if id == "pick" else dm
 						_shoot(P.p, Vector2.from_angle(a) * (520.0 if id == "shard" else 480.0), (7.0 + 3.0 * L) * pm,
-							{"k": id, "life": 0.9 if id == "shard" else 0.6, "col": Color(D.WEAPONS[id].col), "slow": id == "shard", "pierce": 1 if id == "pick" else 0, "mf": mmagf() if id == "pick" else 1.0})
+							{"k": id, "life": 0.9 if id == "shard" else 0.6, "col": Color(D.WEAPONS[id].col), "slow": id == "shard", "pierce": 1 if id == "pick" else 0, "mf": mmagf() if id == "pick" else 1.0, "atk": id == "pick" and P.ch == "miner"})
 			"laser":
 				if _wcd("laser", 2.2 - 0.2 * L, dt):
 					var tg = nearest(P.p, 600.0)
@@ -1287,7 +1287,13 @@ func _weapons(dt: float) -> void:
 						FX.append({"k": "ring", "p": P.p, "t": 0.25, "r": r * 0.6, "c": pc1.lightened(0.6)})
 					for e in near(P.p, r):
 						var bm: float = 0.125 if (e.t == "boss" or e.get("fin", false)) else (0.25 if e.t == "elite" else 1.0)
-						hurt(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) + float(e.mh) * medic_pct(L) * bm)
+						var pmh: float = float(e.mh) * medic_pct(L) * bm
+						if P.ch == "medic":
+							_onhit(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0))
+							if float(e.hp) > 0.0:
+								hurt(e, pmh)
+						else:
+							hurt(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) + pmh)
 						if awk(2):
 							e.slow = maxf(e.slow, 1.0)
 					heal(2.0 + L)
@@ -1352,7 +1358,9 @@ func _projectiles(dt: float) -> void:
 				b.t = 0.0
 				break
 			if b.get("atk", false):
+				magf = float(b.get("mf", 1.0))
 				_onhit(e, b.dmg)
+				magf = 1.0
 			else:
 				magf = float(b.get("mf", 1.0))
 				hurt(e, b.dmg, "sq" if b.get("sq", false) else "w")
@@ -9155,7 +9163,7 @@ func _char_detail(r: Rect2, id: String, t: float) -> void:
 		_abil_icon(ic, id, i, tc, t)
 		tx(a[1], Vector2(sx + 56, ay + 20), 17, Color.WHITE)
 		var nw2: float = F().get_string_size(a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-		var tl: String = {"P": "패시브", "A": "기본 공격", "W": "기본 무기", "U": "증강"}[tag]
+		var tl: String = {"P": "패시브", "A": "평타", "W": "기본 무기", "U": "증강"}[tag]
 		tx(tl, Vector2(sx + 64 + nw2, ay + 19), 12, tc)
 		_rich(sx + 56, ay + 42, sw - 56, a[2], 13, Color(1, 1, 1, 0.78))
 
