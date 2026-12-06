@@ -33,6 +33,7 @@ var PR: Array = []
 var EB: Array = []
 var PK: Array = []
 var MN: Array = []
+var MR: Array = []   # 마이너 폭탄 돌
 var TR: Array = []
 var TU: Array = []
 var FX: Array = []
@@ -60,6 +61,9 @@ var rerolls = 3
 var taken: Array = []         # [이름, 등급, 종류, id]
 var spawn_acc = 0.0
 var next_elite = 60.0
+var EBM: Array = []   # 폭탄병 폭탄 (떨어질 자리)
+var SHL: Array = []   # 방패병 위치 (보호막 범위)
+var ev_n = 0          # 습격 이벤트
 var bosses_done = 0
 var won = false
 var paused = false
@@ -78,6 +82,7 @@ var pack_t = 8.0
 var mv = Vector2.ZERO
 var face = Vector2.RIGHT
 var face_goal = Vector2.RIGHT
+var cam_base = 0.9
 var hov_aug = -1
 # ── 과부하 (무제한 20분~) · 최종 보스 (시간 모드 마지막 1분) ──
 var ovl = 0                  # 과부하 단계
@@ -223,7 +228,7 @@ func start(ch: String) -> void:
 	CA = {}
 	LU = {}
 	INV = {}
-	for a in [SQ, E, PR, EB, PK, MN, TR, TU, FX, TXT]:
+	for a in [SQ, E, PR, EB, PK, MN, MR, TR, TU, FX, TXT]:
 		a.clear()
 	lvl = 1
 	xp = 0.0
@@ -242,6 +247,9 @@ func start(ch: String) -> void:
 	aug_sel = -1
 	spawn_acc = 0.0
 	next_elite = 60.0
+	EBM.clear()
+	SHL.clear()
+	ev_n = 0
 	bosses_done = 0
 	won = false
 	paused = false
@@ -272,7 +280,8 @@ func start(ch: String) -> void:
 	face = Vector2.RIGHT
 	face_goal = Vector2.RIGHT
 	cam.position = Vector2.ZERO
-	cam.zoom = Vector2(0.85, 0.85) if touch_ui else Vector2(0.9, 0.9)
+	cam_base = 0.85 if touch_ui else 0.9
+	cam.zoom = Vector2(cam_base, cam_base)
 	_apply_lumi()
 	tut = false
 	daily = false
@@ -456,6 +465,10 @@ func max_speed() -> float:
 		s *= 1.0 + 0.1 * float(P.get("mom", 0.0))
 	if uq("u_ooc") and T - float(P.get("lhit", -9.0)) >= 5.0:
 		s *= 1.1
+	if float(P.get("rk_spd", 0.0)) > 0.0:
+		s *= 1.2
+	if P.ch == "pyro" and CA.has("p_spd") and float(P.get("pr", 0.0)) >= 0.5:
+		s *= 1.15
 	return s
 
 func area() -> float:
@@ -580,11 +593,18 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	var d = dmg
 	var cr = false
 	var rsd = 0.0
-	if src == "w" and not (cur_src == "missile" and P.ch == "runner"):
+	if (src == "w" or (src == "atk" and P.ch == "pyro")) and not (cur_src == "missile" and P.ch == "runner"):
 		var rf = 1.0 - maxf(0.0, mres_of(e) - ST.apen) * magf
 		rsd = d * (1.0 - rf)
 		d *= rf
 	var mine_src: bool = src == "atk" or src == "w" or src == "p"
+	if not SHL.is_empty() and e.t != "shield":
+		for sp3 in SHL:
+			if (sp3 as Vector2).distance_to(e.p) < 150.0:
+				d *= 0.65
+				break
+	if float(e.get("shred", 0.0)) > 0.0:
+		d *= 1.4 if uq("u_m_quake") else 1.2
 	if mine_src:
 		if uq("u_weak") and e.hp < e.mh * 0.5:
 			d *= 1.15
@@ -592,6 +612,9 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 			d *= 1.12
 		if src == "w" and uq("u_void"):
 			d += float(e.hp) * 0.01
+	if src == "atk" and P.ch == "snipe":
+		P.fhit = T
+		P.focus = minf(1.0, P.focus + 0.06 * (2.0 if CA.has("s_fast") else 1.0) * (1.5 if awk(1) else 1.0))
 	if src == "atk":
 		if uq("u_titan"):
 			d += P.mh * 0.01
@@ -627,6 +650,13 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 	var real: float = minf(d, float(e.hp))
 	e.hp -= d
 	e.flash = 0.1
+	# 타격감: 평타는 살짝 밀치고, 큰 한 방 · 치명타는 불꽃이 튀어요
+	if src == "atk" and P.ch != "pyro" and e.t != "boss" and not e.get("fin", false) and (e.kb as Vector2).length() < 20.0:
+		var kd: Vector2 = (e.p as Vector2) - P.p
+		if kd.length() > 1.0:
+			e.kb = kd.normalized() * (55.0 if e.t != "elite" else 25.0)
+	if (cr or d >= float(e.mh) * 0.25) and FX.size() < 240 and src != "burn":
+		FX.append({"k": "spark", "p": e.p, "t": 0.18, "a": rng.randf() * TAU, "c": Color("#ffe14a") if cr else Color(1, 1, 1)})
 	var sk: String = src if (src == "burn" or src == "syn") else (cur_src if cur_src != "" else "etc")
 	if not DMG.has(sk):
 		DMG[sk] = {"tot": 0.0, "n": 0, "r": 0.0, "mx": 0.0, "c": 0, "k": 0, "rs": 0.0, "t0": T}
@@ -794,6 +824,11 @@ func _kill(e: Dictionary) -> void:
 	if LU.has("m_stk"):
 		P.apstk = minf(0.25, P.apstk + 0.001)
 	FX.append({"k": "pop", "p": e.p, "t": 0.35, "c": e.col, "r": e.r})
+	if skin_id != "" and FX.size() < 260:
+		var sk: Dictionary = SKN()
+		if not sk.is_empty():
+			var pc: Array = sk.get("pc", ["#ffffff", "#ffffff"])
+			FX.append({"k": "skd", "p": e.p, "t": 0.5, "r": float(e.r), "s": str(sk.get("pj", "")), "c": Color(pc[0]), "c2": Color(pc[1]), "a": rng.randf() * TAU})
 	if syn_n("fire") >= 5:
 		FX.append({"k": "ring", "p": e.p, "t": 0.3, "r": 60.0 * area(), "c": Color("#ff7a3a")})
 		for q in near(e.p, 60.0 * area()):
@@ -924,6 +959,219 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		else:
 			_end(false)
 
+# ═════════ 마이너: 폭탄 돌 · 지진 ═════════
+func _rock_dmg() -> float:
+	return (40.0 + 6.0 * lvl) * mkmul() * (1.4 if uq("u_m_rock") else 1.0)
+
+func _rock_boom(p: Vector2) -> void:
+	var r: float = 85.0 * area() * (1.2 if uq("u_m_rock") else 1.0)
+	FX.append({"k": "ring", "p": p, "t": 0.35, "r": r, "c": Color("#ff9a4a")})
+	FX.append({"k": "strike", "p": p, "t": 0.3})
+	var keep = cur_src
+	cur_src = "rock"
+	magf = mmagf()
+	for q in near(p, r):
+		hurt(q, _rock_dmg(), "w")
+	magf = 1.0
+	cur_src = keep
+	_sfx("mine", -8.0, 0.4)
+
+func _miner_kit(dt: float, _moving: bool) -> void:
+	# 폭탄 돌 던지기
+	P.rk_t = float(P.get("rk_t", 1.5)) - dt
+	if P.rk_t <= 0.0:
+		P.rk_t = 4.0 * cd_mul()
+		var dir: Vector2 = face.normalized()
+		MR.append({"p": P.p, "a": P.p, "b": P.p + dir * 300.0, "t": 0.0, "st": "fly", "life": 3.0})
+	for r in MR:
+		if r.st == "fly":
+			r.t = float(r.t) + dt / 0.6
+			var q: float = minf(1.0, r.t)
+			r.p = (r.a as Vector2).lerp(r.b, q)
+			var hit = false
+			for e in near(r.p, 30.0):
+				if (e.p as Vector2).distance_to(r.p) < 18.0 + float(e.r):
+					hit = true
+					break
+			if hit:
+				_rock_boom(r.p)
+				r.done = true
+			elif q >= 1.0:
+				r.st = "land"
+		else:
+			r.life = float(r.life) - dt
+			if (r.p as Vector2).distance_to(P.p) < 30.0:
+				# 주우면 보상
+				r.done = true
+				heal(P.mh * 0.06)
+				if float(P.get("rk_ap", 0.0)) < 0.3:
+					P.rk_ap = float(P.get("rk_ap", 0.0)) + 0.01
+					ST.ap += 0.01
+				P.rk_spd = 2.0
+				FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": 50.0, "c": Color("#ffd25a")})
+				TXT.append({"p": P.p + Vector2(0, -34), "s": "+마법력", "t": 0.7, "c": Color("#d0a0ff")})
+				_sfx("coin", -8.0)
+			elif r.life <= 0.0:
+				_rock_boom(r.p)
+				r.done = true
+	MR = MR.filter(func(r): return not r.has("done"))
+	P.rk_spd = maxf(0.0, float(P.get("rk_spd", 0.0)) - dt)
+	# 지진
+	P.qk_t = float(P.get("qk_t", 3.0)) - dt
+	if P.qk_t <= 0.0:
+		P.qk_t = 7.0 * cd_mul()
+		cdreg("m_quake", 7.0 * cd_mul())
+		var rr: float = 190.0 * area() * (1.3 if uq("u_m_quake") else 1.0)
+		FX.append({"k": "quake", "p": P.p, "t": 0.6, "r": rr})
+		shake = maxf(shake, 0.2)
+		var keep = cur_src
+		cur_src = "quake"
+		for q in near(P.p, rr):
+			q.slow = maxf(q.slow, 1.5)
+			q.shred = 4.0
+			magf = mmagf()
+			hurt(q, (12.0 + 2.0 * lvl) * mkmul(), "w")
+			magf = 1.0
+		cur_src = keep
+		_sfx("boss", -14.0, 0.8)
+
+# ═════════ 파이롯: 화염 방사 · 압력 · 과열 폭발 ═════════
+func pyro_col(pr: float) -> Color:
+	if pr < 0.5:
+		return Color("#ff9a3a").lerp(Color("#ff3a2a"), pr * 2.0)
+	return Color("#ff3a2a").lerp(Color("#4ac8ff"), (pr - 0.5) * 2.0)
+
+func _pyro_rng() -> float:
+	return D.CHARS.pyro.atk.rng * (1.3 if CA.has("p_long") else 1.0) * sqrt(area())
+
+func _pyro_half() -> float:
+	return 0.5 * (1.4 if CA.has("p_wide") else 1.0)
+
+func _pyro_kit(dt: float, moving: bool) -> void:
+	var pr: float = float(P.get("pr", 0.0))
+	var oh: float = float(P.get("oh", 0.0))
+	P.fl_on = false
+	if oh > 0.0:
+		oh -= dt
+		P.oh = oh
+		P.pr = clampf(oh / maxf(0.1, float(P.get("oh_d", 3.0))), 0.0, 1.0)
+		return
+	if moving:
+		var fill: float = 6.0 * (0.6 if awk(1) else 1.0) * (0.7 if uq("u_p_tank") else 1.0)
+		pr = minf(1.0, pr + dt / fill)
+		P.fl_on = true
+		P.fl_t = float(P.get("fl_t", 0.0)) - dt
+		if P.fl_t <= 0.0:
+			P.fl_t = 0.15
+			var A: Dictionary = D.CHARS.pyro.atk
+			var dmg: float = A.dmg * (1.0 + lvl * 0.12) * dmg_ap() * (1.0 + pr)
+			var R: float = _pyro_rng()
+			var hf: float = _pyro_half()
+			var fd: Vector2 = face.normalized()
+			var keep = cur_src
+			cur_src = "flame"
+			for e in near(P.p, R + 20.0):
+				var to: Vector2 = (e.p as Vector2) - P.p
+				if to.length() > 4.0 and absf(fd.angle_to(to)) > hf + float(e.r) / maxf(20.0, to.length()):
+					continue
+				var bmt: float = 0.25 if (e.t == "boss" or e.get("fin", false)) else (0.5 if e.t == "elite" else 1.0)
+				var dd: float = dmg + (float(e.mh) * 0.006 * bmt if (pr >= 0.7 and uq("u_p_noz")) else 0.0)
+				_onhit(e, dd)
+				if CA.has("p_slow"):
+					e.slow = maxf(e.slow, 0.4)
+				if awk(2):
+					e.burn = maxf(float(e.burn), 3.0)
+					e.bdmg = maxf(float(e.get("bdmg", 0.0)), float(e.mh) * 0.01 * bmt)
+			cur_src = keep
+
+	elif not CA.has("p_hold"):
+		pr = maxf(0.0, pr - dt * 0.08)
+	P.pr = pr
+	if pr >= 1.0:
+		_overheat()
+
+func _overheat() -> void:
+	var R: float = 210.0 * area() * (1.5 if awk(3) else 1.0) * (1.4 if uq("u_p_tank") else 1.0)
+	var keep = cur_src
+	cur_src = "ovh"
+	var base: float = 70.0 * (1.0 + lvl * 0.12) * dmg_ap() * (1.8 if CA.has("p_boom") else 1.0)
+	for q in near(P.p, R):
+		var bm: float = 0.25 if (q.t == "boss" or q.get("fin", false)) else (0.5 if q.t == "elite" else 1.0)
+		hurt(q, base + float(q.mh) * 0.06 * bm, "w")
+	cur_src = keep
+	FX.append({"k": "ring", "p": P.p, "t": 0.5, "r": R, "c": Color("#4ac8ff")})
+	FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": R * 0.6, "c": Color("#ffffff")})
+	FX.append({"k": "strike", "p": P.p, "t": 0.3})
+	shake = maxf(shake, 0.35)
+	_sfx("boss", -6.0)
+	var od: float = 3.0 * (0.6 if CA.has("p_cool") else 1.0) * (0.5 if awk(3) else 1.0)
+	P.oh = od
+	P.oh_d = od
+	P.pr = 1.0
+	cdreg("p_oh", od)
+	TXT.append({"p": P.p + Vector2(0, -44), "s": "과열!", "t": 0.9, "c": Color("#4ac8ff")})
+
+func _draw_pyro() -> void:
+	var pr: float = float(P.get("pr", 0.0))
+	var oh: float = float(P.get("oh", 0.0))
+	var pc: Color = pyro_col(pr)
+	var fd: Vector2 = face.normalized()
+	var fa: float = fd.angle()
+	if bool(P.get("fl_on", false)):
+		var R: float = _pyro_rng()
+		var hf: float = _pyro_half()
+		var org: Vector2 = P.p + fd * 16.0
+		# 바깥 열기 (은은한 빛)
+		for i in 7:
+			var gq: float = (float(i) + 0.5) / 7.0
+			draw_circle(org + fd * R * gq * 0.9, 10.0 + R * 0.32 * gq, Color(pc, 0.07))
+		for i in 40:
+			var h: float = fmod(float(i) * 0.6180339 + 0.13, 1.0)
+			var s2: float = fmod(T * 2.6 + float(i) * 0.137, 1.0)
+			var ang: float = fa + (h - 0.5) * 2.0 * hf * pow(s2, 0.35)
+			var pp: Vector2 = org + Vector2.from_angle(ang) * (R * s2)
+			var rad: float = 3.5 + 14.0 * s2
+			var c2: Color
+			if s2 < 0.25:
+				c2 = Color("#fffbe0").lerp(Color("#ffe14a") if pr < 0.7 else Color("#dff6ff"), s2 * 4.0)
+			else:
+				c2 = (Color("#ffe14a") if pr < 0.7 else Color("#dff6ff")).lerp(pc, clampf((s2 - 0.25) * 2.2, 0.0, 1.0))
+			c2.a = 0.95 * pow(1.0 - s2, 0.7)
+			draw_circle(pp, rad, c2)
+		for i in 10:
+			var s3: float = fmod(T * 3.4 + float(i) * 0.31, 1.0)
+			var h3: float = fmod(float(i) * 0.37 + 0.5, 1.0)
+			var p3: Vector2 = org + Vector2.from_angle(fa + (h3 - 0.5) * hf) * (R * 0.45 * s3)
+			draw_circle(p3, 3.0 + 4.0 * s3, Color(1, 1, 0.9, 0.6 * (1.0 - s3)))
+	elif oh > 0.0:
+		for i in 6:
+			var s4: float = fmod(T * 1.2 + float(i) * 0.17, 1.0)
+			var p4: Vector2 = P.p + Vector2(sin(float(i) * 2.1) * 12.0, -10.0 - s4 * 40.0)
+			draw_circle(p4, 5.0 + 9.0 * s4, Color(0.85, 0.88, 0.92, 0.35 * (1.0 - s4)))
+	# 압력 게이지 (발밑 고리)
+	var gc: Color = Color("#9fb0c0") if oh > 0.0 else pc
+	draw_arc(P.p, 30.0, PI * 0.75, PI * 2.25, 32, Color(0, 0, 0, 0.45), 4.0, true)
+	if pr > 0.01:
+		draw_arc(P.p, 30.0, PI * 0.75, PI * 0.75 + PI * 1.5 * pr, 32, Color(gc, 0.9), 3.0, true)
+
+# 커튼콜 저격: 한 줄 관통 · 마지막 발 2배
+func _curtain_shot(last: bool) -> void:
+	var tg = nearest(P.p, 1500.0)
+	var dir: Vector2 = face if tg == null else ((tg.p as Vector2) - P.p).normalized()
+	face_goal = dir
+	P.aim_t = 0.6
+	var b: Vector2 = P.p + dir * 1600.0
+	FX.append({"k": "laser", "a": P.p, "b": b, "t": 0.35, "w": 22.0 if last else 14.0})
+	var keep_src = cur_src
+	cur_src = "cc"
+	var dmg: float = D.CHARS.snipe.atk.dmg * (1.0 + lvl * 0.12) * dmg_ad() * (6.0 if last else 3.0)
+	for e in E:
+		if e.hp > 0 and Geometry2D.get_closest_point_to_segment(e.p, P.p, b).distance_to(e.p) < 30.0 + float(e.r):
+			hurt(e, dmg, "atk")
+	cur_src = keep_src
+	shake = maxf(shake, 0.35 if last else 0.15)
+	_sfx("hit", -2.0, 0.5)
+
 func _whirl() -> void:
 	var r = 150.0 * area() * (1.35 if CA.has("g_area") else 1.0) * (1.3 if awk(1) else 1.0)
 	FX.append({"k": "whirl", "p": P.p, "t": 0.45, "r": r})
@@ -962,7 +1210,8 @@ func _mk_enemy(t: String, p: Vector2) -> Dictionary:
 	uid += 1
 	var h = hscale()
 	var base = {"grunt": [10.0, 62.0, 13.0, 6.0, 1.0, "#c24b68"], "runner": [6.0, 100.0, 10.0, 5.0, 1.0, "#e0703a"], "tank": [46.0, 44.0, 22.0, 12.0, 3.0, "#8a3a5a"],
-		"spit": [14.0, 56.0, 13.0, 6.0, 2.0, "#c98a46"], "elite": [140.0, 68.0, 20.0, 14.0, 12.0, "#9a5ad0"], "boss": [1100.0, 56.0, 46.0, 24.0, 40.0, "#ff3a5a"]}[t]
+		"spit": [14.0, 56.0, 13.0, 6.0, 2.0, "#c98a46"], "elite": [140.0, 68.0, 20.0, 14.0, 12.0, "#9a5ad0"], "boss": [1100.0, 56.0, 46.0, 24.0, 40.0, "#ff3a5a"],
+		"charge": [20.0, 66.0, 14.0, 10.0, 2.0, "#e04a3a"], "bomber": [16.0, 52.0, 14.0, 8.0, 2.0, "#d0a030"], "shield": [64.0, 48.0, 19.0, 9.0, 4.0, "#4a8ad0"], "boomer": [12.0, 128.0, 12.0, 7.0, 2.0, "#ff5a2a"]}[t]
 	var hp: float = base[0] * h * (1.0 + 0.6 * bosses_done if t == "boss" else 1.0)
 	var dm: float = base[3] * dscale()
 	var sp: float = base[1] * (1.0 + te() / 2400.0)
@@ -970,13 +1219,16 @@ func _mk_enemy(t: String, p: Vector2) -> Dictionary:
 		hp *= pow(1.22, ovl)
 		dm *= pow(1.15, ovl)
 		sp *= (1.05 + 0.03 * ovl) * (1.2 if CU.has("C_fast") else 1.0)
-	var pct: float = {"grunt": 0.005, "runner": 0.005, "tank": 0.01, "spit": 0.005, "elite": 0.015, "boss": 0.03}[t]
+	var pct: float = {"grunt": 0.005, "runner": 0.005, "tank": 0.01, "spit": 0.005, "elite": 0.015, "boss": 0.03, "charge": 0.01, "bomber": 0.005, "shield": 0.008, "boomer": 0.0}[t]
 	return {"id": uid, "t": t, "p": p, "hp": hp, "mh": hp, "sp": sp, "r": base[2], "dmg": dm, "xp": base[4], "col": Color(base[5]), "pct": pct, "agg": ovl > 0,
 		"cd": 0.0, "scd": rng.randf_range(1.0, 2.5), "kb": Vector2.ZERO, "slow": 0.0, "frz": 0.0, "burn": 0.0, "bdmg": 0.0, "flash": 0.0, "hl": {}}
 
-func _spawn_pos() -> Vector2:
+func _spawn_r() -> float:
 	var vs = get_viewport_rect().size / cam.zoom
-	return P.p + Vector2.from_angle(rng.randf() * TAU) * (vs.length() * 0.55 + 40.0)
+	return vs.length() * 0.55 + 40.0
+
+func _spawn_pos() -> Vector2:
+	return P.p + Vector2.from_angle(rng.randf() * TAU) * _spawn_r()
 
 func _director(dt: float) -> void:
 	if fin_on or tut:
@@ -997,6 +1249,15 @@ func _director(dt: float) -> void:
 			t = "tank"
 		elif x > 300.0 and r < 0.46:
 			t = "spit"
+		var r2 = rng.randf()
+		if x > 840.0 and r2 < 0.05:
+			t = "boomer"
+		elif x > 600.0 and r2 < 0.09:
+			t = "shield"
+		elif x > 360.0 and r2 < 0.15:
+			t = "bomber"
+		elif x > 180.0 and r2 < 0.21:
+			t = "charge"
 		var ne = _mk_enemy(t, _spawn_pos())
 		# 적이 많으면 3마리를 한 마리로 뭉쳐서 (개수 줄이기 · 위협과 보상은 같게)
 		if E.size() > cap * 0.55 and (t == "grunt" or t == "runner"):
@@ -1008,6 +1269,19 @@ func _director(dt: float) -> void:
 			ne.mg = true
 			spawn_acc -= 2.0
 		E.append(ne)
+	# 습격: 2분 30초 · 7분 30초에 사방에서 몰려와요 (버티면 보급품)
+	var evt: Array = [150.0, 450.0]
+	if ev_n < evt.size() and x >= evt[ev_n]:
+		ev_n += 1
+		var nn: int = 14 + 6 * ev_n
+		for i in nn:
+			var et: String = "charge" if (ev_n >= 2 and i % 3 == 0) else ("runner" if i % 2 == 0 else "grunt")
+			E.append(_mk_enemy(et, P.p + Vector2.from_angle(i * TAU / nn) * 560.0))
+		PK.append({"k": "pack", "p": P.p + Vector2.from_angle(rng.randf() * TAU) * 120.0, "t": 0.0})
+		gold += 20 * ev_n
+		msg("습격! 사방에서 몰려와요 · 보급 +" + str(20 * ev_n) + "G")
+		_sfx("boss", -8.0)
+		_vib(200)
 	if x >= next_elite:
 		next_elite += 25.0 if CU.has("C_elite") else 50.0
 		E.append(_mk_enemy("elite", _spawn_pos()))
@@ -1044,6 +1318,8 @@ func _enemies(dt: float) -> void:
 				e.kb *= pow(0.02, dt)
 			continue
 		e.slow = maxf(0.0, e.slow - dt)
+		if float(e.get("shred", 0.0)) > 0.0:
+			e.shred = float(e.shred) - dt
 		var sp: float = e.sp * (0.6 if e.slow > 0.0 else 1.0) * tslow * (0.5 if tslow_t > 0.0 else 1.0)
 		var spec = false
 		if e.get("fin", false):
@@ -1072,8 +1348,49 @@ func _enemies(dt: float) -> void:
 					SPQ.append((e.p as Vector2) + Vector2.from_angle(i * TAU / 5.0) * 110.0)
 		var dv: Vector2 = P.p - (e.p as Vector2)
 		var d = dv.length()
-		if e.t == "spit" and d < 260.0:
+		if (e.t == "spit" and d < 260.0) or (e.t == "bomber" and d < 300.0):
 			dv = -dv
+		match e.t:
+			"charge":
+				# 돌격병: 멈춰서 0.6초 겨눈 뒤 직선 돌진
+				e.ccd = float(e.get("ccd", rng.randf_range(1.5, 3.5))) - dt
+				if float(e.get("cst", 0.0)) > 0.0:
+					e.cst = float(e.cst) - dt
+					e.p += (e.cv as Vector2) * dt
+					spec = true
+				elif float(e.get("cwu", 0.0)) > 0.0:
+					e.cwu = float(e.cwu) - dt
+					spec = true
+					if e.cwu <= 0.0:
+						e.cst = 0.42
+						e.cv = dv.normalized() * 560.0
+				elif e.ccd <= 0.0 and d < 430.0:
+					e.ccd = 4.0
+					e.cwu = 0.6
+					spec = true
+			"bomber":
+				# 폭탄병: 거리를 두고 내 자리에 폭탄을 던져요 (1.1초 뒤 터짐)
+				e.scd -= dt
+				if e.scd <= 0.0 and d < 560.0:
+					e.scd = 3.4
+					EBM.append({"p": P.p + mv * 60.0, "o": e.p, "t": 1.1, "dmg": e.dmg * 2.0, "r": 72.0})
+			"boomer":
+				# 자폭병: 가까이 오면 0.8초 깜빡이다 터져요
+				if float(e.get("fuse", 0.0)) > 0.0:
+					e.fuse = float(e.fuse) - dt
+					spec = true
+					if e.fuse <= 0.0:
+						FX.append({"k": "ring", "p": e.p, "t": 0.4, "r": 100.0, "c": Color("#ff5a2a")})
+						FX.append({"k": "strike", "p": e.p, "t": 0.3})
+						_sfx("mine", -6.0)
+						if (e.p as Vector2).distance_to(P.p) < 100.0:
+							hit_tag = "c_boomer"
+							hurt_player(e.dmg * 3.0, 0.04)
+						e.hp = 0.0
+						continue
+				elif d < 70.0:
+					e.fuse = 0.8
+					spec = true
 		if spec:
 			pass
 		elif e.kb.length() > 5.0:
@@ -1081,7 +1398,7 @@ func _enemies(dt: float) -> void:
 			e.kb = e.kb.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
 		elif d > 1.0:
 			e.p += dv / maxf(d, 1.0) * sp * dt
-		if d > 1400.0:
+		if d > maxf(1400.0, _spawn_r() + 300.0):
 			e.p = _spawn_pos()
 		e.cd -= dt
 		if d < e.r + 16.0 and e.cd <= 0.0:
@@ -1108,6 +1425,18 @@ func _enemies(dt: float) -> void:
 					e.scd = 3.5
 					for i in 18:
 						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg * 0.35, "t": 5.0, "pct": 0.005})
+	for b in EBM:
+		b.t = float(b.t) - dt
+		if b.t <= 0.0:
+			FX.append({"k": "ring", "p": b.p, "t": 0.35, "r": b.r, "c": Color("#ffb040")})
+			if (b.p as Vector2).distance_to(P.p) < float(b.r) + 10.0:
+				hit_tag = "c_bomber"
+				hurt_player(b.dmg, 0.01)
+	EBM = EBM.filter(func(b): return b.t > 0.0)
+	SHL.clear()
+	for e in E:
+		if e.t == "shield" and e.hp > 0:
+			SHL.append(e.p)
 	for sp2 in SPQ:
 		E.append(_mk_enemy("grunt", sp2))
 	SPQ.clear()
@@ -1149,6 +1478,7 @@ func _basic(dt: float) -> void:
 		return
 	P.acd = A.cd
 	P.acnt += 1
+	_atk_sfx()
 	var dir: Vector2 = ((tg.p as Vector2) - P.p).normalized()
 	face_goal = dir
 	P.aim_t = 0.3
@@ -1288,6 +1618,8 @@ func _weapons(dt: float) -> void:
 					var mn: int = (2 if sig else 1) + L / 2 + (2 if CA.has("X_r") else 0)
 					var shots: int = mini(mn, 4)
 					var dmul: float = cmul * float(mn) / float(shots)
+					if sig:
+						_atk_sfx()
 					for i in shots:
 						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm) * dmul, {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": (66.0 if sig else 50.0) * area() * minf(1.6, sqrt(dmul)), "atk": sig, "r": 6.0 * minf(1.8, sqrt(dmul))})
 			"shard", "pick":
@@ -1301,6 +1633,7 @@ func _weapons(dt: float) -> void:
 						if id == "pick" and P.ch == "miner":
 							face_goal = base
 							P.aim_t = 0.3
+							_atk_sfx()
 					for i in n:
 						var a = rng.randf() * TAU if id == "shard" else base.angle() + rng.randf_range(-0.6, 0.6)
 						var pm: float = mkmul() if id == "pick" else dm
@@ -1343,6 +1676,8 @@ func _weapons(dt: float) -> void:
 				if _wcd("pulse", 1.3 - 0.1 * L, dt):
 					var r = (140.0 + 15.0 * L) * area() * (1.3 if CA.has("d_pulse") else 1.0) * (1.4 if CA.has("X_d") else 1.0) * (1.15 if uq("u_d_area") else 1.0)
 					var pc1: Color = Color(SKN().pc[1]) if skin_id != "" else Color("#b0ffb8")
+					if P.ch == "medic":
+						_atk_sfx()
 					if skin_id == "lg_rain":
 						FX.append({"k": "ripple", "p": P.p, "t": 0.6, "r": r})
 						if _evo_on():
@@ -1576,12 +1911,43 @@ func _passives(dt: float) -> void:
 		heal(P.mh * 0.01 * dt)
 	if LU.has("s_mrg") and moving:
 		heal(1.0 * dt)
+	if P.ch == "miner":
+		_miner_kit(dt, moving)
+	elif P.ch == "pyro":
+		_pyro_kit(dt, moving)
 	match P.ch:
 		"snipe":
-			if moving:
-				P.focus = maxf(0.5 if CA.has("s_keep") else 0.0, P.focus - dt * 1.5)
-			else:
-				P.focus = minf(1.0, P.focus + dt / 2.5 * (2.0 if CA.has("s_fast") else 1.0) * (1.5 if awk(1) else 1.0))
+			# 집중: 맞힐수록 쌓이고, 1.5초 못 맞히면 줄어요 (멈춰 있으면 조금씩 더 쌓임)
+			if T - float(P.get("fhit", -9.0)) > 1.5 and float(P.get("cc", 0.0)) <= 0.0:
+				P.focus = maxf(0.5 if CA.has("s_keep") else 0.0, P.focus - dt * 0.4)
+			if not moving:
+				P.focus = minf(1.0, P.focus + dt * 0.08 * (1.5 if awk(1) else 1.0))
+			P.cc_cd = float(P.get("cc_cd", 0.0)) - dt
+			if P.focus >= 0.99 and P.cc_cd <= 0.0 and float(P.get("cc", 0.0)) <= 0.0:
+				P.cc = 4.0
+				P.cc_n = 0
+				P.cc_t = 0.3
+				P.cc_cd = 20.0
+				cdreg("s_cc", 20.0)
+				banner = {"s": "커튼콜", "sub": "", "t0": T, "c": "#ffe14a"}
+				_sfx("boss", -12.0, 0.6)
+			if float(P.get("cc", 0.0)) > 0.0:
+				P.cc = float(P.cc) - dt
+				P.cc_t = float(P.cc_t) - dt
+				if P.cc_t <= 0.0 and int(P.cc_n) < 4:
+					P.cc_t = 0.95
+					P.cc_n = int(P.cc_n) + 1
+					_curtain_shot(int(P.cc_n) == 4)
+				if P.cc <= 0.0:
+					P.focus = 0.5
+			if P.focus >= 0.99:
+				P.fsh_t = float(P.get("fsh_t", 0.0)) - dt
+				if P.fsh_t <= 0.0:
+					var aug: bool = CA.has("s_pierce")
+					P.fsh_t = 6.0 if aug else 8.0
+					P.shd = maxf(float(P.get("shd", 0.0)), P.mh * (0.15 if aug else 0.10))
+					cdreg("s_pierce", float(P.fsh_t))
+					FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": 50.0, "c": Color("#9ae8ff")})
 			if awk(3) and P.focus >= 0.99:
 				P.flash_cd = float(P.get("flash_cd", 0.0)) - dt
 				if P.flash_cd <= 0.0:
@@ -1931,6 +2297,9 @@ func pick_card(i: int) -> void:
 				"r_spd": add_stat("spd", 0.12 / eff("spd"))
 				"r_hp": add_stat("hp", 30.0 / eff("hp"))
 				"d_hp": add_stat("hp", 35.0 / eff("hp"))
+				"p_hp":
+					add_stat("hp", 40.0 / eff("hp"))
+					add_stat("armor", 3.0 / eff("armor"))
 				"d_regen": add_stat("regen", 1.0 / eff("regen"))
 		"L":
 			CA[c.id] = 1
@@ -2151,13 +2520,11 @@ func step(dt: float) -> void:
 	_input_move()
 	_uq_calc()
 	_uq_tick(dt)
-	if P.ch == "snipe" and CA.has("s_pierce") and P.focus >= 0.99:
-		P.fshd_t = float(P.get("fshd_t", 0.0)) - dt
-		if P.fshd_t <= 0.0:
-			P.fshd_t = 6.0
-			cdreg("s_pierce", 6.0)
-			P.shd = maxf(float(P.get("shd", 0.0)), P.mh * 0.15)
-			FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": 50.0, "c": Color("#9ae8ff")})
+	var zt: float = cam_base * (0.72 if float(P.get("cc", 0.0)) > 0.0 else 1.0)
+	if absf(cam.zoom.x - zt) > 0.001:
+		var zn: float = move_toward(cam.zoom.x, zt, dt * 0.6)
+		cam.zoom = Vector2(zn, zn)
+
 	var stz: bool = float(P.get("stasis", 0.0)) > 0.0
 	if stz:
 		P.stasis = float(P.stasis) - dt
@@ -2632,6 +2999,12 @@ func _auto_dir() -> Vector2:
 		var ne = nearest(P.p, 320.0)
 		if ne != null and (ne.p as Vector2).distance_to(P.p) > 50.0:
 			return (((ne.p as Vector2) - P.p).normalized() * 0.05 + rep * 0.6).normalized()
+	if P.ch == "pyro" and P.hp > P.mh * 0.35 and float(P.get("oh", 0.0)) <= 0.0:
+		# 파이롯: 적 쪽으로 비스듬히 달리며 불길을 들이대요
+		var ne2 = nearest(P.p, 420.0)
+		if ne2 != null:
+			var to2: Vector2 = ((ne2.p as Vector2) - P.p).normalized()
+			return (to2 + to2.orthogonal() * 0.35 + rep * 0.4).normalized()
 	if P.ch == "snipe" and rep.length() < 0.008:
 		return Vector2.ZERO
 	if tgt != null and tgt.k == "mine" and (tgt.p as Vector2).distance_to(P.p) < 30.0 and rep.length() < 0.02:
@@ -3741,7 +4114,8 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 	for i in n:
 		var id: String = D.CHAR_ORDER[i]
 		var C: Dictionary = D.CHARS[id]
-		var r = Rect2(40, 80 + i * 104, 230, 96)
+		var rsp: float = minf(104.0, (vs.y - 100.0) / float(n))
+		var r = Rect2(40, 80 + i * rsp, 230, rsp - 8.0)
 		var on: bool = id == rob_sel
 		btns.append([r, "rob_" + id])
 		box(r, Color("#16202c") if on else Color("#0e141c"), Color(C.col) if on else Color(1, 1, 1, 0.1), 2.5 if on else 1.0, 12.0)
@@ -4376,7 +4750,7 @@ func _lobby_pass(vs: Vector2, t: float) -> void:
 		var bsz = clampf(sr.size.y / 70.0, 0.9, 2.1)
 		var sk11 = _skin_of("k11")
 		var bw2 = 96.0 * bsz
-		var bx2 = sr.end.x - 30.0 - bw2 * 5.0
+		var bx2 = sr.end.x - 30.0 - bw2 * float(D.CHAR_ORDER.size())
 		draw_line(Vector2(bx2 + 10, hy + 24 * bsz), Vector2(sr.end.x - 40, hy + 24 * bsz), Color("#c08cff", 0.18), 1.0)
 		for k in D.CHAR_ORDER.size():
 			var bc2 = Vector2(bx2 + bw2 * (k + 0.5), hy - 2.0 + sin(t * 1.6 + k * 0.8) * 2.0)
@@ -4645,7 +5019,7 @@ func daily_spec() -> Dictionary:
 	var ds = Time.get_date_string_from_system()
 	var h = absi(ds.hash())
 	var ths: Array = [""] + D.THEMES.keys()
-	return {"ch": D.CHAR_ORDER[h % 5], "th": ths[(h / 7) % ths.size()], "cu": D.DAILY_CURSE[(h / 131) % D.DAILY_CURSE.size()], "date": ds}
+	return {"ch": D.CHAR_ORDER[h % D.CHAR_ORDER.size()], "th": ths[(h / 7) % ths.size()], "cu": D.DAILY_CURSE[(h / 131) % D.DAILY_CURSE.size()], "date": ds}
 
 func _daily_start() -> void:
 	var dsp = daily_spec()
@@ -4953,6 +5327,84 @@ func _status_fx(e: Dictionary, p: Vector2, r: float, t: float, lod: bool) -> voi
 			draw_colored_polygon(PackedVector2Array([fx + Vector2(-r * 0.25, 0), fx + Vector2(0, -fh), fx + Vector2(r * 0.25, 0)]), Color(1.0, 0.45, 0.1, 0.85))
 			draw_colored_polygon(PackedVector2Array([fx + Vector2(-r * 0.12, 0), fx + Vector2(0, -fh * 0.55), fx + Vector2(r * 0.12, 0)]), Color(1.0, 0.9, 0.4, 0.9))
 
+# 스킨 처치 효과: 스킨 탄환 모양에 맞춘 사라짐
+func _skd_draw(f: Dictionary) -> void:
+	var q: float = 1.0 - f.t / 0.5
+	var p: Vector2 = f.p
+	var r: float = f.r
+	var c: Color = f.c
+	var c2: Color = f.c2
+	var al: float = 1.0 - q
+	match f.s:
+		"star":
+			var pts = PackedVector2Array()
+			var rr: float = r * (0.6 + 1.2 * q)
+			for i in 10:
+				pts.append(p + Vector2.from_angle(f.a + q * 2.0 + i * PI / 5.0) * rr * (1.0 if i % 2 == 0 else 0.42))
+			draw_colored_polygon(pts, Color(c2, al * 0.8))
+			for i in 5:
+				draw_circle(p + Vector2.from_angle(f.a + i * TAU / 5.0) * r * 2.2 * q, 2.0, Color(c, al))
+		"petal", "seed":
+			for i in 6:
+				var ang: float = f.a + i * TAU / 6.0 + q * 1.5
+				var pp: Vector2 = p + Vector2.from_angle(ang) * r * 2.0 * q + Vector2(0, q * q * 18.0)
+				draw_set_transform_matrix(bx * Transform2D(ang + q * 4.0, Vector2(1.0, 0.55), 0.0, pp))
+				draw_circle(Vector2.ZERO, 4.5, Color(c2 if i % 2 == 0 else c, al))
+				draw_set_transform_matrix(bx)
+		"bolt":
+			for i in 3:
+				var ang: float = f.a + i * TAU / 3.0
+				var pts = PackedVector2Array([p])
+				for k in 4:
+					pts.append(p + Vector2.from_angle(ang + (0.4 if k % 2 == 0 else -0.4)) * r * (0.6 + 0.6 * k) * (0.5 + q))
+				draw_polyline(pts, Color(c2, al), 2.0)
+			draw_circle(p, r * 0.6 * al, Color(c, al * 0.8))
+		"holy":
+			draw_rect(Rect2(p.x - r * 0.35 * al, p.y - 120.0 * q, r * 0.7 * al, 120.0 * q + 4.0), Color(c2, 0.45 * al))
+			draw_line(p + Vector2(0, -r * 1.4), p + Vector2(0, r * 1.4), Color(c, al), 3.0)
+			draw_line(p + Vector2(-r, -r * 0.4), p + Vector2(r, -r * 0.4), Color(c, al), 3.0)
+		"ghost", "wisp":
+			var gp: Vector2 = p + Vector2(sin(q * 9.0) * 5.0, -q * 46.0)
+			draw_circle(gp, r * 0.7, Color(c, al * 0.75))
+			draw_circle(gp + Vector2(-3, -2), 1.6, Color(0, 0, 0, al))
+			draw_circle(gp + Vector2(3, -2), 1.6, Color(0, 0, 0, al))
+			draw_circle(p, r * (1.0 + q), Color(c2, al * 0.25))
+		"fire", "dragon":
+			for i in 8:
+				var h: float = fmod(float(i) * 0.618, 1.0)
+				var ep: Vector2 = p + Vector2((h - 0.5) * r * 2.4, -q * (20.0 + 40.0 * h))
+				draw_circle(ep, 3.5 * al + 1.0, Color(c2 if i % 2 else c, al))
+			draw_circle(p, r * (0.8 + 0.8 * q), Color(c2, al * 0.3))
+		"ice", "snowball":
+			for i in 6:
+				var ang: float = f.a + i * TAU / 6.0
+				var d0: Vector2 = Vector2.from_angle(ang)
+				var sp: Vector2 = p + d0 * r * 2.2 * q
+				draw_colored_polygon(PackedVector2Array([sp + d0 * 7.0, sp + d0.orthogonal() * 2.5, sp - d0 * 3.0, sp - d0.orthogonal() * 2.5]), Color(c2 if i % 2 else c, al))
+		"void":
+			draw_circle(p, r * 1.6 * (1.0 - q * 0.8), Color(0.05, 0.0, 0.1, al * 0.6))
+			draw_arc(p, r * 2.2 * (1.0 - q), 0, TAU, 24, Color(c2, al), 2.0, true)
+		"gear":
+			var gpts = PackedVector2Array()
+			for i in 16:
+				gpts.append(p + Vector2.from_angle(f.a + q * 5.0 + i * TAU / 16.0) * r * (1.0 + 0.6 * q) * (1.0 if i % 2 == 0 else 0.78))
+			gpts.append(gpts[0])
+			draw_polyline(gpts, Color(c2, al), 2.0)
+		_:
+			for i in 7:
+				var ang: float = f.a + i * TAU / 7.0
+				var d0: Vector2 = Vector2.from_angle(ang)
+				var sp: Vector2 = p + d0 * r * 2.0 * q
+				draw_colored_polygon(PackedVector2Array([sp + d0 * 5.0, sp + d0.orthogonal() * 3.0, sp - d0.orthogonal() * 3.0]), Color(c2 if i % 2 else c, al))
+			draw_arc(p, r * (1.0 + 1.4 * q), 0, TAU, 20, Color(c, al * 0.7), 2.0, true)
+
+# 전설 스킨: 평타마다 전용 소리
+const LG_SFX := {"lg_yone": "lg_slash", "lg_blade": "lg_whoosh", "lg_stealth": "lg_whoosh", "lg_mine": "lg_clink", "lg_rain": "lg_chime",
+	"lg_lava": "lg_boom", "lg_moon": "lg_whoosh", "lg_bolt": "lg_zap", "lg_gem": "lg_clink", "lg_petal": "lg_chime"}
+func _atk_sfx() -> void:
+	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
+		_sfx(LG_SFX[skin_id], -9.0, 0.09)
+
 # ═════════ 진동 (폰) ═════════
 func _vib(ms: int) -> void:
 	if vib_on and touch_ui and not selftest:
@@ -4977,7 +5429,7 @@ func _audio_init() -> void:
 		var sp = AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
@@ -5258,6 +5710,23 @@ func _world(vs: Vector2) -> void:
 				draw_rect(Rect2(q.p.x - 16, q.p.y - 11, 32, 22), Color("#6a4a2a"))
 				draw_rect(Rect2(q.p.x - 16, q.p.y - 11, 32, 7), gc)
 				draw_rect(Rect2(q.p.x - 3, q.p.y - 4, 6, 7), gc)
+	if P.ch == "pyro" and P.hp > 0:
+		_draw_pyro()
+	for r in MR:
+		var rp: Vector2 = r.p
+		var lift: float = sin(minf(1.0, float(r.t)) * PI) * 40.0 if r.st == "fly" else 0.0
+		if r.st == "land":
+			var blink: bool = float(r.life) < 1.0 and int(T * 10.0) % 2 == 0
+			draw_arc(rp, 22.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(float(r.life) / 3.0, 0.0, 1.0), 24, Color("#ffd25a", 0.8), 2.0, true)
+			draw_colored_polygon(_ell(rp + Vector2(0, 6), 12.0, 4.0), Color(0, 0, 0, 0.35))
+			if blink:
+				draw_circle(rp, 14.0, Color(1.0, 0.6, 0.2, 0.5))
+		else:
+			draw_colored_polygon(_ell(rp + Vector2(0, 8), 10.0, 3.5), Color(0, 0, 0, 0.3))
+		var c0: Vector2 = rp - Vector2(0, lift)
+		draw_colored_polygon(PackedVector2Array([c0 + Vector2(-10, -4), c0 + Vector2(-3, -11), c0 + Vector2(8, -8), c0 + Vector2(11, 2), c0 + Vector2(3, 10), c0 + Vector2(-8, 7)]), Color("#5a4a3e"))
+		draw_colored_polygon(PackedVector2Array([c0 + Vector2(-10, -4), c0 + Vector2(-3, -11), c0 + Vector2(8, -8), c0 + Vector2(0, -3)]), Color("#7a6a5a"))
+		draw_polyline(PackedVector2Array([c0 + Vector2(-6, -2), c0 + Vector2(-1, 1), c0 + Vector2(4, -3), c0 + Vector2(7, 3)]), Color(1.0, 0.55 + 0.3 * sin(T * 12.0), 0.15), 1.8)
 	for m in MN:
 		draw_circle(m.p, 9, Color("#1a3a5a"))
 		draw_circle(m.p, 5, Color("#7ad8ff") if int(T * 4.0) % 2 == 0 else Color("#2a6aa8"))
@@ -5337,7 +5806,23 @@ func _world(vs: Vector2) -> void:
 				var dd: Vector2 = (P.p - p).normalized()
 				draw_line(p, p + dd * 700.0, Color(1.0, 0.25, 0.2, 0.15 + 0.2 * (1.0 - e.dwu / 0.7)), r * 0.9)
 				draw_line(p, p + dd * 700.0, Color(1.0, 0.4, 0.3, 0.6), 2.0)
+		match e.t:
+			"shield":
+				draw_circle(p, 150.0, Color(0.35, 0.6, 1.0, 0.07))
+				draw_arc(p, 150.0, tmn, tmn + TAU, 48, Color(0.5, 0.75, 1.0, 0.35), 2.0, true)
+			"charge":
+				if float(e.get("cwu", 0.0)) > 0.0:
+					var cd2: Vector2 = (P.p - p).normalized()
+					var q2: float = 1.0 - float(e.cwu) / 0.6
+					draw_line(p, p + cd2 * 235.0, Color(1.0, 0.25, 0.2, 0.12 + 0.25 * q2), r * 1.6)
+					draw_line(p, p + cd2 * 235.0 * q2, Color(1.0, 0.4, 0.3, 0.7), 2.0)
+			"boomer":
+				if float(e.get("fuse", 0.0)) > 0.0:
+					draw_circle(p, 100.0, Color(1.0, 0.3, 0.1, 0.10 + 0.12 * (1.0 - float(e.fuse) / 0.8)))
+					draw_arc(p, 100.0, 0, TAU, 40, Color(1.0, 0.4, 0.2, 0.7), 2.0, true)
 		enemy_art(p, e.t, r, col, ea, THd, tmn, int(e.id))
+		if e.t == "boomer" and float(e.get("fuse", 0.0)) > 0.0 and int(tmn * 14.0) % 2 == 0:
+			draw_circle(p, r, Color(1, 1, 1, 0.7))
 		_status_fx(e, p, r, tmn, false)
 		if e.get("agg", false):
 			for sd in [-1.0, 1.0]:
@@ -5451,6 +5936,15 @@ func _world(vs: Vector2) -> void:
 				draw_circle(b.p, 3.5, col)
 	for b in EB:
 		_eb_draw(b, THd, tmn)
+	for b in EBM:
+		var q5: float = clampf(1.0 - float(b.t) / 1.1, 0.0, 1.0)
+		draw_circle(b.p, float(b.r), Color(1.0, 0.45, 0.1, 0.08 + 0.14 * q5))
+		draw_circle(b.p, float(b.r) * q5, Color(1.0, 0.45, 0.1, 0.18))
+		draw_arc(b.p, float(b.r), 0, TAU, 36, Color(1.0, 0.6, 0.2, 0.8), 2.0, true)
+		var bp5: Vector2 = (b.o as Vector2).lerp(b.p, q5) + Vector2(0, -sin(q5 * PI) * 120.0)
+		draw_circle(bp5, 8.0, Color("#2a2420"))
+		draw_circle(bp5 + Vector2(-2, -2), 3.0, Color("#6a5a4a"))
+		draw_line(bp5 + Vector2(3, -6), bp5 + Vector2(6, -11), Color("#ffd25a"), 2.0)
 	# 효과
 	for f in FX:
 		match f.k:
@@ -5508,6 +6002,21 @@ func _world(vs: Vector2) -> void:
 						draw_set_transform_matrix(bx)
 			"slash":
 				draw_arc(f.p, 16, f.a - 1.0, f.a + 1.0, 10, Color(1, 1, 1, f.t / 0.15), 3.0)
+			"skd":
+				_skd_draw(f)
+			"spark":
+				var q: float = 1.0 - f.t / 0.18
+				for i in 5:
+					var d0: Vector2 = Vector2.from_angle(f.a + i * TAU / 5.0)
+					draw_line(f.p + d0 * (4.0 + 14.0 * q), f.p + d0 * (10.0 + 22.0 * q), Color(f.c, 1.0 - q), 2.0)
+			"quake":
+				var q: float = 1.0 - f.t / 0.6
+				for i in 10:
+					var da: float = i * TAU / 10.0 + 0.3
+					var p0: Vector2 = f.p + Vector2.from_angle(da) * f.r * (0.3 + 0.7 * q)
+					var hh: float = 18.0 * sin(q * PI)
+					draw_colored_polygon(PackedVector2Array([p0 + Vector2(-8, 0), p0 + Vector2(0, -hh - 6), p0 + Vector2(8, 0)]), Color(0.55, 0.45, 0.35, 1.0 - q * 0.6))
+				draw_arc(f.p, f.r * q, 0, TAU, 48, Color(0.9, 0.6, 0.3, 0.6 * (1.0 - q)), 4.0, true)
 			"ripple":
 				var q: float = 1.0 - f.t / 0.6
 				for i in 3:
@@ -6069,6 +6578,7 @@ func _hud(vs: Vector2) -> void:
 			var mc = miner_c()
 			pt = "광산 " + str(int(P.get("mined", 0))) + " · " + str(int(mc.x * 100)) + ":" + str(int(mc.y * 100))
 		"medic": pt = "적 체력 " + String.num(medic_pct(int(W.get("pulse", 1))) * 100.0, 1) + "% 피해"
+		"pyro": pt = ("과열 " + String.num(float(P.get("oh", 0.0)), 1) + "초") if float(P.get("oh", 0.0)) > 0.0 else ("압력 " + str(int(float(P.get("pr", 0.0)) * 100.0)) + "%")
 	hud_pt = pt
 	var lines = _core_stats()
 	var ph = 62.0 + lines.size() * 22.0 + 12.0
@@ -6875,8 +7385,8 @@ func _selftest() -> void:
 		LS = {"main": mt, "key": M.key[ci % 3][0], "a": M.r1[ci % 3][0], "b": M.r2[(ci + 1) % 3][0], "sub": trees[(ci + 1) % 5], "s": D.LUMI[trees[(ci + 1) % 5]].r2[ci % 3][0]}
 		ci += 1
 		auto = true
-		skin_id = {"guard": "m2", "snipe": "m6", "runner": "k8", "miner": "m9", "medic": "m1"}[ch]
-		theme_id = {"guard": "tm2", "snipe": "tk3", "runner": "tk8", "miner": "", "medic": "tm10"}[ch]
+		skin_id = {"guard": "m2", "snipe": "m6", "runner": "k8", "miner": "m9", "medic": "m1", "pyro": "m2"}[ch]
+		theme_id = {"guard": "tm2", "snipe": "tk3", "runner": "tk8", "miner": "", "medic": "tm10", "pyro": "t4"}[ch]
 		start(ch)
 		rng.seed = 7
 		for id in D.WPN[ch]:
@@ -7611,7 +8121,7 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 	box(pr, Color(tc.darkened(0.88), 0.85), Color(tc, 0.4), 1.5, 18.0)
 	for i in D.CHAR_ORDER.size():
 		var id: String = D.CHAR_ORDER[i]
-		var c = Vector2(cx + (i - 2) * 72.0, 130)
+		var c = Vector2(cx + (i - (D.CHAR_ORDER.size() - 1) / 2.0) * 66.0, 130)
 		var on: bool = id == sel_char
 		draw_circle(c, 24, Color(1, 1, 1, 0.12) if on else Color(0, 0, 0, 0.3))
 		if on:
@@ -8089,6 +8599,11 @@ func src_name(k: String) -> String:
 	match k:
 		"atk": return (D.CHARS[P.ch].atk.n + " (평타)") if D.CHARS[P.ch].atk.n not in ["", "없음"] else "기본 공격"
 		"whirl": return "분쇄 회오리"
+		"cc": return "커튼콜"
+		"rock": return "폭탄 돌"
+		"flame": return "화염 방사"
+		"ovh": return "과열 폭발"
+		"quake": return "지진"
 		"squad": return "로봇 군단"
 		"burn": return "화상"
 		"syn": return "연쇄 · 시너지"
@@ -8157,19 +8672,24 @@ func _src_desc(k: String) -> String:
 	match k:
 		"atk": return D.CHARS[P.ch].n + " 기본 공격"
 		"whirl": return "가디언 패시브 · 분쇄 스택을 모으면 회오리"
+		"cc": return "스나이퍼 패시브 · 집중이 가득 차면 초장거리 저격 4발"
 		"squad": return "동료 로봇 " + str(SQ.size()) + "대의 공격 합계"
 		"burn": return "화염 시너지 · 불붙은 적이 받는 지속 피해"
 		"syn": return "원소 시너지 · 번개 연쇄 · 폭발 등"
 		"trail": return "이동 경로에 남는 불꽃"
 		"mineb": return "마이너 패시브 · 광맥 폭발"
+		"rock": return "마이너 패시브 · 폭탄 돌 폭발"
+		"flame": return "파이롯 기본 공격 · 움직이는 동안 뿜는 불길"
+		"ovh": return "파이롯 패시브 · 압력이 가득 차면 폭발"
+		"quake": return "마이너 패시브 · 지진 (둔화 · 방어 저하)"
 	if D.WEAPONS.has(k):
 		return "무기 Lv " + str(W.get(k, 0)) + " · " + D.WEAPONS[k].d
 	return "그 밖의 피해"
 
 func _src_type(k: String) -> Array:
-	if k in ["atk", "whirl", "trail", "squad"] or (k == "missile" and P.ch == "runner"):
+	if k in ["atk", "whirl", "trail", "squad", "cc"] or (k == "missile" and P.ch == "runner"):
 		return ["물리", Color("#ff9a4a")]
-	if k == "pick" or k == "mineb":
+	if k == "pick" or k == "mineb" or k == "rock" or k == "quake":
 		return ["혼합", Color("#e0a0ff")]
 	return ["마법", Color("#b07aff")]
 
@@ -8293,6 +8813,22 @@ func hero_art(k: String, col: Color, K: Color, acc: Color, t: float) -> void:
 	var lo = col.darkened(0.3)
 	var glow = 0.55 + 0.25 * sin(t * 4.0)
 	match k:
+		"pyro":
+			# 등에 멘 연료 탱크 두 개 · 둥근 몸 · 앞으로 뻗은 화염 노즐 · 점화 불씨
+			for sd in [-1.0, 1.0]:
+				draw_colored_polygon(_rnd(Vector2(-10, 6.0 * sd), 5.6, 4.6), K)
+				draw_colored_polygon(_rnd(Vector2(-10, 6.0 * sd), 4.6, 3.6), Color("#c8d0d8").darkened(0.25))
+				draw_colored_polygon(_rnd(Vector2(-11, 5.0 * sd), 2.4, 1.6), Color(1, 1, 1, 0.5))
+				draw_line(Vector2(-13, 6.0 * sd - 3.4), Vector2(-13, 6.0 * sd + 3.4), lo, 1.4)
+			draw_colored_polygon(_rnd(Vector2.ZERO, 11.0, 10.0), K)
+			draw_colored_polygon(_rnd(Vector2.ZERO, 9.8, 8.8), col)
+			draw_colored_polygon(_rnd(Vector2(-3, -3), 5.2, 3.4), Color(hi, 0.55))
+			draw_rect(Rect2(5, -3.2, 13, 6.4), K)
+			draw_rect(Rect2(6, -2.2, 11, 4.4), Color("#8a949e"))
+			draw_rect(Rect2(15, -3.0, 3, 6.0), lo)
+			draw_circle(Vector2(20, 0), 2.2 + 0.8 * glow, Color(acc if acc != Color(1, 1, 1, 0.9) else Color("#ffb040"), 0.7 + 0.3 * glow))
+			draw_circle(Vector2(1, -4.5), 2.4, K)
+			draw_circle(Vector2(1, -4.5), 1.5, Color(1.0, 0.75, 0.3, glow))
 		"guard":
 			# 묵직한 둥근 갑옷 · 어깨 갑주 · 앞쪽 방패 · 빛나는 바이저
 			for sd in [-1.0, 1.0]:
@@ -8367,6 +8903,8 @@ func hero_art(k: String, col: Color, K: Color, acc: Color, t: float) -> void:
 func main_atk() -> Array:
 	# [이름, 1타 피해, 초당 공격 횟수]
 	var A: Dictionary = D.CHARS[P.ch].atk
+	if P.ch == "pyro":
+		return [A.n, A.dmg * (1.0 + lvl * 0.12) * dmg_ap() * (1.0 + float(P.get("pr", 0.0))), 1.0 / 0.15]
 	if A.k != "none":
 		return [A.n, A.dmg * (1.0 + lvl * 0.12) * dmg_ad(), aspd_mul() / A.cd]
 	var w: String = D.CHARS[P.ch].w
@@ -8844,6 +9382,18 @@ func enemy_art(p: Vector2, t: String, r: float, col: Color, a: float, th: Dictio
 		"tank":
 			for i in 8:
 				body.append(p + Vector2.from_angle(a + PI / 8.0 + i * TAU / 8.0) * r)
+		"charge":
+			# 뾰족한 쐐기
+			body.append(p + fw * r * 1.5)
+			body.append(p + Vector2.from_angle(a + 2.3) * r)
+			body.append(p - fw * r * 0.6)
+			body.append(p + Vector2.from_angle(a - 2.3) * r)
+		"shield":
+			for i in 6:
+				body.append(p + Vector2.from_angle(a + i * TAU / 6.0) * r)
+		"boomer":
+			for i in 16:
+				body.append(p + Vector2.from_angle(i * TAU / 16.0) * r * (1.15 if i % 2 == 0 else 0.92))
 		"elite", "boss":
 			var n = 9 if t == "elite" else 12
 			for i in n * 2:
@@ -8860,6 +9410,15 @@ func enemy_art(p: Vector2, t: String, r: float, col: Color, a: float, th: Dictio
 	draw_colored_polygon(_ell(p + Vector2(-r * 0.3, -r * 0.35), r * 0.38, r * 0.22, 10), Color(hi, 0.45))
 	if t == "tank":
 		draw_arc(p, r * 0.62, 0, TAU, 16, Color(K, 0.6), 2.0)
+	if t == "shield":
+		draw_arc(p + fw * r * 0.2, r * 1.05, a - 1.0, a + 1.0, 12, Color("#9ad0ff"), 4.0, true)
+	if t == "bomber":
+		draw_circle(p - fw * r * 0.2, r * 0.45, K)
+		draw_circle(p - fw * r * 0.2, r * 0.3, Color("#ffb040"))
+	if t == "boomer":
+		draw_circle(p, r * 0.42, Color(1.0, 0.85, 0.3, 0.6 + 0.4 * sin(tm * 10.0)))
+	if t == "charge":
+		draw_line(p, p + fw * r * 1.2, K, 2.0)
 	if t == "spit":
 		draw_line(p + fw * r * 0.6, p + fw * r * 1.25, K, r * 0.5)
 		draw_line(p + fw * r * 0.6, p + fw * r * 1.15, col.lightened(0.1), r * 0.3)
@@ -9164,7 +9723,8 @@ func _einfo_ui(vs: Vector2) -> void:
 	elif stg > 0:
 		note = "과부하 " + str(stg) + "단계 · 체력 ×" + String.num(pow(1.22, stg), 2) + " · 공격력 ×" + String.num(pow(1.15, stg), 2) + " · 단계마다 저주가 하나씩 붙어요"
 	txc(note, pr.get_center().x, pr.position.y + 160, 13, Color("#ff8a7a") if stg > 0 else Color(1, 1, 1, 0.55), FM())
-	var base = {"grunt": ["일반", 10.0, 62.0, 13.0, 6.0, "#c24b68", 1], "runner": ["돌격", 6.0, 100.0, 10.0, 5.0, "#e0703a", 1], "tank": ["탱커", 46.0, 44.0, 22.0, 12.0, "#8a3a5a", 3], "spit": ["원거리 (탄 ×1.3)", 14.0, 56.0, 13.0, 6.0, "#c98a46", 2], "elite": ["엘리트", 140.0, 68.0, 20.0, 14.0, "#9a5ad0", 12], "boss": ["기지 수호자", 1100.0, 56.0, 46.0, 24.0, "#ff3a5a", 40]}
+	var base = {"grunt": ["일반", 10.0, 62.0, 13.0, 6.0, "#c24b68", 1], "runner": ["돌격", 6.0, 100.0, 10.0, 5.0, "#e0703a", 1], "tank": ["탱커", 46.0, 44.0, 22.0, 12.0, "#8a3a5a", 3], "spit": ["원거리 (탄 ×1.3)", 14.0, 56.0, 13.0, 6.0, "#c98a46", 2], "elite": ["엘리트", 140.0, 68.0, 20.0, 14.0, "#9a5ad0", 12], "boss": ["기지 수호자", 1100.0, 56.0, 46.0, 24.0, "#ff3a5a", 40],
+		"charge": ["돌격병 (겨눈 뒤 돌진)", 20.0, 66.0, 14.0, 10.0, "#e04a3a", 2], "bomber": ["폭탄병 (폭탄 ×2)", 16.0, 52.0, 14.0, 8.0, "#d0a030", 2], "shield": ["방패병 (주변 피해 -35%)", 64.0, 48.0, 19.0, 9.0, "#4a8ad0", 4], "boomer": ["자폭병 (폭발 ×3)", 12.0, 128.0, 12.0, 7.0, "#ff5a2a", 2]}
 	var y = pr.position.y + 196
 	var cx = [pr.position.x + 360, pr.position.x + 500, pr.position.x + 620, pr.position.x + 720]
 	tx("체력", Vector2(cx[0] - 90, y), 13, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, 90)
@@ -9173,14 +9733,14 @@ func _einfo_ui(vs: Vector2) -> void:
 	tx("마법 저항", Vector2(cx[3] - 70, y), 13, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, 70)
 	y += 10
 	var th = TH()
-	for k in ["grunt", "runner", "tank", "spit", "elite", "boss"]:
+	for k in ["grunt", "runner", "tank", "spit", "charge", "bomber", "shield", "boomer", "elite", "boss"]:
 		var b: Array = base[k]
-		y += 52
+		y += 36
 		var rr: float = minf(20.0, b[3])
 		enemy_art(Vector2(pr.position.x + 60, y - 6), k, rr, _enemy_col(th, k, Color(b[5])), 0.0, th, Time.get_ticks_msec() * 0.001, 3)
-		tx(b[0], Vector2(pr.position.x + 92, y), 17, Color.WHITE)
+		tx(b[0], Vector2(pr.position.x + 92, y), 14, Color.WHITE)
 		tx(_num(b[1] * hs), Vector2(cx[0] - 90, y), 17, Color("#4cd06a"), HORIZONTAL_ALIGNMENT_RIGHT, 90)
-		var pctv: float = {"grunt": 0.5, "runner": 0.5, "tank": 1.0, "spit": 0.5, "elite": 1.5, "boss": 3.0}[k]
+		var pctv: float = {"grunt": 0.5, "runner": 0.5, "tank": 1.0, "spit": 0.5, "elite": 1.5, "boss": 3.0, "charge": 1.0, "bomber": 0.5, "shield": 0.8, "boomer": 4.0}[k]
 		tx(_num(b[4] * ds) + " +" + String.num(pctv, 1) + "%", Vector2(cx[1] - 130, y), 17, Color("#ff8a6a"), HORIZONTAL_ALIGNMENT_RIGHT, 130)
 		tx(str(int(b[2] * spm)), Vector2(cx[2] - 80, y), 17, Color("#5ad8ff"), HORIZONTAL_ALIGNMENT_RIGHT, 80)
 		tx(str(int(round(mres_at(x, k) * 100.0))) + "%", Vector2(cx[3] - 70, y), 17, Color("#d07aff"), HORIZONTAL_ALIGNMENT_RIGHT, 70)
@@ -9679,8 +10239,9 @@ func _intro_title(vs: Vector2, t: float, tm: float) -> void:
 	for i in order.size():
 		var q = clampf((t - 0.2 - i * 0.12) / 1.3, 0.0, 1.0)
 		var e = 1.0 - pow(1.0 - q, 3.0)
-		var tgt = Vector2(vs.x / 2.0 + (i - 2) * 120.0, vs.y * 0.68 + absf(i - 2) * 16.0)
-		var st = Vector2(vs.x / 2.0 + (i - 2) * 420.0, vs.y + 120.0)
+		var mi: float = i - (order.size() - 1) / 2.0
+		var tgt = Vector2(vs.x / 2.0 + mi * 120.0, vs.y * 0.68 + absf(mi) * 16.0)
+		var st = Vector2(vs.x / 2.0 + mi * 420.0, vs.y + 120.0)
 		var pp = st.lerp(tgt, e) + Vector2(0, sin(tm * 2.0 + i) * 5.0 * e)
 		if q > 0.0:
 			for k in 4:
