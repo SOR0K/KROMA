@@ -1154,6 +1154,26 @@ func _draw_pyro() -> void:
 	if pr > 0.01:
 		draw_arc(P.p, 30.0, PI * 0.75, PI * 0.75 + PI * 1.5 * pr, 32, Color(gc, 0.9), 3.0, true)
 
+# 편대 미사일: 계산은 한 발, 화면에는 n발이 따로 흔들리며 날아가요
+func _missile_pack(b: Dictionary, SKp: Dictionary, col: Color) -> void:
+	var nn: int = clampi(int(round(float(b.n))), 2, 24)
+	var vd: Vector2 = (b.v as Vector2).normalized()
+	var od: Vector2 = vd.orthogonal()
+	var spread: float = 10.0 + 4.5 * sqrt(float(nn))
+	var sd: int = int(b.get("sd", 0))
+	var tm: float = Time.get_ticks_msec() * 0.001
+	for k in nn:
+		var h1: float = fmod(float(sd * 13 + k * 37) * 0.61803, 1.0) * 2.0 - 1.0
+		var h2: float = fmod(float(sd * 7 + k * 53) * 0.41421, 1.0) * 2.0 - 1.0
+		var wob: float = sin(T * 9.0 + float(k) * 1.7 + float(sd)) * 3.0
+		var pp: Vector2 = (b.p as Vector2) + vd * h1 * spread + od * (h2 * spread + wob)
+		if not SKp.is_empty() and not b.get("sq", false):
+			draw_pr(pp, vd, SKp, col, false, true, tm)
+		else:
+			draw_line(pp - vd * 3.0, pp - vd * 13.0, Color(1.0, 0.45, 0.15, 0.35), 2.0)
+			draw_colored_polygon(PackedVector2Array([pp + vd * 6.0, pp + od * 2.6 - vd * 3.0, pp - od * 2.6 - vd * 3.0]), Color("#3a2410"))
+			draw_colored_polygon(PackedVector2Array([pp + vd * 4.6, pp + od * 1.6 - vd * 2.0, pp - od * 1.6 - vd * 2.0]), col.lightened(0.25))
+
 # 커튼콜 저격: 한 줄 관통 · 마지막 발 2배
 func _curtain_shot(last: bool) -> void:
 	var tg = nearest(P.p, 1500.0)
@@ -1619,9 +1639,11 @@ func _weapons(dt: float) -> void:
 					var shots: int = mini(mn, 4)
 					var dmul: float = cmul * float(mn) / float(shots)
 					if sig:
+						P.mrate = float(mn) * cmul / mcd
+					if sig:
 						_atk_sfx()
 					for i in shots:
-						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm) * dmul, {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": (66.0 if sig else 50.0) * area() * minf(1.6, sqrt(dmul)), "atk": sig, "r": 6.0 * minf(1.8, sqrt(dmul))})
+						_shoot(P.p, Vector2.from_angle(rng.randf() * TAU) * 260.0, (14.0 + 5.0 * L) * (dmg_ad() if sig else dm) * dmul, {"k": "missile", "life": 3.0, "col": Color("#ffb04a"), "boom": (66.0 if sig else 50.0) * area() * minf(1.6, sqrt(dmul)), "atk": sig, "r": 6.0 * minf(1.8, sqrt(dmul)), "n": dmul, "sd": rng.randi() % 997})
 			"shard", "pick":
 				var cdv = (1.0 - 0.08 * L) if id == "shard" else (0.9 - 0.06 * L)
 				if _wcd(id, cdv, dt):
@@ -1752,6 +1774,9 @@ func _projectiles(dt: float) -> void:
 			b.hit[e.id] = T
 			if b.k == "missile":
 				FX.append({"k": "ring", "p": b.p, "t": 0.3, "r": b.boom, "c": Color("#ffb04a")})
+				if float(b.get("n", 1.0)) >= 3.0 and FX.size() < 220:
+					for k in mini(4, int(float(b.n) / 3.0)):
+						FX.append({"k": "ring", "p": (b.p as Vector2) + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(10.0, b.boom * 0.6), "t": 0.22, "r": b.boom * 0.4, "c": Color("#ffd27a")})
 				if b.get("atk", false):
 					_onhit(e, b.dmg)
 				for q in near(b.p, b.boom):
@@ -1918,28 +1943,10 @@ func _passives(dt: float) -> void:
 	match P.ch:
 		"snipe":
 			# 집중: 맞힐수록 쌓이고, 1.5초 못 맞히면 줄어요 (멈춰 있으면 조금씩 더 쌓임)
-			if T - float(P.get("fhit", -9.0)) > 1.5 and float(P.get("cc", 0.0)) <= 0.0:
+			if T - float(P.get("fhit", -9.0)) > 1.5:
 				P.focus = maxf(0.5 if CA.has("s_keep") else 0.0, P.focus - dt * 0.4)
 			if not moving:
 				P.focus = minf(1.0, P.focus + dt * 0.08 * (1.5 if awk(1) else 1.0))
-			P.cc_cd = float(P.get("cc_cd", 0.0)) - dt
-			if P.focus >= 0.99 and P.cc_cd <= 0.0 and float(P.get("cc", 0.0)) <= 0.0:
-				P.cc = 4.0
-				P.cc_n = 0
-				P.cc_t = 0.3
-				P.cc_cd = 20.0
-				cdreg("s_cc", 20.0)
-				banner = {"s": "커튼콜", "sub": "", "t0": T, "c": "#ffe14a"}
-				_sfx("boss", -12.0, 0.6)
-			if float(P.get("cc", 0.0)) > 0.0:
-				P.cc = float(P.cc) - dt
-				P.cc_t = float(P.cc_t) - dt
-				if P.cc_t <= 0.0 and int(P.cc_n) < 4:
-					P.cc_t = 0.95
-					P.cc_n = int(P.cc_n) + 1
-					_curtain_shot(int(P.cc_n) == 4)
-				if P.cc <= 0.0:
-					P.focus = 0.5
 			if P.focus >= 0.99:
 				P.fsh_t = float(P.get("fsh_t", 0.0)) - dt
 				if P.fsh_t <= 0.0:
@@ -2520,9 +2527,10 @@ func step(dt: float) -> void:
 	_input_move()
 	_uq_calc()
 	_uq_tick(dt)
-	var zt: float = cam_base * (0.72 if float(P.get("cc", 0.0)) > 0.0 else 1.0)
+	# 스나이퍼: 집중이 쌓일수록 시야가 넓어져요 (진 궁처럼)
+	var zt: float = cam_base / (1.0 + 0.35 * float(P.focus)) if P.ch == "snipe" else cam_base
 	if absf(cam.zoom.x - zt) > 0.001:
-		var zn: float = move_toward(cam.zoom.x, zt, dt * 0.6)
+		var zn: float = move_toward(cam.zoom.x, zt, dt * 0.35)
 		cam.zoom = Vector2(zn, zn)
 
 	var stz: bool = float(P.get("stasis", 0.0)) > 0.0
@@ -5903,6 +5911,9 @@ func _world(vs: Vector2) -> void:
 	var SKp = SKN()
 	for b in PR:
 		var col: Color = b.col
+		if b.k == "missile" and float(b.get("n", 1.0)) >= 1.5:
+			_missile_pack(b, SKp, col)
+			continue
 		if not SKp.is_empty() and not b.get("sq", false) and (b.k == "bullet" or b.k == "missile"):
 			draw_pr(b.p, (b.v as Vector2).normalized(), SKp, col, false, true, Time.get_ticks_msec() * 0.001)
 			continue
@@ -6573,7 +6584,7 @@ func _hud(vs: Vector2) -> void:
 	match P.ch:
 		"guard": pt = "분쇄 " + str(P.rage) + " / " + str(ST.rage_need)
 		"snipe": pt = "집중 " + str(int(P.focus * 100.0)) + "%"
-		"runner": pt = "질주 " + str(int(P.stk)) + "/" + str(run_max()) + ("  폭주" if P.burst > 0.0 else "")
+		"runner": pt = "질주 " + str(int(P.stk)) + "/" + str(run_max()) + " · 초당 " + str(int(round(float(P.get("mrate", 0.0))))) + "발" + ("  폭주" if P.burst > 0.0 else "")
 		"miner":
 			var mc = miner_c()
 			pt = "광산 " + str(int(P.get("mined", 0))) + " · " + str(int(mc.x * 100)) + ":" + str(int(mc.y * 100))
