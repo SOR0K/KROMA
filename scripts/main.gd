@@ -2940,7 +2940,7 @@ func _acc_press(k: String) -> void:
 		"save":
 			acc.msg = "저장 중…"
 			await acc.push(true)
-			acc.msg = "저장했어" if acc.state == "ok" else "저장 실패 · 조금 있다 다시 해봐"
+			acc.msg = "저장 완료" if acc.state == "ok" else "저장 실패 · 잠시 후 다시 시도"
 		"preset":
 			acc.do_reset(str(acc.ses.get("email", "")))
 
@@ -2973,23 +2973,23 @@ func _lobby_login(vs: Vector2, t: float) -> void:
 			y += 74
 			if m == "login":
 				btns.append([Rect2(cx - 200, y, 400, 26), "acc_reset"])
-				txc("비밀번호 까먹었어", cx, y + 18, 14, Color("#9ae8ff"), F())
+				txc("비밀번호 찾기", cx, y + 18, 14, Color("#9ae8ff"), F())
 				y += 34
-				txc("SOROK 계정으로도 로그인돼", cx, y + 14, 12, Color(1, 1, 1, 0.45), FM())
+				txc("SOROK 계정으로도 로그인 가능", cx, y + 14, 12, Color(1, 1, 1, 0.45), FM())
 				y += 28
 		"verify":
-			txc("인증 메일 보냈어", cx, y + 20, 22, Color("#ffe9a0"), FT())
+			txc("인증 메일 발송", cx, y + 20, 22, Color("#ffe9a0"), FT())
 			txc(str(acc.ses.get("email", "")) if acc.ses != null else "", cx, y + 50, 15, Color(1, 1, 1, 0.7), F())
-			txc("메일 속 링크 누르고 아래 버튼 눌러 (스팸함도 봐봐)", cx, y + 78, 13, Color(1, 1, 1, 0.55), FM())
+			txc("메일의 링크를 누른 뒤 아래 버튼 (스팸함 확인)", cx, y + 78, 13, Color(1, 1, 1, 0.55), FM())
 			y += 100
-			button(Rect2(cx - 200, y, 400, 54), "acc_vchk", "인증 끝", true, 20)
+			button(Rect2(cx - 200, y, 400, 54), "acc_vchk", "인증 완료", true, 20)
 			y += 64
 			button(Rect2(cx - 200, y, 196, 46), "acc_vsend", "메일 다시 받기", false, 16)
 			button(Rect2(cx + 4, y, 196, 46), "acc_out", "다른 계정", false, 16)
 			y += 60
 		"nick":
-			txc("닉네임 정하기", cx, y + 20, 22, Color("#ffe9a0"), FT())
-			txc("2~12자 · 다른 플레이어한테 보여", cx, y + 46, 13, Color(1, 1, 1, 0.55), FM())
+			txc("닉네임 설정", cx, y + 20, 22, Color("#ffe9a0"), FT())
+			txc("2~12자 · 다른 플레이어에게 표시", cx, y + 46, 13, Color(1, 1, 1, 0.55), FM())
 			y += 66
 			_le("nick", Rect2(cx - 200, y, 400, 48), "닉네임")
 			y += 60
@@ -2998,7 +2998,7 @@ func _lobby_login(vs: Vector2, t: float) -> void:
 		"panel":
 			txc(str(acc.ses.get("nick", "")), cx, y + 26, 28, Color("#ffe9a0"), FT())
 			txc(str(acc.ses.get("email", "")), cx, y + 54, 14, Color(1, 1, 1, 0.6), F())
-			var stt: String = {"ok": "서버에 저장됨", "sync": "저장 중…", "off": "오프라인 · 연결되면 저장할게", "err": "저장 실패"}.get(acc.state, "연결 중…")
+			var stt: String = {"ok": "서버에 저장됨", "sync": "저장 중…", "off": "오프라인 · 연결 시 저장", "err": "저장 실패"}.get(acc.state, "연결 중…")
 			txc(stt, cx, y + 80, 14, Color("#8be28b") if acc.state == "ok" else Color("#ffb07a"), F())
 			y += 104
 			button(Rect2(cx - 200, y, 400, 52), "acc_save", "지금 저장", true, 18)
@@ -4342,7 +4342,7 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 		wtxt(FM(), rr.position.x + 4, rr.position.y + 40, str(D.MAST_REWARD[lv - 1]), rr.size.x - 8, 11, 2, Color(1, 1, 1, 0.8 if got else 0.45))
 	# 영구 강화
 	var py = ry + 104.0
-	tx("영구 강화  ·  모든 판에서 조금씩 세져", Vector2(pr.position.x + 24, py), 16, Color("#ffd76a"))
+	tx("영구 강화  ·  모든 판 적용", Vector2(pr.position.x + 24, py), 16, Color("#ffd76a"))
 	var pl_ids: Array = D.PERM_OF.get(id2, ["hp", "ad", "ap", "armor"])
 	for i in pl_ids.size():
 		var pdf: Array = D.PERM_DEF[pl_ids[i]]
@@ -4374,7 +4374,7 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 	# 전용 증강 (판에서 나오는 이 로봇만의 증강)
 	var ey = ay + 106.0
 	if ey + 40.0 < pr.end.y:
-		tx("전용 증강  ·  이 로봇으로 할 때만 나와", Vector2(pr.position.x + 24, ey), 16, Color("#c08cff"))
+		tx("전용 증강  ·  이 로봇 전용", Vector2(pr.position.x + 24, ey), 16, Color("#c08cff"))
 		var cal: Array = D.CHAR_AUG.get(id2, [])
 		var nc: int = 2
 		var nrow: int = int(ceil(cal.size() / float(nc)))
@@ -4404,7 +4404,7 @@ func _lobby_ws(vs: Vector2, t: float) -> void:
 	_gear(Vector2(vs.x / 2.0 + 100, 32), 18.0, -t * 0.6, Color("#c9a255", 0.4))
 	_gear(Vector2(vs.x / 2.0 + 74, 48), 10.0, t * 1.08, Color("#c9a255", 0.3))
 	txc("정비소", vs.x / 2.0, 46, 32, Color("#ffe9a0"), FT())
-	txc("정비 효과는 24시간 동안 모든 판에 들어가", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	txc("정비 효과: 24시간 동안 모든 판 적용", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
 	var W2 = _ws()
 	var cap = ws_cap()
 	var now = _now()
@@ -4435,7 +4435,7 @@ func _lobby_ws(vs: Vector2, t: float) -> void:
 			btns.append([b, "ws_draw_" + str(i)])
 			box(b, Color("#d9b04e"), Color("#ffe9a0"), 2.0, 10.0)
 			txc("정비 뽑기", b.get_center().x, b.get_center().y + 8, 20, Color("#2a1a02"), F())
-			txc("비어 있어", r.get_center().x, r.end.y - 16, 13, Color(1, 1, 1, 0.45), F())
+			txc("비어 있음", r.get_center().x, r.end.y - 16, 13, Color(1, 1, 1, 0.45), F())
 		else:
 			txc("아래에서 하나 골라", r.get_center().x, r.position.y + 86, 15, Color("#ffd76a"), F())
 	# 뽑은 카드 3장
@@ -4477,7 +4477,7 @@ func _lobby_ws(vs: Vector2, t: float) -> void:
 				_ws_icon(Vector2(r.position.x + 30, yy - 4), str(f[0]), rc, 0.55)
 				tx(str(f[2]), Vector2(r.position.x + 54, yy - 7), 14, Color.WHITE)
 				tx(str(f[3]), Vector2(r.position.x + 54, yy + 9), 11, Color(1, 1, 1, 0.6))
-		txc("다시 뽑기는 처음 한 번 공짜, 그다음부턴 결정이 들어", vs.x / 2.0, 298 + 44 + 5 * 36 + 26, 13, Color(1, 1, 1, 0.45), FM())
+		txc("다시 뽑기: 첫 1회 무료 · 이후 결정 소모", vs.x / 2.0, 298 + 44 + 5 * 36 + 26, 13, Color(1, 1, 1, 0.45), FM())
 
 func _ws_icon(c: Vector2, id: String, col: Color, sc: float = 1.0) -> void:
 	draw_circle(c, 26 * sc, Color(col, 0.14))
@@ -4571,7 +4571,7 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 		tx("모두 뽑기 (" + str(tok) + "개)", cb.position + Vector2(30, 17), 14, Color.WHITE)
 	if not sbox_multi.is_empty() and bt >= 1.2:
 		_multi_cards(Rect2(240, 70, vs.x - 270, 390), t)
-	txc("스킨만 나와 · 한정 55% · 걸작 35% · 크로 10%  ·  겹치면 가격 절반을 결정으로 돌려줘", c.x, 600 if tok > 10 else 562, 12, Color(1, 1, 1, 0.5), FM())
+	txc("스킨 전용 · 한정 55% · 걸작 35% · 크로 10%  ·  중복 시 가격 50% 결정 환급", c.x, 600 if tok > 10 else 562, 12, Color(1, 1, 1, 0.5), FM())
 
 # 테마 상자: 안 가진 테마만
 func _lobby_tbox(vs: Vector2, t: float) -> void:
@@ -4598,7 +4598,7 @@ func _lobby_tbox(vs: Vector2, t: float) -> void:
 	txc("테마 상자 열기", b.get_center().x, b.position.y + 24, 15, Color("#1a0a2a") if can else Color(1, 1, 1, 0.4), F())
 	_cry_icon(b.position + Vector2(122, 44), 8.0)
 	txc(str(D.TBOX_PRICE), b.get_center().x + 10, b.position.y + 50, 18, Color("#1a0a2a") if can else Color(1, 1, 1, 0.4), F())
-	txc(("아직 없는 테마만 나와 · 남은 테마 " + str(left) + "개") if left > 0 else "모든 테마 보유", c.x, 562, 13, Color(1, 1, 1, 0.55), FM())
+	txc(("미보유 테마만 등장 · 남은 테마 " + str(left) + "개") if left > 0 else "모든 테마 보유", c.x, 562, 13, Color(1, 1, 1, 0.55), FM())
 
 # 여러 개 결과: 작은 카드 격자
 func _multi_cards(area0: Rect2, t: float) -> void:
@@ -4689,7 +4689,7 @@ func _box_open() -> void:
 	else:
 		give_skin(id, sel_char)
 	sbox_set = false
-	sbox_res = {"ch": sel_char, "k": "skin", "id": id, "n": D.SKINS[id].n, "tier": D.CHARS[sel_char].n + " · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("이미 있어 · 결정 +" + str(back)) if dup else "새 스킨 · 상점 · 스킨에서 장착", "dup": dup, "back": back}
+	sbox_res = {"ch": sel_char, "k": "skin", "id": id, "n": D.SKINS[id].n, "tier": D.CHARS[sel_char].n + " · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("보유 중 · 결정 +" + str(back)) if dup else "새 스킨 · 상점 · 스킨에서 장착", "dup": dup, "back": back}
 	sbox_t = Time.get_ticks_msec() * 0.001
 	_ach_apply({})
 	_save_rec()
@@ -4713,7 +4713,7 @@ func _box5_open() -> void:
 		back = int(D.SKIN_PRICE[tier]) * 2
 		add_cry(back)
 	sbox_set = true
-	sbox_res = {"k": "skin", "id": id, "n": D.SKINS[id].n + " 세트", "tier": "로봇 5종 세트 · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("다 있어 · 결정 +" + str(back)) if n == 0 else ("로봇 " + str(n) + "종에게 새 스킨!" + ("" if n == 5 else "  (이미 있던 " + str(5 - n) + "종 제외)"))}
+	sbox_res = {"k": "skin", "id": id, "n": D.SKINS[id].n + " 세트", "tier": "로봇 5종 세트 · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("전부 보유 · 결정 +" + str(back)) if n == 0 else ("로봇 " + str(n) + "종에게 새 스킨!" + ("" if n == 5 else "  (이미 있던 " + str(5 - n) + "종 제외)"))}
 	sbox_t = Time.get_ticks_msec() * 0.001
 	_ach_apply({})
 	_save_rec()
@@ -4867,7 +4867,7 @@ func _lobby_pass(vs: Vector2, t: float) -> void:
 	var B = _bp()
 	var lv = bp_lv()
 	txc(D.PASS.n, vs.x / 2.0, 46, 30, Color("#ffe9a0"), FT())
-	txc("남은 기간 " + str(_bp_days()) + "일  ·  판 할수록 패스 경험치가 쌓여", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
+	txc("남은 기간 " + str(_bp_days()) + "일  ·  플레이할수록 패스 경험치 획득", vs.x / 2.0, 72, 14, Color(1, 1, 1, 0.55), FM())
 	# 레벨 · 경험치
 	var lr = Rect2(60, 92, vs.x - 420, 44)
 	txc(str(lv), lr.position.x + 22, lr.position.y + 32, 30, Color("#ffd76a"), FT())
@@ -6587,7 +6587,7 @@ func _end_ui(vs: Vector2) -> void:
 		var pr0 = Rect2(vs.x / 2.0 - 300, y0r, 600, 64)
 		box(pr0, Color(0.05, 0.07, 0.1, 0.9 * a), Color(1, 1, 1, 0.1 * a), 1.0, 12.0)
 		txc("보상 없음", pr0.get_center().x, pr0.position.y + 28, 18, Color(1.0, 0.6, 0.55, a), FT())
-		txc("시간 건너뛰기 쓴 판은 기록 안 돼" if END.has("skip") else "20분 버텨야 숙련도 · 결정 · 패스 보상을 받아", pr0.get_center().x, pr0.position.y + 50, 13, Color(1, 1, 1, 0.6 * a), F())
+		txc("시간 건너뛰기 사용 시 기록 제외" if END.has("skip") else "20분 버텨야 숙련도 · 결정 · 패스 보상을 받아", pr0.get_center().x, pr0.position.y + 50, 13, Color(1, 1, 1, 0.6 * a), F())
 		y0r += 72.0
 	elif not END.is_empty():
 		var pr = Rect2(vs.x / 2.0 - 400, y0r, 800, 132)
@@ -7214,7 +7214,7 @@ func _shop_ui(vs: Vector2) -> void:
 	else:
 		ids.sort_custom(func(x, y): return [TO[D.ITEMS[x].t], int(D.ITEMS[x].p)] < [TO[D.ITEMS[y].t], int(D.ITEMS[y].p)])
 	if ids.is_empty():
-		txc("\"" + q2 + "\" 찾는 템이 없어", pr.position.x + 160 + (pr.size.x - 520) / 2.0, pr.position.y + 140, 16, Color(1, 1, 1, 0.5), F())
+		txc("\"" + q2 + "\" 검색 결과 없음", pr.position.x + 160 + (pr.size.x - 520) / 2.0, pr.position.y + 140, 16, Color(1, 1, 1, 0.5), F())
 	if shop_sel == "" or not D.ITEMS.has(shop_sel) or (not ids.has(shop_sel) and not INV.has(shop_sel)):
 		shop_sel = ids[0] if not ids.is_empty() else ""
 	var gx = pr.position.x + 160.0
@@ -7293,7 +7293,7 @@ func _shop_ui(vs: Vector2) -> void:
 			box(b, Color("#d9b04e") if can2 else Color(1, 1, 1, 0.06), Color("#ffe9a0") if can2 else Color(0, 0, 0, 0), 2.0, 10.0)
 			var bl: String = ("조합  " if not _plan(shop_sel).is_empty() else "구매  ") + str(cost2)
 			if not item_ok(shop_sel):
-				bl = "칸이 꽉 찼어"
+				bl = "슬롯이 가득 참"
 			elif gold < cost2:
 				bl = "골드 부족  (" + str(cost2) + ")"
 			txc(bl, b.get_center().x, b.get_center().y + 8, 19, Color("#2a1a02") if can2 else Color(1, 1, 1, 0.45), F())
@@ -7395,10 +7395,10 @@ func _pause_ui(vs: Vector2) -> void:
 	box(gr, Color("#3a1418") if gq else Color(0.08, 0.11, 0.15, 0.95), Color("#ff6a5a") if gq else Color(1, 0.4, 0.35, 0.4), 2.0, 10.0)
 	txc("나가기", gr.get_center().x, gr.get_center().y + 7.2, 20, Color("#ffd0c8") if gq else Color("#ffb0a8"))
 	if gq:
-		txc("한 번 더 누르면 판이 날아가 · 보상 없음", gr.get_center().x, gr.position.y - 12, 13, Color(1, 0.75, 0.7, 0.95), F())
+		txc("한 번 더 누르면 삭제 · 보상 없음", gr.get_center().x, gr.position.y - 12, 13, Color(1, 0.75, 0.7, 0.95), F())
 	var sn = Time.get_ticks_msec() * 0.001 - save_note
 	if sn < 2.5:
-		txc("저장했어  ·  " + _mmss(T) + "  ·  Lv " + str(lvl) + "   (로비에서 이어하기)", vs.x / 2.0, vs.y - 104, 15, Color(0.55, 1.0, 0.7, clampf(2.5 - sn, 0.0, 1.0)), F())
+		txc("저장 완료  ·  " + _mmss(T) + "  ·  Lv " + str(lvl) + "   (로비에서 이어하기)", vs.x / 2.0, vs.y - 104, 15, Color(0.55, 1.0, 0.7, clampf(2.5 - sn, 0.0, 1.0)), F())
 
 # ═════════ 로비: 메인 → 루미 → 로봇 → 출격 ═════════
 func _lobby(vs: Vector2) -> void:
@@ -7458,7 +7458,7 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		box(xr, Color("#3a1418") if xq else Color(0.08, 0.11, 0.15, 0.95), Color("#ff6a5a") if xq else Color(1, 0.4, 0.35, 0.35), 2.0, 10.0)
 		txc("버리기", xr.get_center().x, xr.get_center().y + 6.5, 18, Color("#ffd0c8") if xq else Color("#ffb0a8"))
 		if xq:
-			txc("한 번 더 누르면 지워져", xr.get_center().x, xr.end.y + 20, 13, Color(1, 0.75, 0.7, 0.9), F())
+			txc("한 번 더 누르면 삭제", xr.get_center().x, xr.end.y + 20, 13, Color(1, 0.75, 0.7, 0.9), F())
 	var M: Dictionary = D.LUMI[LS.main]
 	lumi_glyph(Vector2(vs.x / 2.0 - 118, vs.y * 0.66 + 95), LS.key, 13.0, Color(M.c))
 	txc(D.CHARS[sel_char].n + " · " + M.n + " · " + lumi_find(LS.key)[2][1], vs.x / 2.0 + 10, vs.y * 0.66 + 100, 15, Color(M.c))
@@ -7474,8 +7474,8 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		var pr = Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 290, 460, 580)
 		box(pr, Color("#101822"), Color(1, 1, 1, 0.18), 1.5, 16.0)
 		txc("설정", pr.get_center().x, pr.position.y + 46, 28, Color("#ffe9a0"), FT())
-		_toggle(Rect2(pr.position.x + 30, pr.position.y + 72, 400, 64), "dmg_nums", "피해 숫자 표시", "때릴 때마다 피해 숫자가 떠", dmg_nums)
-		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "vib", "진동", "맞을 때 · 보스 · 각성 · 결과 때 폰이 울려", vib_on)
+		_toggle(Rect2(pr.position.x + 30, pr.position.y + 72, 400, 64), "dmg_nums", "피해 숫자 표시", "피해 숫자 표시", dmg_nums)
+		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "vib", "진동", "피격 · 보스 · 각성 · 결과 시 진동", vib_on)
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 64), "inf_gold", "테스트 모드", "무한 골드 · 일시정지에서 시간 +5분", inf_gold)
 		button(Rect2(pr.position.x + 30, pr.position.y + 296, 195, 44), "vol_m", "음악  " + ("끔" if vol_m <= 0.001 else str(int(round(vol_m * 100.0))) + "%"), false, 16)
 		button(Rect2(pr.position.x + 235, pr.position.y + 296, 195, 44), "vol_s", "효과음  " + ("끔" if vol_s <= 0.001 else str(int(round(vol_s * 100.0))) + "%"), false, 16)
@@ -8186,7 +8186,7 @@ func _upd_ui(vs: Vector2) -> void:
 	btns.append([r, "upd"])
 	var pulse = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
 	box(r, Color("#1c2a1a"), Color("#7be06a", 0.6 + 0.4 * pulse), 2.0, 12.0)
-	var t1 = "새 버전 나왔다!  눌러서 바로 업데이트"
+	var t1 = "새 버전 출시  ·  눌러서 업데이트"
 	var t2 = "지금 " + (app_ver if app_ver != "" else "?") + " → 새 버전 " + upd_new
 	match upd_st:
 		"dl":
@@ -8194,13 +8194,13 @@ func _upd_ui(vs: Vector2) -> void:
 			var tot = upd_rq.get_body_size() if upd_rq != null else -1
 			var fr = clampf(float(got) / float(tot), 0.0, 1.0) if tot > 0 else 0.0
 			t1 = "새 버전 받는 중…  " + (str(int(fr * 100.0)) + "%" if tot > 0 else str(got / 1048576) + "MB")
-			t2 = "다 받으면 알아서 다시 켜져"
+			t2 = "다운로드 후 자동 재시작"
 			draw_rect(Rect2(r.position + Vector2(12, 48), Vector2((r.size.x - 24) * fr, 4)), Color("#7be06a"))
 		"fail":
-			t1 = "업데이트 실패 · 다시 누르면 다운로드 페이지가 열려"
+			t1 = "업데이트 실패 · 다시 누르면 다운로드 페이지로 이동"
 		"open":
-			t1 = "다운로드 열림 · 받은 파일 눌러서 설치해"
-			t2 = "설치해도 기록은 그대로야"
+			t1 = "다운로드 시작 · 받은 파일을 눌러 설치"
+			t2 = "설치해도 기록 유지"
 	txc(t1, r.get_center().x, r.position.y + 26, 17, Color("#d8ffcc"), F())
 	txc(t2, r.get_center().x, r.position.y + 45, 12, Color(1, 1, 1, 0.6), FM())
 
@@ -8594,11 +8594,11 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 			if owns_skin(skin_prev, ch):
 				oc += 1
 		if oc > 0:
-			txc("다른 로봇 " + str(oc) + "종은 이미 있어", cx, 562, 12, Color("#9ae8ff"), F())
+			txc("다른 로봇 " + str(oc) + "종 보유 중", cx, 562, 12, Color("#9ae8ff"), F())
 	if skin_prev != "" and not owns_skin(skin_prev):
 		var b = Rect2(cx - 130, 572, 260, 50)
 		if D.MAS_SKIN.has(skin_prev):
-			txc(D.CHARS[D.MAS_SKIN[skin_prev].only].n + " 숙련 " + str(D.MAS_SKIN[skin_prev].lv) + "단계에서 얻어", cx, 600, 16, Color("#7affd4"), F())
+			txc(D.CHARS[D.MAS_SKIN[skin_prev].only].n + " 숙련 " + str(D.MAS_SKIN[skin_prev].lv) + "단계에서 획득", cx, 600, 16, Color("#7affd4"), F())
 		else:
 			var price: int = int(D.SKIN_PRICE.get(sk.g, 900))
 			var can: bool = cry() >= price
