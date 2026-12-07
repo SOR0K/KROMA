@@ -7232,7 +7232,7 @@ func _item_desc(id: String, _lv: int = 1) -> String:
 	if it0.has("keep"):
 		var kn: Array = []
 		for f in it0.from:
-			if D.ITEMS[f].has("u"):
+			if D.ITEMS[f].has("u") and (it0.keep as Array).has(D.ITEMS[f].u[0]):
 				kn.append(str(D.ITEMS[f].u[1]))
 		o += "\n이어받음 · " + ", ".join(kn) + " (재료 고유 효과 유지)"
 	if str(it0.get("t", "")) == "myth":
