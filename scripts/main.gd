@@ -262,6 +262,8 @@ func start(ch: String) -> void:
 	spawn_acc = 0.0
 	next_elite = 60.0
 	EBM.clear()
+	HZ.clear()
+	WARN.clear()
 	SHL.clear()
 	ev_n = 0
 	bosses_done = 0
@@ -1490,11 +1492,159 @@ func _director(dt: float) -> void:
 	var bt = [300.0, 600.0, 900.0]
 	var nb: float = (bosses_done + 1) * 300.0 if mode_min <= 0 else (bt[bosses_done] if bosses_done < bt.size() else INF)
 	if x >= nb:
-		E.append(_mk_enemy("boss", _spawn_pos()))
+		var be: Dictionary = _mk_enemy("boss", _spawn_pos())
+		var bk: String = BOSS_KINDS[bosses_done % 3]
+		be.bk = bk
+		be.bn = BOSS_NAME[bk]
+		be.pcd = 3.0
+		be.col = {"crusher": Color("#ff6a2a"), "gunner": Color("#ffb83a"), "splitter": Color("#c07aff")}[bk]
+		E.append(be)
 		bosses_done += 1
 		_vib(300)
 		_sfx("boss", -2.0)
-		msg("수호자가 나타났다!")
+		msg(BOSS_NAME[bk] + " 등장!")
+
+# ═════════ 보스 패턴 ═════════
+const BOSS_KINDS := ["crusher", "gunner", "splitter"]
+const BOSS_NAME := {"crusher": "파쇄자", "gunner": "포격수", "splitter": "분열체"}
+var HZ: Array = []   # 보스 장판 (균열)
+var WARN: Array = [] # 경고 표시 {k: line/circle, p, q, r, t, t0}
+
+func _boss_ai(e: Dictionary, dt: float, d: float) -> bool:
+	var bk: String = str(e.get("bk", ""))
+	var fin: bool = e.get("fin", false)
+	var hpf: float = float(e.hp) / float(e.mh)
+	var spd: float = 1.35 if (fin and hpf < 0.2) else 1.0
+	# 돌진 중 (파쇄자 · 최종)
+	if float(e.get("bdash", 0.0)) > 0.0:
+		e.bdash = float(e.bdash) - dt
+		e.p += (e.bdv as Vector2) * dt
+		e.hzt = float(e.get("hzt", 0.0)) - dt
+		if e.hzt <= 0.0:
+			e.hzt = 0.07
+			HZ.append({"p": e.p, "t": 3.0, "r": 38.0, "dmg": e.dmg * 0.6})
+		if e.bdash <= 0.0 and int(e.get("dn", 0)) > 0:
+			e.dn = int(e.dn) - 1
+			e.bwu = 0.4
+			e.bdir = (P.p - (e.p as Vector2)).normalized()
+			WARN.append({"k": "line", "p": e.p, "q": (e.p as Vector2) + (e.bdir as Vector2) * 400.0, "t": 0.4, "t0": 0.4})
+		return true
+	if float(e.get("bwu", 0.0)) > 0.0:
+		e.bwu = float(e.bwu) - dt
+		if e.bwu <= 0.0:
+			e.bdash = 0.42
+			e.bdv = (e.bdir as Vector2) * 950.0 * spd
+		return true
+	# 순간이동 대기 (분열체)
+	if float(e.get("tpw", 0.0)) > 0.0:
+		e.tpw = float(e.tpw) - dt
+		if e.tpw <= 0.0:
+			FX.append({"k": "ring", "p": e.p, "t": 0.35, "r": 80.0, "c": Color("#c07aff")})
+			e.p = e.tpp
+			FX.append({"k": "ring", "p": e.p, "t": 0.45, "r": 110.0, "c": Color("#c07aff")})
+			for i in 4:
+				SPQ.append((e.p as Vector2) + Vector2.from_angle(i * TAU / 4.0 + 0.4) * 90.0)
+		return true
+	# 나선 탄막 진행 중
+	if float(e.get("spi", 0.0)) > 0.0:
+		e.spi = float(e.spi) - dt
+		e.spt = float(e.get("spt", 0.0)) - dt
+		while e.spt <= 0.0:
+			e.spt = float(e.spt) + 0.06
+			e.spa = float(e.get("spa", 0.0)) + 0.42
+			for k in 2:
+				EB.append({"p": e.p, "v": Vector2.from_angle(float(e.spa) + k * PI) * 200.0, "dmg": e.dmg * 0.35, "t": 5.0, "pct": 0.004})
+	e.pcd = float(e.get("pcd", 3.0)) - dt * spd
+	if e.pcd > 0.0:
+		return false
+	var kind: String = bk
+	if fin:
+		var opts: Array = ["crusher"]
+		if hpf < 0.75:
+			opts.append("gunner")
+		if hpf < 0.5:
+			opts.append("spiral")
+		kind = opts[int(e.get("fcy", 0)) % opts.size()]
+		e.fcy = int(e.get("fcy", 0)) + 1
+	match kind:
+		"crusher":
+			e.pcd = 5.0
+			e.dn = 2
+			e.bwu = 0.8
+			e.bdir = (P.p - (e.p as Vector2)).normalized()
+			WARN.append({"k": "line", "p": e.p, "q": (e.p as Vector2) + (e.bdir as Vector2) * 420.0, "t": 0.8, "t0": 0.8})
+			_sfx("stun", -8.0, 0.5)
+			return true
+		"gunner":
+			e.pcd = 4.5
+			if int(e.get("gcy", 0)) % 2 == 0 or fin:
+				for i in 8:
+					var tp: Vector2 = P.p + mv * 40.0 + (Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 200.0) if i > 0 else Vector2.ZERO)
+					EBM.append({"p": tp, "o": e.p, "t": 1.1, "dmg": e.dmg * 1.2, "r": 64.0})
+			else:
+				e.spi = 2.2
+			e.gcy = int(e.get("gcy", 0)) + 1
+		"spiral":
+			e.pcd = 4.0
+			e.spi = 2.0
+		"splitter":
+			e.pcd = 4.0
+			e.tpw = 0.6
+			e.tpp = P.p + Vector2.from_angle(rng.randf() * TAU) * 200.0
+			WARN.append({"k": "circle", "p": e.tpp, "r": 60.0, "t": 0.6, "t0": 0.6})
+			return true
+	return false
+
+func _boss_tick(dt: float) -> void:
+	for w in WARN:
+		w.t = float(w.t) - dt
+	WARN = WARN.filter(func(w): return w.t > 0.0)
+	for h in HZ:
+		h.t = float(h.t) - dt
+	HZ = HZ.filter(func(h): return h.t > 0.0)
+	P.hzcd = float(P.get("hzcd", 0.0)) - dt
+	if P.hzcd <= 0.0:
+		for h in HZ:
+			if (h.p as Vector2).distance_to(P.p) < float(h.r) + 10.0:
+				P.hzcd = 0.5
+				hit_tag = "c_boss"
+				hurt_player(float(h.dmg), 0.01)
+				break
+	# 분열체: 체력 절반에서 한 번 갈라져요
+	for e in E:
+		if e.t == "boss" and str(e.get("bk", "")) == "splitter" and not e.get("split", false) and e.hp > 0 and e.hp < e.mh * 0.5:
+			e.split = true
+			FX.append({"k": "ring", "p": e.p, "t": 0.5, "r": 160.0, "c": Color("#c07aff")})
+			msg("분열!")
+			for i in 4:
+				var m2: Dictionary = _mk_enemy("elite", (e.p as Vector2) + Vector2.from_angle(i * TAU / 4.0) * 70.0)
+				m2.mh = e.mh * 0.1
+				m2.hp = m2.mh
+				m2.col = Color("#c07aff")
+				E.append(m2)
+
+func _boss_draw() -> void:
+	for h in HZ:
+		var a: float = clampf(float(h.t) / 3.0, 0.0, 1.0)
+		draw_circle(h.p, float(h.r), Color(0.35, 0.08, 0.05, 0.35 * a))
+		var hp2: Vector2 = h.p
+		for k in 3:
+			var ang: float = float(hp2.x * 0.13 + hp2.y * 0.07) + k * 2.1
+			draw_line(hp2, hp2 + Vector2.from_angle(ang) * float(h.r) * 0.9, Color(1.0, 0.45, 0.15, 0.7 * a), 2.0)
+	for w in WARN:
+		var q: float = 1.0 - float(w.t) / float(w.t0)
+		var bl: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.03)
+		if w.k == "line":
+			var dd: Vector2 = ((w.q as Vector2) - (w.p as Vector2)).normalized()
+			var o: Vector2 = dd.orthogonal() * 34.0
+			draw_colored_polygon(PackedVector2Array([w.p + o, w.q + o, w.q - o, w.p - o]), Color(1.0, 0.15, 0.15, 0.12 + 0.12 * q))
+			draw_line((w.p as Vector2) + o, (w.q as Vector2) + o, Color(1.0, 0.3, 0.3, 0.5 + 0.4 * bl), 2.0)
+			draw_line((w.p as Vector2) - o, (w.q as Vector2) - o, Color(1.0, 0.3, 0.3, 0.5 + 0.4 * bl), 2.0)
+			draw_colored_polygon(PackedVector2Array([w.p + o * q, (w.p as Vector2).lerp(w.q, q) + o * q, (w.p as Vector2).lerp(w.q, q) - o * q, w.p - o * q]), Color(1.0, 0.25, 0.2, 0.18))
+		else:
+			draw_circle(w.p, float(w.r), Color(0.75, 0.3, 1.0, 0.12 + 0.15 * q))
+			draw_arc(w.p, float(w.r), 0, TAU, 32, Color(0.85, 0.5, 1.0, 0.6 + 0.4 * bl), 2.0, true)
+			draw_circle(w.p, float(w.r) * q, Color(0.75, 0.3, 1.0, 0.2))
 
 func _enemies(dt: float) -> void:
 	var tslow: float = 0.8 if CA.has("L_time") else 1.0
@@ -1540,7 +1690,7 @@ func _enemies(dt: float) -> void:
 				if e.dwu <= 0.0:
 					e.dst = 0.55
 					e.dv = (P.p - (e.p as Vector2)).normalized() * 950.0
-			elif e.dcd <= 0.0:
+			elif e.dcd <= 0.0 and false:
 				e.dcd = 3.5 if rage else 5.5
 				e.dwu = 0.7
 				spec = true
@@ -1550,7 +1700,10 @@ func _enemies(dt: float) -> void:
 					SPQ.append((e.p as Vector2) + Vector2.from_angle(i * TAU / 5.0) * 110.0)
 		var dv: Vector2 = P.p - (e.p as Vector2)
 		var d = dv.length()
-		if (e.t == "spit" and d < 260.0) or (e.t == "bomber" and d < 300.0):
+		if (e.t == "boss" and str(e.get("bk", "")) != "") or e.get("fin", false):
+			if _boss_ai(e, dt, d):
+				spec = true
+		if (e.t == "spit" and d < 260.0) or (e.t == "bomber" and d < 300.0) or (e.t == "boss" and str(e.get("bk", "")) == "gunner" and d < 320.0):
 			dv = -dv
 		match e.t:
 			"charge":
@@ -1624,7 +1777,7 @@ func _enemies(dt: float) -> void:
 					for i in nb:
 						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / nb + T * (1.0 if int(T) % 2 == 0 else -1.0)) * (220.0 if rg else 190.0), "dmg": e.dmg * 0.6 * float(e.get("bz", 1.0)), "t": 5.0, "pct": 0.006, "fin": true})
 				else:
-					e.scd = 3.5
+					e.scd = 3.5 if str(e.get("bk", "")) == "" else 6.0
 					for i in 18:
 						EB.append({"p": e.p, "v": Vector2.from_angle(i * TAU / 18.0 + T) * 190.0, "dmg": e.dmg * 0.35, "t": 5.0, "pct": 0.005})
 	for b in EBM:
@@ -2798,6 +2951,7 @@ func step(dt: float) -> void:
 	_squad(dt)
 	cur_src = ""
 	_enemies(dt)
+	_boss_tick(dt)
 	_projectiles(dt)
 	if syn_n("bolt") >= 5:
 		bolt_t -= dt
@@ -6325,6 +6479,7 @@ func _world(vs: Vector2) -> void:
 				draw_circle(b.p, 3.5, col)
 	for b in EB:
 		_eb_draw(b, THd, tmn)
+	_boss_draw()
 	for b in EBM:
 		var q5: float = clampf(1.0 - float(b.t) / 1.1, 0.0, 1.0)
 		draw_circle(b.p, float(b.r), Color(1.0, 0.45, 0.1, 0.08 + 0.14 * q5))
@@ -7020,6 +7175,19 @@ func _hud(vs: Vector2) -> void:
 			draw_rect(br.grow(2.0), Color(0, 0, 0, 0.7))
 			draw_rect(Rect2(br.position, Vector2(bw * clampf(fe.hp / fe.mh, 0.0, 1.0), br.size.y)), Color("#ff3a4a") if ot > 0.0 else Color("#ffb03a"))
 			draw_line(Vector2(br.position.x + bw * 0.5, br.position.y), Vector2(br.position.x + bw * 0.5, br.end.y), Color(0, 0, 0, 0.6), 2.0)
+	if not fin_on:
+		var bb = null
+		for q in E:
+			if q.t == "boss" and q.hp > 0 and str(q.get("bk", "")) != "":
+				bb = q
+		if bb != null:
+			var bw2 = minf(480.0, vs.x * 0.42)
+			var br2 = Rect2(vs.x / 2.0 - bw2 / 2.0, 104, bw2, 12)
+			txc(str(bb.bn), vs.x / 2.0, 98, 15, Color("#ff7a6a"), F())
+			draw_rect(br2.grow(2.0), Color(0, 0, 0, 0.7))
+			draw_rect(Rect2(br2.position, Vector2(bw2 * clampf(bb.hp / bb.mh, 0.0, 1.0), br2.size.y)), Color("#ff4a5a"))
+			if str(bb.bk) == "splitter" and not bb.get("split", false):
+				draw_line(Vector2(br2.position.x + bw2 * 0.5, br2.position.y), Vector2(br2.position.x + bw2 * 0.5, br2.end.y), Color(1, 1, 1, 0.5), 2.0)
 	if not banner.is_empty() and ovl_cine <= 0.0:
 		var bt: float = T - float(banner.get("t0", -99.0))
 		if bt >= 0.0 and bt < 3.0:
