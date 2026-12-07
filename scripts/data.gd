@@ -461,24 +461,24 @@ const MAS_SKIN := {
 
 # 전설 스킨 (로봇 한 대 전용 · 상점에서만 · 세트 · 상자 없음)
 const LEG_SKIN := {
-	"lg_yone": {"g": "leg", "lid": "lg_yone", "only": "guard", "n": "종결의 검사", "c": "#2a2140", "a": "#9ac8ff", "pj": "spirit", "pc": ["#ffffff", "#6ab8ff"], "d": "하오리 낭인과 뒤따르는 푸른 영혼 · 붉은 칼 베기 · 영혼 베기 · 회전하는 영혼 칼"},
-	"lg_blade": {"g": "leg", "lid": "lg_blade", "only": "snipe", "n": "스나이퍼의 검술", "c": "#2fb8c4", "a": "#dffcff", "pj": "tsword", "pc": ["#eafcff", "#5fe0e6"], "d": "등 뒤에 뜬 검 세 자루 · 날아가는 검 · 진화하면 여섯 자루가 공전"},
-	"lg_stealth": {"g": "leg", "lid": "lg_stealth", "only": "runner", "n": "미사일 II", "c": "#3a414c", "a": "#ffd25a", "pj": "rmis", "pc": ["#e8ecf0", "#ff5a4a"], "d": "B-2 스텔스 폭격기 · 연기 꼬리 미사일 · 질주 최대 애프터버너 · 진화 호위 드론"},
-	"lg_mine": {"g": "leg", "lid": "lg_mine", "only": "miner", "n": "마인 마이너", "c": "#8a1a24", "a": "#ffd040", "pj": "nugget", "pc": ["#3a342e", "#ffd25a"], "d": "붉은 망토 · 룬 갑옷 · 뿔 달린 금 투구의 드워프 광부 · 다이너마이트 · 진화하면 금 광차"},
-	"lg_rain": {"g": "leg", "lid": "lg_rain", "only": "medic", "n": "천상의 자연", "c": "#3a7a4a", "a": "#9ae8ff", "pj": "rain", "pc": ["#e0fbff", "#7ad8ea"], "d": "잎 망토 숲의 도사 · 따라다니는 비구름 · 물결 고동 · 진화하면 물의 용"},
-	"lg_lava": {"g": "leg", "lid": "lg_lava", "only": "guard", "n": "용암 거신", "c": "#3a2a24", "a": "#ff6a1f", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "용암 균열 바위 몸 · 불타는 도끼 · 흑요석 톱날 회전 칼날"},
-	"lg_moon": {"g": "leg", "lid": "lg_moon", "only": "snipe", "n": "달빛 사냥꾼", "c": "#8a9ad8", "a": "#dfe8ff", "pj": "moon", "pc": ["#ffffff", "#dfe8ff"], "d": "장궁을 든 사냥꾼 · 달빛 화살 · 집중 최대 보름달 · 진화 달빛 늑대"},
-	"lg_bolt": {"g": "leg", "lid": "lg_bolt", "only": "runner", "n": "번개 질주자", "c": "#3a8ad8", "a": "#9ae0ff", "pj": "bolt", "pc": ["#ffffff", "#5ac8ff"], "d": "푸른 번개 전투기 · 움직일 때만 잔상 · 연쇄 번개 · 진화 번개새"},
-	"lg_gem": {"g": "leg", "lid": "lg_gem", "only": "miner", "n": "보석 드릴러", "c": "#6a4a9a", "a": "#ff4a8a", "pj": "gemshard", "pc": ["#5af0ff", "#ff4a8a"], "d": "흑요석 몸에 박힌 보석 · 금 쌍 드릴 · 보석 폭탄 · 진화 보석 고리"},
-	"lg_dragon": {"g": "leg", "lid": "lg_dragon", "only": "pyro", "n": "용의 숨결", "c": "#3a2a30", "a": "#ff5a2a", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "뿔 투구 기사 · 용머리 화염방사기 · 과열하면 푸른 용의 포효 · 진화 불꽃 날개"},
-	"lg_alch": {"g": "leg", "lid": "lg_alch", "only": "pyro", "n": "푸른 불꽃 연금술사", "c": "#24304a", "a": "#5ac8ff", "pj": "rune", "pc": ["#dff6ff", "#3a8aff"], "d": "두건 망토 · 플라스크 세 개 · 문양이 섞인 불길 · 과열 마법진 · 진화 떠도는 플라스크"},
+	"lg_yone": {"g": "leg", "lid": "lg_yone", "only": "guard", "mlv": 8, "n": "종결의 검사", "c": "#2a2140", "a": "#9ac8ff", "pj": "spirit", "pc": ["#ffffff", "#6ab8ff"], "d": "하오리 낭인과 뒤따르는 푸른 영혼 · 붉은 칼 베기 · 영혼 베기 · 회전하는 영혼 칼"},
+	"lg_blade": {"g": "leg", "lid": "lg_blade", "only": "snipe", "mlv": 8, "n": "스나이퍼의 검술", "c": "#2fb8c4", "a": "#dffcff", "pj": "tsword", "pc": ["#eafcff", "#5fe0e6"], "d": "등 뒤에 뜬 검 세 자루 · 날아가는 검 · 진화하면 여섯 자루가 공전"},
+	"lg_stealth": {"g": "leg", "lid": "lg_stealth", "only": "runner", "mlv": 8, "n": "미사일 II", "c": "#3a414c", "a": "#ffd25a", "pj": "rmis", "pc": ["#e8ecf0", "#ff5a4a"], "d": "B-2 스텔스 폭격기 · 연기 꼬리 미사일 · 질주 최대 애프터버너 · 진화 호위 드론"},
+	"lg_mine": {"g": "leg", "lid": "lg_mine", "only": "miner", "mlv": 8, "n": "마인 마이너", "c": "#8a1a24", "a": "#ffd040", "pj": "nugget", "pc": ["#3a342e", "#ffd25a"], "d": "붉은 망토 · 룬 갑옷 · 뿔 달린 금 투구의 드워프 광부 · 다이너마이트 · 진화하면 금 광차"},
+	"lg_rain": {"g": "leg", "lid": "lg_rain", "only": "medic", "mlv": 8, "n": "천상의 자연", "c": "#3a7a4a", "a": "#9ae8ff", "pj": "rain", "pc": ["#e0fbff", "#7ad8ea"], "d": "잎 망토 숲의 도사 · 따라다니는 비구름 · 물결 고동 · 진화하면 물의 용"},
+	"lg_lava": {"g": "leg", "lid": "lg_lava", "only": "guard", "mlv": 9, "n": "용암 거신", "c": "#3a2a24", "a": "#ff6a1f", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "용암 균열 바위 몸 · 불타는 도끼 · 흑요석 톱날 회전 칼날"},
+	"lg_moon": {"g": "leg", "lid": "lg_moon", "only": "snipe", "mlv": 9, "n": "달빛 사냥꾼", "c": "#8a9ad8", "a": "#dfe8ff", "pj": "moon", "pc": ["#ffffff", "#dfe8ff"], "d": "장궁을 든 사냥꾼 · 달빛 화살 · 집중 최대 보름달 · 진화 달빛 늑대"},
+	"lg_bolt": {"g": "leg", "lid": "lg_bolt", "only": "runner", "mlv": 9, "n": "번개 질주자", "c": "#3a8ad8", "a": "#9ae0ff", "pj": "bolt", "pc": ["#ffffff", "#5ac8ff"], "d": "푸른 번개 전투기 · 움직일 때만 잔상 · 연쇄 번개 · 진화 번개새"},
+	"lg_gem": {"g": "leg", "lid": "lg_gem", "only": "miner", "mlv": 9, "n": "보석 드릴러", "c": "#6a4a9a", "a": "#ff4a8a", "pj": "gemshard", "pc": ["#5af0ff", "#ff4a8a"], "d": "흑요석 몸에 박힌 보석 · 금 쌍 드릴 · 보석 폭탄 · 진화 보석 고리"},
+	"lg_dragon": {"g": "leg", "lid": "lg_dragon", "only": "pyro", "mlv": 8, "n": "용의 숨결", "c": "#3a2a30", "a": "#ff5a2a", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "뿔 투구 기사 · 용머리 화염방사기 · 과열하면 푸른 용의 포효 · 진화 불꽃 날개"},
+	"lg_alch": {"g": "leg", "lid": "lg_alch", "only": "pyro", "mlv": 9, "n": "푸른 불꽃 연금술사", "c": "#24304a", "a": "#5ac8ff", "pj": "rune", "pc": ["#dff6ff", "#3a8aff"], "d": "두건 망토 · 플라스크 세 개 · 문양이 섞인 불길 · 과열 마법진 · 진화 떠도는 플라스크"},
 	"lg_neon": {"g": "leg", "lid": "lg_neon", "only": "shadow", "mlv": 8, "n": "네온 섀도", "c": "#222a3a", "a": "#3af0ff", "pj": "pixel", "pc": ["#3af0ff", "#ff3aa8"], "d": "가로 바이저 사이버 닌자 · 홀로 육각 고리 · 하드라이트 쌍검 · 글리치 잔상 · 진화 홀로 날개"},
 	"lg_west": {"g": "leg", "lid": "lg_west", "only": "shadow", "mlv": 9, "n": "황야의 무법자", "c": "#8a5a32", "a": "#f0c060", "pj": "dust", "pc": ["#e8c890", "#c03a28"], "d": "챙 넓은 모자 · 가죽 더스터 · 보위 나이프 · 리볼버 속사 도약 · 하이 눈 일제 사격 · 진화 떠도는 금 리볼버"},
 	"lg_mech": {"g": "leg", "lid": "lg_mech", "only": "eng", "mlv": 8, "n": "메카 정비병", "c": "#eef2f8", "a": "#5ac8ff", "pj": "bolt", "pc": ["#ffffff", "#5ac8ff"], "d": "흰 강화복 · 노란 바이저 · 등 추진기 · 플라즈마 공구 · 떠다니는 드론 포탑 · 진화 보조 드론 둘"},
 	"lg_pirate": {"g": "leg", "lid": "lg_pirate", "only": "eng", "mlv": 9, "n": "우주 해적 정비공", "c": "#24325a", "a": "#e8b84a", "pj": "coin", "pc": ["#ffd25a", "#e8b84a"], "d": "보라 해적 모자 · 기계 눈 · 기계 앵무새 · 홀로 깃발 · 함선 대포 포탑 · 현측 일제 포격 · 진화 공전하는 금화"},
 	"lg_star": {"g": "leg", "lid": "lg_star", "only": "grav", "mlv": 8, "n": "별자리 마법사", "c": "#1a1e4a", "a": "#9ad0ff", "pj": "star", "pc": ["#ffffff", "#ffd86a"], "d": "별 박힌 로브 · 별 모자 · 은하 구슬 지팡이 · 별자리 선 · 은하 블랙홀 · 진화 금별 여덟"},
 	"lg_clock": {"g": "leg", "lid": "lg_clock", "only": "grav", "mlv": 9, "n": "시간의 시계공", "c": "#2a8a8a", "a": "#ffd86a", "pj": "gear", "pc": ["#ffd86a", "#c8913a"], "d": "시곗바늘이 도는 금빛 후광 · 청록 망토 · 모래시계 · 시계판 블랙홀 · 진화 톱니 고리"},
-	"lg_petal": {"g": "leg", "lid": "lg_petal", "only": "medic", "n": "벚꽃 무녀", "c": "#ffd0e0", "a": "#ff8ab0", "pj": "petal", "pc": ["#ffd0d8", "#ff6fa0"], "d": "긴 소매 · 붉은 하카마 · 벚꽃 가지 지팡이 · 꽃잎 폭풍 · 진화 벚꽃나무 기운"},
+	"lg_petal": {"g": "leg", "lid": "lg_petal", "only": "medic", "mlv": 9, "n": "벚꽃 무녀", "c": "#ffd0e0", "a": "#ff8ab0", "pj": "petal", "pc": ["#ffd0d8", "#ff6fa0"], "d": "긴 소매 · 붉은 하카마 · 벚꽃 가지 지팡이 · 꽃잎 폭풍 · 진화 벚꽃나무 기운"},
 }
 
 # 로봇마다 추천 루미 (로봇을 고르면 자동 장착 · 추천 해제로 내 조합)
@@ -615,7 +615,13 @@ const BGM_DB := {"intro": -0.6, "lobby": -4.9, "kroma": -1.4, "ice": -1.6, "fire
 # 크로마 결정 가격
 const SKIN_PRICE := {"lim": 900, "star": 1500, "kro": 2800, "leg": 8800}
 const THEME_PRICE := {"ju": 400, "kro": 1200, "star": 1800, "lim": 1000}
-const BOX_PRICE := 500
+const BOX_PRICE := 500   # (옛 상자 · 안 씀)
+# 스킨 뽑기: 상자마다 당첨 스킨 1개 (무작위 스킨 · 무작위 로봇) · 확률 1~10% · 10번마다 확률 바뀜 · 60번째 무조건
+# 꽝 최대치가 항상 가격보다 낮아서 상자로 결정을 불릴 수 없음 · 평균은 정가보다 약 5% 쌈
+const GBOX := {"star": {"n": "걸작 상자", "p": 200, "lo": 75, "hi": 185, "c": "#c08cff"}, "kro": {"n": "크로 상자", "p": 355, "lo": 120, "hi": 330, "c": "#ffcc33"}}
+const GBOX_PITY := 60
+# 한정 스킨 판매 기간 (매년) [시작 월, 일, 끝 월, 일]
+const LIM_SEASON := {"mx1": [12, 1, 12, 31, "크리스마스"], "mx2": [10, 15, 11, 5, "할로윈"]}
 const BOX5_PRICE := 1800      # 세트 상자: 스킨 하나를 모든 로봇에게
 const SKIN_BOX_ODDS := [["lim", 55.0], ["star", 35.0], ["kro", 10.0]]
 const TBOX_PRICE := 400       # 테마 상자 (안 가진 테마만)
@@ -644,7 +650,7 @@ const REC_BUILD := {
 # 추천 빌드 묶음 크기: [공격, 방어, 유틸, 사용] · 앞 4개가 핵심 (금색 ★)
 const REC_SPLIT := {"guard": [6, 4, 1, 1], "snipe": [7, 2, 2, 1], "runner": [7, 2, 2, 1], "miner": [7, 2, 2, 1], "medic": [6, 3, 2, 1], "pyro": [7, 2, 2, 1], "shadow": [7, 2, 2, 1], "eng": [6, 3, 2, 1], "grav": [7, 2, 2, 1]}
 # 숙련도 (로봇마다) · 7단계 이후에도 점수는 계속 쌓여요
-const MAST_NEED := [0, 1200, 3000, 6000, 10000, 16000, 25000, 36000, 50000]
+const MAST_NEED := [0, 1200, 3000, 6000, 10000, 16000, 25000, 30000, 40000]
 const MAST_REWARD := ["", "결정 300 · 칭호 「견습」", "숙련 테두리 · 칭호 「숙련자」", "정비소 2번째 칸 · 결정 500", "숙련 스킨 I", "숙련 문장 · 칭호 「달인」", "정비소 3번째 칸 · 숙련 스킨 II · 칭호 「전설」", "결정 1000 · 칭호 「대가」", "결정 1500 · 칭호 「신화」"]
 const MAST_TITLE := ["", "", "견습", "숙련자", "숙련자", "숙련자", "달인", "전설", "대가", "신화"]
 const GRADES := [["S+", 0.92, 1.8, "#ffd76a"], ["S", 0.8, 1.5, "#ffcc55"], ["A", 0.62, 1.25, "#7affd4"], ["B", 0.45, 1.0, "#5ad8ff"], ["C", 0.28, 0.8, "#c8d0dc"], ["D", 0.0, 0.6, "#9fa8b4"]]
