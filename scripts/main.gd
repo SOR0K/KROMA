@@ -3976,6 +3976,9 @@ func _run_load() -> void:
 			inv2[k] = 1
 	INV = inv2
 	P = p0.merged(d.P, true)
+	# 이어하기: 그 판 로봇에 끼워둔 스킨으로
+	sel_char = str(P.ch)
+	skin_id = str(REC.skin_of.get(P.ch, ""))
 	for pair in [[SQ, "SQ"], [PK, "PK"], [MN, "MN"], [TU, "TU"]]:
 		pair[0].clear()
 		pair[0].append_array(d.get(pair[1], []))
@@ -6177,7 +6180,7 @@ func bot_art(p: Vector2, k: String, fa: float, s: float, col: Color, star: int =
 		acc = Color(sk.a)
 		if col != Color.WHITE:
 			col = Color(sk.c) if sk.get("n", "") != "프리즘 코어" else Color.from_hsv(fmod(T * 0.15 + Time.get_ticks_msec() * 0.0002, 1.0), 0.25, 1.0)
-	if D.CHARS.has(k) and sk.get("g", "") == "leg" and LG_FN.has(str(sk.get("lid", ""))):
+	if D.CHARS.has(k) and sk.get("g", "") == "leg" and LG_FN.has(str(sk.get("lid", ""))) and str(sk.get("only", k)) == k:
 		_lg_body(p, k, fa, s, str(sk.lid), col == Color.WHITE)
 		draw_set_transform_matrix(bx)
 		return
@@ -7794,7 +7797,10 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		btns.append([cr, "cont"])
 		var pu = 0.5 + 0.5 * sin(t * 3.0)
 		box(cr, Color("#14202a"), Color(Color("#5af0ff"), 0.6 + 0.4 * pu), 2.5, 14.0)
-		bot_art(cr.position + Vector2(44, 38), run_info.ch, -PI / 2.0, 1.4, Color(CC.col), 1, SKN())
+		var rsk: Dictionary = _skin_of(str(REC.skin_of.get(run_info.ch, "")))
+		if rsk.has("only") and rsk.only != run_info.ch:
+			rsk = {}
+		bot_art(cr.position + Vector2(44, 38), run_info.ch, -PI / 2.0, 1.4, Color(CC.col), 1, rsk)
 		txc("이어하기", cr.get_center().x + 22, cr.position.y + 34, 24, Color("#bff7fb"), FT())
 		txc(CC.n + "  ·  " + _mmss(float(run_info.T)) + "  ·  Lv " + str(run_info.lvl) + "  ·  " + mode_name(int(run_info.mode)), cr.get_center().x + 22, cr.position.y + 60, 13, Color(1, 1, 1, 0.65), F())
 		var xq: bool = Time.get_ticks_msec() * 0.001 - contx_t < 3.0
