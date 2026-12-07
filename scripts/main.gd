@@ -184,7 +184,18 @@ var run_info = {}                      # 로비 이어하기 버튼용 요약
 var save_acc = 0.0
 var save_note = -99.0
 
+var gnode: Node2D = null
+var gtex: ImageTexture = null
+var gtex_key := ""
+const GT_N := 64
+
 func _ready() -> void:
+	gnode = Node2D.new()
+	gnode.set_script(load("res://scripts/ground.gd"))
+	gnode.m = self
+	gnode.show_behind_parent = true
+	gnode.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(gnode)
 	LA.cv = self
 	get_window().content_scale_size = Vector2i(1280, 720)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -3426,7 +3437,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if scene == "game" and cards.is_empty() and not shop_open and not paused and (k == KEY_Q or k == KEY_E):
 			use_act(0 if k == KEY_Q else 1)
 			return
-		if scene == "game" and cards.is_empty() and (k == KEY_B or k == KEY_TAB):
+		if scene == "game" and cards.is_empty() and (k == KEY_B or k == KEY_TAB or k == KEY_Y):
 			shop_open = not shop_open
 			return
 		if scene == "game" and (k == KEY_ESCAPE or k == KEY_P):
@@ -5708,6 +5719,35 @@ func _shock(e) -> void:
 	e.shk = 0.7
 	_sfx("zap", -9.0, 0.09)
 
+# 적이 많을 때 쓰는 공 모양 그림 (회색 · 색은 modulate로) · 원 여러 번 대신 그림 한 장
+var lod_tex: ImageTexture = null
+var eye_tex: ImageTexture = null
+func _mk_lod_tex() -> void:
+	var N := 64
+	var im := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var c := Vector2(N / 2.0, N / 2.0)
+	for y in N:
+		for x in N:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d: float = p.distance_to(c) / (N / 2.0)
+			if d > 1.0:
+				im.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var a: float = clampf((1.0 - d) * N * 0.5, 0.0, 1.0)
+			var hl: float = p.distance_to(c + Vector2(-0.15, -0.18) * N * 0.5) / (N * 0.5 * 0.7)
+			var v: float = 0.75 if hl > 1.0 else 1.0
+			if hl <= 1.0 and hl > 0.9:
+				v = 0.75 + 0.25 * (1.0 - hl) / 0.1
+			im.set_pixel(x, y, Color(v, v, v, a))
+	lod_tex = ImageTexture.create_from_image(im)
+	var M := 16
+	var ie := Image.create(M, M, false, Image.FORMAT_RGBA8)
+	for y in M:
+		for x in M:
+			var d2: float = Vector2(x + 0.5, y + 0.5).distance_to(Vector2(M / 2.0, M / 2.0)) / (M / 2.0)
+			ie.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - d2) * M * 0.5, 0.0, 1.0)))
+	eye_tex = ImageTexture.create_from_image(ie)
+
 func _status_fx(e: Dictionary, p: Vector2, r: float, t: float, lod: bool) -> void:
 	var sid: int = int(e.id)
 	if float(e.get("shk", 0.0)) > 0.0:
@@ -6300,7 +6340,7 @@ func _world(vs: Vector2) -> void:
 	# 화면 밖은 안 그려요 · 많으면 간단한 모양 (최적화)
 	var vh: Vector2 = get_viewport_rect().size / cam.zoom.x / 2.0 + Vector2(90, 90)
 	var vr = Rect2(cam.position - vh, vh * 2.0)
-	var lod: bool = gfx == 0 or E.size() > (150 if gfx >= 2 else 80)
+	var lod: bool = gfx == 0 or E.size() > ((90 if touch_ui else 150) if gfx >= 2 else 60)
 	var ecache = {}
 	for e in E:
 		var p: Vector2 = e.p
@@ -6320,17 +6360,21 @@ func _world(vs: Vector2) -> void:
 			col = Color("#bfe8ff")
 		var ea: float = (P.p - p).angle()
 		if lod and e.t != "elite" and e.t != "boss":
+			if lod_tex == null:
+				_mk_lod_tex()
 			if e.get("agg", false):
-				draw_circle(p, r * 1.35, Color(1.0, 0.1, 0.15, 0.16))
-			draw_circle(p, r, col.darkened(0.25))
-			draw_circle(p + Vector2(-r * 0.15, -r * 0.18), r * 0.7, col)
+				draw_texture_rect(lod_tex, Rect2(p - Vector2(r, r) * 1.35, Vector2(r, r) * 2.7), false, Color(1.0, 0.1, 0.15, 0.2))
+			draw_texture_rect(lod_tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
 			var fa = Vector2.from_angle(ea)
 			var ec = Color(1.0, 0.2, 0.15) if e.get("agg", false) else Color("#f4f8ff")
-			draw_circle(p + fa * r * 0.42 + fa.orthogonal() * r * 0.3, r * 0.17, ec)
-			draw_circle(p + fa * r * 0.42 - fa.orthogonal() * r * 0.3, r * 0.17, ec)
-			var lbw: float = maxf(20.0, r * 2.0)
-			draw_rect(Rect2(p.x - lbw / 2.0, p.y - r - 8.0, lbw * clampf(e.hp / e.mh, 0.0, 1.0), 3.0), Color("#ff8a7a"))
-			_status_fx(e, p, r, tmn, true)
+			var er: float = r * 0.17
+			draw_texture_rect(eye_tex, Rect2(p + fa * r * 0.42 + fa.orthogonal() * r * 0.3 - Vector2(er, er), Vector2(er, er) * 2.0), false, ec)
+			draw_texture_rect(eye_tex, Rect2(p + fa * r * 0.42 - fa.orthogonal() * r * 0.3 - Vector2(er, er), Vector2(er, er) * 2.0), false, ec)
+			if e.hp < e.mh:
+				var lbw: float = maxf(20.0, r * 2.0)
+				draw_rect(Rect2(p.x - lbw / 2.0, p.y - r - 8.0, lbw * clampf(e.hp / e.mh, 0.0, 1.0), 3.0), Color("#ff8a7a"))
+			if float(e.get("shk", 0.0)) > 0.0 or float(e.get("stun", 0.0)) > 0.0 or e.frz > 0.0 or e.burn > 0.0:
+				_status_fx(e, p, r, tmn, true)
 			continue
 		if gfx > 0:
 			draw_colored_polygon(_ell(p + Vector2(0, r * 0.8), r, r * 0.35, 10), Color(0, 0, 0, 0.25))
@@ -6375,8 +6419,9 @@ func _world(vs: Vector2) -> void:
 		var bw: float = maxf(20.0, r * 2.0)
 		var bh: float = 5.0 if big else 3.0
 		var by: float = p.y - r - (12.0 if big else 8.0)
-		draw_rect(Rect2(p.x - bw / 2.0 - 1, by - 1, bw + 2, bh + 2), Color(0, 0, 0, 0.55))
-		draw_rect(Rect2(p.x - bw / 2.0, by, bw * clampf(e.hp / e.mh, 0.0, 1.0), bh), Color("#ff5a4a") if big else Color("#ff8a7a"))
+		if big or e.hp < e.mh:
+			draw_rect(Rect2(p.x - bw / 2.0 - 1, by - 1, bw + 2, bh + 2), Color(0, 0, 0, 0.55))
+			draw_rect(Rect2(p.x - bw / 2.0, by, bw * clampf(e.hp / e.mh, 0.0, 1.0), bh), Color("#ff5a4a") if big else Color("#ff8a7a"))
 	# 동료
 	for b in SQ:
 		if b.k == "bomb" and b.rt > 0.0:
@@ -9735,10 +9780,51 @@ func _th_of(id: String) -> Dictionary:
 func _hh(i: int, j: int, k: int = 0) -> int:
 	return absi((i * 73856093) ^ (j * 19349663) ^ (k * 83492791))
 
+# 게임 바닥: 타일 색을 64×64 그림 한 장에 담아 늘려 그려요 (64칸마다 반복)
+func _ground_tiles(n: Node2D) -> void:
+	if scene != "game":
+		return
+	var th = TH()
+	var key: String = str(th.get("n", "")) + str(th.tn)
+	if gtex == null or gtex_key != key:
+		gtex_key = key
+		var tn: Array = th.tn
+		var im := Image.create(GT_N, GT_N, false, Image.FORMAT_RGBA8)
+		for i in GT_N:
+			for j in GT_N:
+				var c := Color(tn[_hh(i, j) % 4])
+				if th.dc == "field" and i % 2 == 0:
+					c = c.lerp(Color.WHITE, 0.04)
+				im.set_pixel(i, j, c)
+		gtex = ImageTexture.create_from_image(im)
+	var vs = get_viewport_rect().size
+	var z = cam.zoom.x
+	var half = vs / z / 2.0
+	var r = Rect2(cam.position - half - Vector2(100, 100), half * 2.0 + Vector2(200, 200))
+	var s := 96.0
+	var i0 = floori(r.position.x / s)
+	var j0 = floori(r.position.y / s)
+	var i1 = ceili(r.end.x / s)
+	var j1 = ceili(r.end.y / s)
+	var bi = floori(float(i0) / GT_N)
+	while bi * GT_N < i1:
+		var bj = floori(float(j0) / GT_N)
+		while bj * GT_N < j1:
+			var a0 = maxi(i0, bi * GT_N)
+			var a1 = mini(i1, (bi + 1) * GT_N)
+			var c0 = maxi(j0, bj * GT_N)
+			var c1 = mini(j1, (bj + 1) * GT_N)
+			n.draw_texture_rect_region(gtex, Rect2(a0 * s, c0 * s, (a1 - a0) * s, (c1 - c0) * s), Rect2(a0 - bi * GT_N, c0 - bj * GT_N, a1 - a0, c1 - c0))
+			bj += 1
+		bi += 1
+
 # 바닥 한 구역 (월드 좌표 rect) · 미리보기에도 써요
-func _ground_area(th: Dictionary, r: Rect2, tm: float, s: float = 96.0, off: Vector2 = Vector2.ZERO) -> void:
+func _ground_area(th: Dictionary, r: Rect2, tm: float, s: float = 96.0, off: Vector2 = Vector2.ZERO, fast: bool = false) -> void:
 	var tn: Array = th.tn
-	draw_rect(r, Color(tn[0]))
+	if not fast:
+		draw_rect(r, Color(tn[0]))
+	elif th.dc != "field" and th.dc != "stitch" and th.dc != "neon" and th.dc != "circuit" and th.dc != "kroma":
+		return
 	var i0 = floori((r.position.x - off.x) / s)
 	var j0 = floori((r.position.y - off.y) / s)
 	var i1 = ceili((r.end.x - off.x) / s)
@@ -9752,10 +9838,11 @@ func _ground_area(th: Dictionary, r: Rect2, tm: float, s: float = 96.0, off: Vec
 			var tr = Rect2(off + Vector2(i * s, j * s), Vector2(s, s)).intersection(r)
 			if tr.size.x <= 0.0 or tr.size.y <= 0.0:
 				continue
-			draw_rect(tr, Color(tn[h % 4]))
+			if not fast:
+				draw_rect(tr, Color(tn[h % 4]))
 			match dc:
 				"field":
-					if i % 2 == 0:
+					if i % 2 == 0 and not fast:
 						draw_rect(tr, Color(1, 1, 1, 0.04))
 					if i % 8 == 0 and tr.position.x <= off.x + i * s + 1.0:
 						draw_rect(Rect2(tr.position.x, tr.position.y, 3, tr.size.y), Color(1, 1, 1, 0.55))
@@ -9815,7 +9902,8 @@ func _ground(vs: Vector2) -> void:
 	var th = TH()
 	var tm = Time.get_ticks_msec() * 0.001
 	var r = Rect2(c - half - Vector2(100, 100), half * 2.0 + Vector2(200, 200))
-	_ground_area(th, r, tm)
+	_ground_area(th, r, tm, 96.0, Vector2.ZERO, true)
+	gnode.queue_redraw()
 	var g = 190.0
 	for i in range(floori(r.position.x / g) - 1, ceili(r.end.x / g) + 1):
 		for j in range(floori(r.position.y / g) - 1, ceili(r.end.y / g) + 1):
@@ -10231,9 +10319,11 @@ func _eb_draw(b: Dictionary, th: Dictionary, tm: float) -> void:
 		draw_pr(b.p, (b.v as Vector2).normalized(), th, Color(th.a), false, false, tm)
 		return
 	var c = Color(th.a) if th.g != "base" else Color("#ff8a6a")
-	draw_circle(b.p, 8, Color(c, 0.28))
-	draw_circle(b.p, 4.5, c)
-	draw_circle(b.p, 2.0, Color(1, 1, 1, 0.8))
+	if eye_tex == null:
+		_mk_lod_tex()
+	draw_texture_rect(eye_tex, Rect2(b.p - Vector2(8, 8), Vector2(16, 16)), false, Color(c, 0.28))
+	draw_texture_rect(eye_tex, Rect2(b.p - Vector2(4.5, 4.5), Vector2(9, 9)), false, c)
+	draw_texture_rect(eye_tex, Rect2(b.p - Vector2(2, 2), Vector2(4, 4)), false, Color(1, 1, 1, 0.8))
 
 # ═════════ 로비: 테마 고르기 ═════════
 func _theme_scene(r: Rect2, th: Dictionary, tm: float, s: float, nen: int) -> void:
