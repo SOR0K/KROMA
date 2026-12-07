@@ -711,7 +711,9 @@ def em_shadow(p):
     p.line([(42, 50), (48, 52)], hx('#d0a0ff'), 3, ol=False); p.line([(58, 50), (52, 52)], hx('#d0a0ff'), 3, ol=False)
 def em_eng(p):
     p.line([(40, 64), (58, 42)], hx('#c8ccd6'), 5); p.arc(60, 40, 8, 200, 470, hx('#c8ccd6'), 4)
-for ch, col, em in [('eng', '#f0a030', em_eng), ('shadow', '#b06aff', em_shadow), ('guard', '#ff7a3a', em_guard), ('snipe', '#5fe0e6', em_snipe), ('runner', '#ffd25a', em_runner), ('miner', '#ff9a4a', em_miner), ('medic', '#8be28b', em_medic), ('pyro', '#ff7a3a', em_pyro)]:
+def em_grav(p):
+    p.circ(50, 52, 9, hx('#0a0618')); p.ring(50, 52, 12, hx('#c8a8ff'), 2.5)
+for ch, col, em in [('grav', '#8a5aff', em_grav), ('eng', '#f0a030', em_eng), ('shadow', '#b06aff', em_shadow), ('guard', '#ff7a3a', em_guard), ('snipe', '#5fe0e6', em_snipe), ('runner', '#ffd25a', em_runner), ('miner', '#ff9a4a', em_miner), ('medic', '#8be28b', em_medic), ('pyro', '#ff7a3a', em_pyro)]:
     D['r_' + ch] = (lambda c, e: (lambda p: robot_chip(p, hx(c), e)))(col, em)
 
 # ── 로봇 전용 코어 ──
@@ -842,6 +844,29 @@ def _(p):
         r = math.radians(k * 45)
         p.line([(50 + math.cos(r) * 26, 50 + math.sin(r) * 26), (50 + math.cos(r) * 34, 50 + math.sin(r) * 34)], hx('#6a6a78'), 6)
     p.poly([(54, 28), (40, 54), (50, 54), (44, 74), (62, 44), (52, 44)], hx('#ffd040'))
+
+# ── 중력술사 전용 코어 ──
+@ic('v_core')
+def _(p):
+    p.glow(50, 50, 36, hx('#8a5aff'), 130)
+    for k in range(3):
+        p.ring(50, 50, 30 - k * 7, hx('#c8a8ff') if k % 2 == 0 else hx('#8a5aff'), 2.5)
+    p.circ(50, 50, 12, hx('#05020c'))
+    p.ring(50, 50, 13, hx('#ffffff'), 2)
+@ic('v_lens')
+def _(p):
+    p.glow(50, 50, 34, hx('#8a5aff'), 110)
+    p.circ(50, 50, 26, hx('#b8a0ff')); p.circ(50, 50, 20, hx('#e8e0ff'), ol=False)
+    p.circ(44, 44, 6, WHITE, ol=False)
+    p.line([(30, 74), (20, 86)], hx('#5a4aa0'), 6)
+@ic('v_anchor')
+def _(p):
+    p.glow(50, 52, 34, hx('#8a5aff'), 100)
+    p.ring(50, 22, 7, hx('#9aa4c8'), 4)
+    p.line([(50, 29), (50, 80)], hx('#9aa4c8'), 6)
+    p.line([(36, 40), (64, 40)], hx('#9aa4c8'), 5)
+    p.arc(50, 62, 22, 20, 160, hx('#9aa4c8'), 6)
+    p.circ(50, 80, 5, hx('#8a5aff'))
 
 # 등급별 꾸밈: 뒤쪽 빛 · 윤곽 후광 · 반짝임 (신화는 자체 연출이 있어서 제외)
 TIER = {}
