@@ -480,7 +480,7 @@ func max_speed() -> float:
 	if uq("u_ooc") and T - float(P.get("lhit", -9.0)) >= 5.0:
 		s *= 1.1
 	if uq("u_p_valve") and P.ch == "pyro":
-		s *= 1.0 + 0.2 * float(P.get("pr", 0.0))
+		s *= 1.0 + 0.3 * float(P.get("pr", 0.0))
 	if float(P.get("rk_spd", 0.0)) > 0.0:
 		s *= 1.2
 	if P.ch == "pyro" and CA.has("p_spd") and float(P.get("pr", 0.0)) >= 0.5:
@@ -910,7 +910,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	if uq("u_randuin"):
 		x *= 0.85
 	if uq("u_p_valve") and float(P.get("oh", 0.0)) > 0.0:
-		x *= 0.8
+		x *= 0.7
 	if float(P.get("shd", 0.0)) > 0.0:
 		var ab = minf(float(P.shd), x)
 		P.shd = float(P.shd) - ab
@@ -1002,7 +1002,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 
 # ═════════ 마이너: 폭탄 돌 · 지진 ═════════
 func _rock_dmg() -> float:
-	return (40.0 + 6.0 * lvl) * mkmul() * (1.4 if uq("u_m_rock") else 1.0)
+	return (40.0 + 6.0 * lvl) * mkmul() * (1.8 if uq("u_m_rock") else 1.0)
 
 func _rock_boom(p: Vector2) -> void:
 	var r: float = 85.0 * area() * (1.2 if uq("u_m_rock") else 1.0)
@@ -1018,7 +1018,7 @@ func _rock_boom(p: Vector2) -> void:
 			var cp2: Vector2 = p + Vector2.from_angle(rng.randf() * TAU) * r * rng.randf_range(0.6, 1.0)
 			FX.append({"k": "rockboom", "p": cp2, "t": 0.45, "r": r * 0.5, "a": rng.randf() * TAU})
 			for q in near(cp2, r * 0.5):
-				hurt(q, _rock_dmg() * 0.4, "w")
+				hurt(q, _rock_dmg() * 0.6, "w")
 	magf = 1.0
 	cur_src = keep
 	_sfx("mine", -8.0, 0.4)
@@ -1106,7 +1106,14 @@ func _pyro_kit(dt: float, moving: bool) -> void:
 		P.oh = oh
 		P.pr = clampf(oh / maxf(0.1, float(P.get("oh_d", 3.0))), 0.0, 1.0)
 		return
-	if moving:
+	# 자동 조준: 사거리 안 가장 가까운 적 쪽으로 불을 뿜어 (멈춰 있어도)
+	var tg = nearest(P.p, _pyro_rng() + 10.0)
+	if tg != null:
+		var to_t: Vector2 = (tg.p as Vector2) - P.p
+		if to_t.length() > 1.0:
+			face_goal = to_t.normalized()
+			face = face.slerp(face_goal, minf(1.0, dt * 22.0)).normalized()
+			P.aim_t = 0.3
 		var fill: float = 10.0 * (0.6 if awk(1) else 1.0) * (0.7 if uq("u_p_tank") else 1.0)
 		pr = minf(1.0, pr + dt / fill)
 		P.fl_on = true
@@ -1339,7 +1346,7 @@ func _whirl() -> void:
 	_whirl_hit(r)
 	cur_src = keep_src
 	if uq("u_g_echo"):
-		heal(P.mh * 0.04)
+		heal(P.mh * 0.06)
 		P.echo_t = T + 1.0
 		P.echo_r = r
 
@@ -1856,11 +1863,11 @@ func _weapons(dt: float) -> void:
 						var bm: float = 0.125 if (e.t == "boss" or e.get("fin", false)) else (0.25 if e.t == "elite" else 1.0)
 						var pmh: float = float(e.mh) * medic_pct(L) * bm
 						if P.ch == "medic":
-							_onhit(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) * (2.0 if beat else 1.0))
+							_onhit(e, (35.0 + 11.0 * L) * dm * (1.4 if awk(2) else 1.0) * (2.0 if beat else 1.0))
 							if float(e.hp) > 0.0:
 								hurt(e, pmh * (2.0 if beat else 1.0))
 						else:
-							hurt(e, (22.0 + 7.0 * L) * dm * (1.4 if awk(2) else 1.0) + pmh)
+							hurt(e, (35.0 + 11.0 * L) * dm * (1.4 if awk(2) else 1.0) + pmh)
 						if awk(2):
 							e.slow = maxf(e.slow, 1.0)
 					heal(2.0 + L)
@@ -2084,7 +2091,7 @@ func _passives(dt: float) -> void:
 		FX.append({"k": "whirl", "p": P.p, "t": 0.4, "r": float(P.echo_r) * 0.85})
 		var keep_e = cur_src
 		cur_src = "whirl"
-		_whirl_hit(float(P.echo_r) * 0.85, 0.6)
+		_whirl_hit(float(P.echo_r) * 0.85, 1.0)
 		cur_src = keep_e
 	if P.ch == "miner":
 		_miner_kit(dt, moving)
@@ -3170,12 +3177,6 @@ func _auto_dir() -> Vector2:
 		var ne = nearest(P.p, 320.0)
 		if ne != null and (ne.p as Vector2).distance_to(P.p) > 50.0:
 			return (((ne.p as Vector2) - P.p).normalized() * 0.05 + rep * 0.6).normalized()
-	if P.ch == "pyro" and P.hp > P.mh * 0.35 and float(P.get("oh", 0.0)) <= 0.0:
-		# 파이롯: 적 쪽으로 비스듬히 달리며 불길을 들이대요
-		var ne2 = nearest(P.p, 420.0)
-		if ne2 != null:
-			var to2: Vector2 = ((ne2.p as Vector2) - P.p).normalized()
-			return (to2 + to2.orthogonal() * 0.35 + rep * 0.4).normalized()
 	if P.ch == "snipe" and rep.length() < 0.008:
 		return Vector2.ZERO
 	if tgt != null and tgt.k == "mine" and (tgt.p as Vector2).distance_to(P.p) < 30.0 and rep.length() < 0.02:
@@ -9177,7 +9178,7 @@ func _src_desc(k: String) -> String:
 		"mineb": return "마이너 패시브 · 광맥 폭발"
 		"rock": return "마이너 패시브 · 폭탄 돌 폭발"
 		"static": return "정전기 발전기 · 질주 최대일 때 번개"
-		"flame": return "파이롯 기본 공격 · 움직이는 동안 뿜는 불길"
+		"flame": return "파이롯 기본 공격 · 가까운 적에게 자동으로 뿜는 불길"
 		"ovh": return "파이롯 패시브 · 압력이 가득 차면 폭발"
 		"quake": return "마이너 패시브 · 지진 (둔화 · 방어 저하)"
 	if D.WEAPONS.has(k):
@@ -9409,7 +9410,7 @@ func main_atk() -> Array:
 	match w:
 		"missile": return ["유도탄", (14.0 + 5.0 * L) * dmg_ad(), (aspd_mul() * 2.3) / ((1.2 - 0.1 * L) * cd_mul()) * (2 + L / 2)]
 		"pick": return ["곡괭이 파편", (7.0 + 3.0 * L) * mkmul(), 1.0 / ((0.9 - 0.06 * L) * cd_mul())]
-		"pulse": return ["빛의 고동", (22.0 + 7.0 * L) * dmg_ap(), 1.0 / ((1.3 - 0.1 * L) * cd_mul())]
+		"pulse": return ["빛의 고동", (35.0 + 11.0 * L) * dmg_ap(), 1.0 / ((1.3 - 0.1 * L) * cd_mul())]
 	return ["공격", 0.0, 0.0]
 
 func _core_stats() -> Array:
