@@ -1275,3 +1275,177 @@ func draw_e2(sw := 0, evo := false) -> void:
 	cv.draw_circle(Vector2(8.4, -2.4), 2.0, Color("#ff3a4a"))
 	cv.draw_circle(Vector2(8.4, -2.4), 0.8, Color(1, 1, 1, 0.95))
 	cv.draw_line(Vector2(9.4, -5.5), Vector2(6.2, 5.2), K, 1.1)
+
+# ═════════ 중력술사 전설 (후보) ═════════
+func star5(c: Vector2, r: float, col: Color, rot := 0.0) -> void:
+	var p = PackedVector2Array()
+	for i in 10:
+		p.append(c + Vector2.from_angle(rot + i * PI / 5.0 - PI / 2.0) * (r if i % 2 == 0 else r * 0.45))
+	cv.draw_colored_polygon(p, col)
+
+# A 별자리 마법사: 별이 박힌 남색 로브 · 별 모자 · 은하 구슬 지팡이 · 주위 별자리 선
+func draw_g1(sw := 0, evo := false) -> void:
+	var NV = Color("#1a1e4a"); var NV2 = Color("#2a3070"); var GD = Color("#ffd86a"); var SB = Color("#9ad0ff")
+	var K = Color("#0c0a14")
+	var bob = sin(t * 2.5) * 1.2
+	cv.draw_colored_polygon(ell(Vector2(-2, 9), 14, 5), Color(0, 0, 0, 0.3))
+	cv.draw_colored_polygon(ell(Vector2(-2, bob), 22, 19), Color(SB, 0.08))
+	# 별자리 선 (몸 주위를 천천히 돎)
+	var cs = PackedVector2Array()
+	for i in 6:
+		cs.append(Vector2.from_angle(t * 0.4 + i * 1.05) * (19.0 + (i % 2) * 5.0) + Vector2(-2, bob))
+	cv.draw_polyline(cs, Color(SB, 0.45), 0.8, true)
+	for q in cs:
+		star5(q, 1.8, Color(1, 1, 1, 0.9), t)
+	if evo:
+		for i in 8:
+			var a = t * 0.8 + i * TAU / 8.0
+			star5(Vector2(-2, bob) + Vector2.from_angle(a) * 27.0, 2.4, GD, -t * 2.0)
+	# 로브 (뒤로 펼쳐진 자락)
+	var rb = PackedVector2Array([Vector2(8, 0), Vector2(2, -11), Vector2(-9, -15), Vector2(-16, -9), Vector2(-13, 0), Vector2(-16, 9), Vector2(-9, 15), Vector2(2, 11)])
+	for i in rb.size():
+		rb[i] += Vector2(0, bob)
+	shade(rb, NV, Color(0.6, 0.7, 1.0, 0.7))
+	for sp in [Vector2(-8, -9), Vector2(-12, 4), Vector2(-4, 9), Vector2(-3, -4), Vector2(-10, -2)]:
+		star5(sp + Vector2(0, bob), 1.4, Color(GD, 0.9), t * 0.5)
+	cv.draw_polyline(PackedVector2Array([rb[1], rb[2], rb[3]]), GD, 1.2, true)
+	cv.draw_polyline(PackedVector2Array([rb[7], rb[6], rb[5]]), GD, 1.2, true)
+	# 지팡이 + 은하 구슬
+	var wa = lerpf(0.9, -0.2, maxf(0.0, sl))
+	var wb = Vector2(3, 11 + bob)
+	var wd = Vector2.from_angle(wa)
+	cv.draw_line(wb - wd * 6.0, wb + wd * 14.0, K, 3.6)
+	cv.draw_line(wb - wd * 6.0, wb + wd * 14.0, Color("#c8a070"), 2.2)
+	var orb = wb + wd * 17.0
+	cv.draw_circle(orb, 6.5, Color(SB, 0.25))
+	cv.draw_circle(orb, 4.4, Color("#140a30"))
+	for k in 3:
+		cv.draw_arc(orb, 1.5 + k * 1.1, t * 4.0 + k, t * 4.0 + k + 2.6, 8, [Color("#ff8ae0"), SB, Color.WHITE][k], 0.9, true)
+	cv.draw_arc(orb, 4.4, 0, TAU, 14, GD, 1.0, true)
+	# 별 모자 (위에서 본 넓은 챙 + 뒤로 꺾인 끝)
+	var tip = Vector2(-15, -4 + bob + sin(t * 3.0))
+	var tp = PackedVector2Array([Vector2(-2, -5 + bob), tip, Vector2(-2, 5 + bob)])
+	cv.draw_colored_polygon(tp, NV)
+	outl(tp, K, 1.2)
+	var hb = ell(Vector2(0, bob), 9.5, 9.0, 0.0, 24)
+	shade(hb, NV2, Color(0.7, 0.8, 1.0, 0.8))
+	cv.draw_arc(Vector2(0, bob), 7.5, 0, TAU, 20, GD, 1.1, true)
+	cv.draw_colored_polygon(ell(Vector2(-1, bob), 5.0, 4.8), NV)
+	cv.draw_arc(Vector2(-1, bob), 5.0, 0, TAU, 16, K, 1.0, true)
+	star5(tip, 2.8, GD, t)
+	star5(Vector2(-1, bob), 2.4, GD, t * 0.7)
+	var gl = 0.7 + 0.3 * sin(t * 5.0)
+	cv.draw_circle(Vector2(7, -2 + bob), 1.3, Color(SB, gl))
+	cv.draw_circle(Vector2(7, 2 + bob), 1.3, Color(SB, gl))
+
+# B 공허 사신: 찢어진 검은 두건 망토 · 해골 가면 · 큰 낫 · 발밑 공허 눈
+func draw_g2(sw := 0, evo := false) -> void:
+	var BK = Color("#141018"); var BK2 = Color("#221a2c"); var VR = Color("#c03aff"); var BN = Color("#e8e4f0")
+	var K = Color("#0c0a14")
+	var bob = sin(t * 2.0) * 1.4
+	cv.draw_colored_polygon(ell(Vector2(-2, 9), 15, 5), Color(0, 0, 0, 0.35))
+	cv.draw_colored_polygon(ell(Vector2(-2, bob), 22, 19), Color(VR, 0.10))
+	if evo:
+		for k in 3:
+			var a = t * 1.4 + k * TAU / 3.0
+			var sp = Vector2(-2, bob) + Vector2.from_angle(a) * 25.0
+			cv.draw_circle(sp, 5.0, Color(VR, 0.2))
+			poly(ell(sp, 3.2, 3.6), BN, K, 1.0)
+			cv.draw_circle(sp + Vector2(1, -1), 0.8, VR)
+			cv.draw_circle(sp + Vector2(1, 1), 0.8, VR)
+	# 찢어진 망토 자락 (연기처럼 흩어짐)
+	var cl = PackedVector2Array([Vector2(7, 0), Vector2(2, -11)])
+	for i in 7:
+		var y = -11.0 + i * 22.0 / 6.0
+		var x = -14.0 - (5.0 if i % 2 == 0 else 0.0) - sin(t * 5.0 + i) * 2.0
+		cl.append(Vector2(x, y * 1.15))
+	cl.append(Vector2(2, 11))
+	for i in cl.size():
+		cl[i] += Vector2(0, bob)
+	shade(cl, BK, Color(VR, 0.6))
+	for k in 4:
+		var q = fmod(t * 0.8 + k * 0.25, 1.0)
+		cv.draw_circle(Vector2(-16 - q * 10.0, (k - 1.5) * 6.0 + bob), 2.5 * (1.0 - q) + 0.5, Color(BK2, 0.7 * (1.0 - q)))
+	# 큰 낫 (평타 때 휘두름)
+	var wa = lerpf(1.4, -0.6, maxf(0.0, sl))
+	var wb = Vector2(2, 12 + bob)
+	var wd = Vector2.from_angle(wa)
+	cv.draw_line(wb - wd * 8.0, wb + wd * 16.0, K, 3.4)
+	cv.draw_line(wb - wd * 8.0, wb + wd * 16.0, Color("#4a3a5a"), 2.0)
+	var head = wb + wd * 16.0
+	var bl = PackedVector2Array()
+	for i in 9:
+		var a = wa - PI / 2.0 - 0.2 + i * 0.22
+		bl.append(head + Vector2.from_angle(a) * (12.0 - i * 0.3))
+	for i in range(8, -1, -1):
+		var a = wa - PI / 2.0 - 0.2 + i * 0.22
+		bl.append(head + Vector2.from_angle(a) * (8.0 + i * 0.4) + wd * 1.5)
+	cv.draw_colored_polygon(bl, Color("#d8d0e8"))
+	outl(bl, K, 1.0)
+	cv.draw_polyline(bl.slice(0, 9), Color(VR, 0.9), 1.0, true)
+	# 두건 + 해골 가면 + 보라 눈
+	var hd = PackedVector2Array([Vector2(9, 0), Vector2(5, -7), Vector2(-4, -8), Vector2(-9, -3), Vector2(-10, 0), Vector2(-9, 3), Vector2(-4, 8), Vector2(5, 7)])
+	for i in hd.size():
+		hd[i] += Vector2(0, bob)
+	shade(hd, BK2, Color(VR, 0.5))
+	poly(ell(Vector2(5.5, bob), 4.2, 4.6), BN, K, 1.0)
+	var gl = 0.7 + 0.3 * sin(t * 6.0)
+	cv.draw_circle(Vector2(6.5, -1.6 + bob), 1.2, Color(VR, gl))
+	cv.draw_circle(Vector2(6.5, 1.6 + bob), 1.2, Color(VR, gl))
+	cv.draw_circle(Vector2(6.5, bob), 5.5, Color(VR, 0.12 * gl))
+
+# C 시간의 시계공: 금빛 시계 후광 · 톱니 망토 · 모래시계 · 시곗바늘 지팡이
+func draw_g3(sw := 0, evo := false) -> void:
+	var BR = Color("#c8913a"); var GD = Color("#ffd86a"); var TL = Color("#2a8a8a"); var CR = Color("#f4ecd8")
+	var K = Color("#0c0a14")
+	var bob = sin(t * 2.5) * 1.0
+	cv.draw_colored_polygon(ell(Vector2(-2, 9), 14, 5), Color(0, 0, 0, 0.3))
+	# 등 뒤 시계판 후광 (바늘이 돎)
+	var hc = Vector2(-6, bob)
+	cv.draw_circle(hc, 17.0, Color(GD, 0.12))
+	cv.draw_arc(hc, 16.0, 0, TAU, 40, Color(GD, 0.8), 1.4, true)
+	for i in 12:
+		var a = i * TAU / 12.0
+		cv.draw_line(hc + Vector2.from_angle(a) * 13.5, hc + Vector2.from_angle(a) * (15.5 if i % 3 else 12.0), Color(GD, 0.8), 1.0)
+	cv.draw_line(hc, hc + Vector2.from_angle(t * 2.0) * 12.0, Color(GD, 0.9), 1.2)
+	cv.draw_line(hc, hc + Vector2.from_angle(t * 0.25) * 8.0, Color(GD, 0.9), 1.8)
+	if evo:
+		cv.draw_arc(hc, 22.0, 0, TAU, 48, Color(TL, 0.8), 1.2, true)
+		for i in 4:
+			var gp = hc + Vector2.from_angle(-t * 0.8 + i * PI / 2.0) * 22.0
+			for k in 8:
+				cv.draw_line(gp, gp + Vector2.from_angle(k * PI / 4.0 + t * 3.0) * 3.6, BR, 1.6)
+			cv.draw_circle(gp, 2.4, BR)
+			cv.draw_circle(gp, 1.0, K)
+	# 톱니 망토 (청록 + 금 톱니 테)
+	var cl = PackedVector2Array([Vector2(8, 0), Vector2(2, -11), Vector2(-8, -13), Vector2(-13, -6), Vector2(-13, 6), Vector2(-8, 13), Vector2(2, 11)])
+	for i in cl.size():
+		cl[i] += Vector2(0, bob)
+	shade(cl, TL, Color(0.6, 1.0, 0.95, 0.7))
+	for i in 5:
+		var gp = Vector2(-11 + i * 0.0, -8 + i * 4.0 + bob)
+		cv.draw_circle(gp, 1.4, GD)
+	# 모래시계 (허리)
+	var hg = Vector2(-2, -9 + bob)
+	cv.draw_colored_polygon(PackedVector2Array([hg + Vector2(-3, -3), hg + Vector2(3, -3), hg + Vector2(0, 0)]), Color("#e8d090"))
+	cv.draw_colored_polygon(PackedVector2Array([hg + Vector2(-3, 3), hg + Vector2(3, 3), hg + Vector2(0, 0)]), Color("#e8d090", 0.5))
+	outl(PackedVector2Array([hg + Vector2(-3, -3), hg + Vector2(3, -3), hg + Vector2(-3, 3), hg + Vector2(3, 3)]), BR, 1.0)
+	# 시곗바늘 지팡이
+	var wa = lerpf(0.9, -0.2, maxf(0.0, sl))
+	var wb = Vector2(3, 11 + bob)
+	var wd = Vector2.from_angle(wa)
+	var wo = wd.orthogonal()
+	cv.draw_line(wb - wd * 5.0, wb + wd * 12.0, K, 3.4)
+	cv.draw_line(wb - wd * 5.0, wb + wd * 12.0, BR, 2.0)
+	cv.draw_colored_polygon(PackedVector2Array([wb + wd * 12.0 - wo * 3.0, wb + wd * 20.0, wb + wd * 12.0 + wo * 3.0, wb + wd * 10.0]), GD)
+	outl(PackedVector2Array([wb + wd * 12.0 - wo * 3.0, wb + wd * 20.0, wb + wd * 12.0 + wo * 3.0, wb + wd * 10.0]), K, 0.8)
+	# 머리: 크림색 가면 + 외알 안경 + 금 관
+	var hd = ell(Vector2(1, bob), 7.5, 7.0)
+	shade(hd, CR, Color(1, 1, 1, 0.9))
+	for i in 5:
+		var a = PI * 0.6 + i * 0.2
+		cv.draw_line(Vector2(1, bob) + Vector2.from_angle(a) * 7.0, Vector2(1, bob) + Vector2.from_angle(a) * 9.5, GD, 1.6)
+		cv.draw_line(Vector2(1, bob) + Vector2.from_angle(-a) * 7.0, Vector2(1, bob) + Vector2.from_angle(-a) * 9.5, GD, 1.6)
+	cv.draw_arc(Vector2(5.5, -2 + bob), 2.4, 0, TAU, 12, GD, 1.2, true)
+	cv.draw_circle(Vector2(5.5, -2 + bob), 1.4, Color(TL, 0.9))
+	cv.draw_circle(Vector2(5.5, 2.2 + bob), 1.0, K)
