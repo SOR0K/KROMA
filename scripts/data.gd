@@ -397,17 +397,17 @@ const MAS_SKIN := {
 
 # 전설 스킨 (로봇 한 대 전용 · 상점에서만 · 세트 · 상자 없음)
 const LEG_SKIN := {
-	"lg_yone": {"g": "leg", "lid": "lg_yone", "only": "guard", "n": "종결의 검사", "c": "#2a2140", "a": "#9ac8ff", "pj": "holy", "pc": ["#ffffff", "#6ab8ff"], "d": "하오리 낭인과 뒤따르는 푸른 영혼 · 붉은 칼 베기 · 영혼 베기 · 회전하는 영혼 칼"},
+	"lg_yone": {"g": "leg", "lid": "lg_yone", "only": "guard", "n": "종결의 검사", "c": "#2a2140", "a": "#9ac8ff", "pj": "spirit", "pc": ["#ffffff", "#6ab8ff"], "d": "하오리 낭인과 뒤따르는 푸른 영혼 · 붉은 칼 베기 · 영혼 베기 · 회전하는 영혼 칼"},
 	"lg_blade": {"g": "leg", "lid": "lg_blade", "only": "snipe", "n": "스나이퍼의 검술", "c": "#2fb8c4", "a": "#dffcff", "pj": "tsword", "pc": ["#eafcff", "#5fe0e6"], "d": "등 뒤에 뜬 검 세 자루 · 날아가는 검 · 진화하면 여섯 자루가 공전"},
 	"lg_stealth": {"g": "leg", "lid": "lg_stealth", "only": "runner", "n": "미사일 II", "c": "#3a414c", "a": "#ffd25a", "pj": "rmis", "pc": ["#e8ecf0", "#ff5a4a"], "d": "B-2 스텔스 폭격기 · 연기 꼬리 미사일 · 질주 최대 애프터버너 · 진화 호위 드론"},
-	"lg_mine": {"g": "leg", "lid": "lg_mine", "only": "miner", "n": "마인 마이너", "c": "#8a1a24", "a": "#ffd040", "pj": "", "pc": ["#3a342e", "#ffd25a"], "d": "붉은 망토 · 룬 갑옷 · 뿔 달린 금 투구의 드워프 광부 · 다이너마이트 · 진화하면 금 광차"},
-	"lg_rain": {"g": "leg", "lid": "lg_rain", "only": "medic", "n": "천상의 자연", "c": "#3a7a4a", "a": "#9ae8ff", "pj": "", "pc": ["#e0fbff", "#7ad8ea"], "d": "잎 망토 숲의 도사 · 따라다니는 비구름 · 물결 고동 · 진화하면 물의 용"},
+	"lg_mine": {"g": "leg", "lid": "lg_mine", "only": "miner", "n": "마인 마이너", "c": "#8a1a24", "a": "#ffd040", "pj": "nugget", "pc": ["#3a342e", "#ffd25a"], "d": "붉은 망토 · 룬 갑옷 · 뿔 달린 금 투구의 드워프 광부 · 다이너마이트 · 진화하면 금 광차"},
+	"lg_rain": {"g": "leg", "lid": "lg_rain", "only": "medic", "n": "천상의 자연", "c": "#3a7a4a", "a": "#9ae8ff", "pj": "rain", "pc": ["#e0fbff", "#7ad8ea"], "d": "잎 망토 숲의 도사 · 따라다니는 비구름 · 물결 고동 · 진화하면 물의 용"},
 	"lg_lava": {"g": "leg", "lid": "lg_lava", "only": "guard", "n": "용암 거신", "c": "#3a2a24", "a": "#ff6a1f", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "용암 균열 바위 몸 · 불타는 도끼 · 흑요석 톱날 회전 칼날"},
-	"lg_moon": {"g": "leg", "lid": "lg_moon", "only": "snipe", "n": "달빛 사냥꾼", "c": "#8a9ad8", "a": "#dfe8ff", "pj": "arrow", "pc": ["#ffffff", "#dfe8ff"], "d": "장궁을 든 사냥꾼 · 달빛 화살 · 집중 최대 보름달 · 진화 달빛 늑대"},
+	"lg_moon": {"g": "leg", "lid": "lg_moon", "only": "snipe", "n": "달빛 사냥꾼", "c": "#8a9ad8", "a": "#dfe8ff", "pj": "moon", "pc": ["#ffffff", "#dfe8ff"], "d": "장궁을 든 사냥꾼 · 달빛 화살 · 집중 최대 보름달 · 진화 달빛 늑대"},
 	"lg_bolt": {"g": "leg", "lid": "lg_bolt", "only": "runner", "n": "번개 질주자", "c": "#3a8ad8", "a": "#9ae0ff", "pj": "bolt", "pc": ["#ffffff", "#5ac8ff"], "d": "푸른 번개 전투기 · 움직일 때만 잔상 · 연쇄 번개 · 진화 번개새"},
-	"lg_gem": {"g": "leg", "lid": "lg_gem", "only": "miner", "n": "보석 드릴러", "c": "#6a4a9a", "a": "#ff4a8a", "pj": "", "pc": ["#5af0ff", "#ff4a8a"], "d": "흑요석 몸에 박힌 보석 · 금 쌍 드릴 · 보석 폭탄 · 진화 보석 고리"},
+	"lg_gem": {"g": "leg", "lid": "lg_gem", "only": "miner", "n": "보석 드릴러", "c": "#6a4a9a", "a": "#ff4a8a", "pj": "gemshard", "pc": ["#5af0ff", "#ff4a8a"], "d": "흑요석 몸에 박힌 보석 · 금 쌍 드릴 · 보석 폭탄 · 진화 보석 고리"},
 	"lg_dragon": {"g": "leg", "lid": "lg_dragon", "only": "pyro", "n": "용의 숨결", "c": "#3a2a30", "a": "#ff5a2a", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "뿔 투구 기사 · 용머리 화염방사기 · 과열하면 푸른 용의 포효 · 진화 불꽃 날개"},
-	"lg_alch": {"g": "leg", "lid": "lg_alch", "only": "pyro", "n": "푸른 불꽃 연금술사", "c": "#24304a", "a": "#5ac8ff", "pj": "", "pc": ["#dff6ff", "#3a8aff"], "d": "두건 망토 · 플라스크 세 개 · 문양이 섞인 불길 · 과열 마법진 · 진화 떠도는 플라스크"},
+	"lg_alch": {"g": "leg", "lid": "lg_alch", "only": "pyro", "n": "푸른 불꽃 연금술사", "c": "#24304a", "a": "#5ac8ff", "pj": "rune", "pc": ["#dff6ff", "#3a8aff"], "d": "두건 망토 · 플라스크 세 개 · 문양이 섞인 불길 · 과열 마법진 · 진화 떠도는 플라스크"},
 	"lg_petal": {"g": "leg", "lid": "lg_petal", "only": "medic", "n": "벚꽃 무녀", "c": "#ffd0e0", "a": "#ff8ab0", "pj": "petal", "pc": ["#ffd0d8", "#ff6fa0"], "d": "긴 소매 · 붉은 하카마 · 벚꽃 가지 지팡이 · 꽃잎 폭풍 · 진화 벚꽃나무 기운"},
 }
 

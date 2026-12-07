@@ -5605,6 +5605,46 @@ func _skd_draw(f: Dictionary) -> void:
 					pts.append(p + Vector2.from_angle(ang + (0.4 if k % 2 == 0 else -0.4)) * r * (0.6 + 0.6 * k) * (0.5 + q))
 				draw_polyline(pts, Color(c2, al), 2.0)
 			draw_circle(p, r * 0.6 * al, Color(c, al * 0.8))
+		"spirit":
+			for k in 2:
+				var sa2: float = f.a + k * PI / 2.0 + 0.4
+				var d1: Vector2 = Vector2.from_angle(sa2) * r * (1.6 + q * 0.8)
+				draw_line(p - d1, p + d1, Color("#ff4a5a" if k == 0 else "#7ac8ff", al), 4.0 * al + 1.0)
+				draw_line(p - d1 * 0.8, p + d1 * 0.8, Color(1, 1, 1, al), 1.4)
+			draw_circle(p + Vector2(0, -q * 30.0), r * 0.5 * al + 1.0, Color(0.6, 0.8, 1.0, al * 0.5))
+		"moon":
+			draw_arc(p, r * (0.8 + q), f.a, f.a + PI * 1.3, 18, Color(0.85, 0.9, 1.0, al), 3.0, true)
+			for i in 5:
+				draw_circle(p + Vector2.from_angle(f.a + i * TAU / 5.0) * r * 1.8 * q, 1.6, Color(1, 1, 1, al))
+		"nugget", "gemshard":
+			var cols: Array = [Color("#ffd040"), Color("#fff4c0")] if f.s == "nugget" else [Color("#ff3a7a"), Color("#3ad8ff"), Color("#5aff9a")]
+			for i in 7:
+				var ang: float = f.a + i * TAU / 7.0
+				var sp: Vector2 = p + Vector2.from_angle(ang) * r * 1.8 * q + Vector2(0, q * q * 24.0)
+				var d0: Vector2 = Vector2.from_angle(ang + q * 6.0)
+				draw_colored_polygon(PackedVector2Array([sp + d0 * 4.0, sp + d0.orthogonal() * 3.0, sp - d0 * 3.0, sp - d0.orthogonal() * 3.0]), Color(cols[i % cols.size()], al))
+			for i in 3:
+				var sp2: Vector2 = p + Vector2.from_angle(f.a * 2.0 + i * 2.1) * r * (0.6 + q)
+				draw_line(sp2 - Vector2(4, 0) * al, sp2 + Vector2(4, 0) * al, Color(1, 1, 1, al), 1.2)
+				draw_line(sp2 - Vector2(0, 4) * al, sp2 + Vector2(0, 4) * al, Color(1, 1, 1, al), 1.2)
+		"rain":
+			for k in 3:
+				draw_arc(p, r * (0.5 + q * 1.6) * (1.0 - k * 0.25), 0, TAU, 24, Color(0.6, 0.88, 1.0, al * (0.8 - k * 0.2)), 2.0, true)
+			for i in 5:
+				draw_colored_polygon(_rot_ell(p + Vector2.from_angle(f.a + i * TAU / 5.0) * r * 1.6 * q, 3.5, 1.6, f.a + i * TAU / 5.0), Color(0.4, 0.8, 0.5, al))
+		"rune":
+			var rr2: float = r * (1.0 + q * 0.8)
+			draw_arc(p, rr2, 0, TAU, 28, Color(0.5, 0.8, 1.0, al), 2.0, true)
+			var tri = PackedVector2Array()
+			for j in 4:
+				tri.append(p + Vector2.from_angle(f.a + q * 2.0 + j * TAU / 3.0) * rr2 * 0.9)
+			draw_polyline(tri, Color(0.7, 0.9, 1.0, al), 1.6)
+			draw_circle(p, r * 0.4 * al + 1.0, Color(0.4, 0.6, 1.0, al * 0.6))
+		"rmis":
+			draw_circle(p, r * (0.6 + 1.2 * q), Color(1.0, 0.6, 0.2, al * 0.5))
+			draw_circle(p, r * (0.4 + 0.6 * q), Color(1.0, 0.95, 0.7, al * 0.7))
+			for i in 6:
+				draw_circle(p + Vector2.from_angle(f.a + i * TAU / 6.0) * r * 1.6 * q + Vector2(0, -q * 14.0), 3.0 + 4.0 * q, Color(0.5, 0.5, 0.55, al * 0.45))
 		"holy":
 			draw_rect(Rect2(p.x - r * 0.35 * al, p.y - 120.0 * q, r * 0.7 * al, 120.0 * q + 4.0), Color(c2, 0.45 * al))
 			draw_line(p + Vector2(0, -r * 1.4), p + Vector2(0, r * 1.4), Color(c, al), 3.0)
@@ -5919,7 +5959,7 @@ func bot_art(p: Vector2, k: String, fa: float, s: float, col: Color, star: int =
 
 # 전설 스킨: 몸 전체를 새로 그려요 (평타 · 스킬 · 진화 자세 포함)
 func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bool) -> void:
-	draw_set_transform_matrix(bx * Transform2D(fa, Vector2(s, s) * 0.73, 0.0, p))
+	draw_set_transform_matrix(bx * Transform2D(fa, Vector2(s, s) * (0.9 if k == "snipe" else 0.73), 0.0, p))
 	var now = Time.get_ticks_msec()
 	LA.t = now * 0.001
 	var sw = 0
@@ -6337,6 +6377,8 @@ func _world(vs: Vector2) -> void:
 						draw_arc(f.p, f.r * (1.05 + k * 0.12) * (0.7 + 0.3 * pr), f.a - 0.9, f.a + 0.9, 20, Color(0.85, 0.92, 1.0, 0.55 * q - k * 0.15), 9.0 - k * 4.0, true)
 				var sk: Dictionary = SKN()
 				var sc: Color = Color(sk.a) if not sk.is_empty() else Color(0.75, 0.88, 1.0)
+				if skin_id == "lg_yone":
+					sc = Color("#ff4a5a")
 				var a0: float = f.a - 1.15
 				var a1: float = a0 + 2.3 * minf(1.0, pr * 1.6)
 				var rr: float = f.r * 0.78
@@ -6345,7 +6387,14 @@ func _world(vs: Vector2) -> void:
 				draw_arc(f.p, rr + 4.0, a0, a1, 18, Color(1, 1, 1, 0.6 * q), 2.0, true)
 				var tip: Vector2 = f.p + Vector2.from_angle(a1) * rr
 				draw_set_transform_matrix(bx * Transform2D(a1, Vector2.ONE * 1.7, 0.0, f.p + Vector2.from_angle(a1) * rr * 0.55))
-				_blade_art(skin_id, T, minf(1.0, q * 3.0))
+				if skin_id == "lg_yone" or skin_id == "lg_lava":
+					LA.t = T
+					if skin_id == "lg_yone":
+						LA.katana(Vector2(-14, 0), 0.0, 30.0, Color("#ff4a5a"))
+					else:
+						LA.axe(Vector2(-12, 0), 0.0, 26.0, 1.0)
+				else:
+					_blade_art(skin_id, T, minf(1.0, q * 3.0))
 				draw_set_transform_matrix(bx)
 				draw_circle(tip, 4.0 * q, Color(1, 1, 1, 0.7 * q))
 			"flame":
@@ -8701,7 +8750,9 @@ func draw_pr(X: Vector2, v: Vector2, s: Dictionary, col: Color, big: bool, mine:
 				for q in pts:
 					o.append(X + (q as Vector2).rotated(sa))
 				return o
-			draw_colored_polygon(Q.call([Vector2(13, 0), Vector2(0, -2.6), Vector2(-6, 0), Vector2(0, 2.6)]), a)
+			draw_circle(X, 9.0, Color(b, 0.18))
+			draw_colored_polygon(Q.call([Vector2(17, 0), Vector2(12, -2.6), Vector2(-6, -2.2), Vector2(-6, 2.2), Vector2(12, 2.6)]), a)
+			draw_line(X + Vector2(-5, 0).rotated(sa), X + Vector2(16, 0).rotated(sa), Color(1, 1, 1, 0.8), 0.8)
 			draw_colored_polygon(Q.call([Vector2(-6, -4), Vector2(-4, -4), Vector2(-4, 4), Vector2(-6, 4)]), b)
 			draw_line(X + Vector2(-6, 0).rotated(sa), X + Vector2(-12, 0).rotated(sa), Color("#1a3040"), 2.4)
 		"rmis":
@@ -8713,6 +8764,28 @@ func draw_pr(X: Vector2, v: Vector2, s: Dictionary, col: Color, big: bool, mine:
 			draw_colored_polygon(R.call([Vector2(9, 0), Vector2(4, -2.4), Vector2(4, 2.4)]), b)
 			draw_colored_polygon(R.call([Vector2(-8, -2.4), Vector2(-11, -5.5), Vector2(-5, -2.4)]), Color("#9aa0a8"))
 			draw_colored_polygon(R.call([Vector2(-8, 2.4), Vector2(-11, 5.5), Vector2(-5, 2.4)]), Color("#9aa0a8"))
+		"moon":
+			for i in 5:
+				draw_circle(X - v * (8.0 + i * 7.0), 3.4 - i * 0.55, Color(0.75, 0.85, 1.0, 0.4 - i * 0.07))
+			draw_line(X - v * 22.0, X + v * 4.0, Color("#dfe8ff"), 2.2)
+			draw_colored_polygon(R.call([Vector2(12, 0), Vector2(3, -4.5), Vector2(5, 0), Vector2(3, 4.5)]), Color.WHITE)
+			draw_colored_polygon(R.call([Vector2(-16, 0), Vector2(-22, -5), Vector2(-19, 0), Vector2(-22, 5)]), Color("#9ab0ff"))
+			draw_arc(X - v * 4.0, 7.0, an + 1.2, an + 5.1, 12, Color(0.85, 0.9, 1.0, 0.55), 2.0, true)
+		"nugget":
+			for i in 3:
+				draw_circle(X - v * (6.0 + i * 5.0), 1.8 - i * 0.4, Color(1.0, 0.8, 0.3, 0.6 - i * 0.18))
+			var gk = R.call([Vector2(5, -1), Vector2(1, -4.5), Vector2(-4, -3), Vector2(-5, 2), Vector2(0, 4.5), Vector2(4.5, 3)])
+			draw_colored_polygon(gk, Color("#e8b020"))
+			draw_polyline(gk + PackedVector2Array([gk[0]]), Color("#6a4a10"), 1.0)
+			draw_circle(X + Vector2(-1, -1.5).rotated(an), 1.4, Color("#fff4c0"))
+		"gemshard":
+			var hue: Array = [Color("#ff3a7a"), Color("#3ad8ff"), Color("#5aff9a"), Color("#c87aff")]
+			var gc: Color = hue[int(absf(X.x * 0.37 + X.y * 0.11)) % 4]
+			draw_line(X - v * 16.0, X, Color(gc, 0.35), 3.0)
+			var gs = R.call([Vector2(7, 0), Vector2(0, -3.5), Vector2(-5, 0), Vector2(0, 3.5)])
+			draw_colored_polygon(gs, gc)
+			draw_colored_polygon(R.call([Vector2(7, 0), Vector2(0, -3.5), Vector2(0, 0)]), Color(1, 1, 1, 0.55))
+			draw_circle(X + Vector2(sin(tm * 30.0) * 4.0, cos(tm * 23.0) * 4.0), 1.0, Color.WHITE)
 		"arrow":
 			draw_line(X - v * 18.0, X + v * 4.0, Color(b, 0.9), 2.0)
 			draw_colored_polygon(R.call([Vector2(10, 0), Vector2(3, -3.5), Vector2(3, 3.5)]), a)
