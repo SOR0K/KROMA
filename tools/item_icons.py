@@ -827,7 +827,7 @@ def build(ids, out_png, out_gd):
     for i, iid in enumerate(ids):
         p = P()
         D[iid](p)
-        if os.environ.get('DECO', '') != '':
+        if os.environ.get('NODECO', '') == '':
             deco(p, iid)
         atlas.paste(p.done(), ((i % cols) * PX, (i // cols) * PX))
         idx[iid] = i

@@ -2699,6 +2699,8 @@ func buy(id: String) -> void:
 		INV[id] = 1
 	_item_apply(D.ITEMS[id], 1.0)
 	_sfx("coin", -4.0)
+	buy_fx_id = id
+	buy_fx_t = Time.get_ticks_msec() * 0.001
 	var it: Dictionary = D.ITEMS[id]
 	FX.append({"k": "ring", "p": P.p, "t": 0.4, "r": 70.0 if it.t in ["mat", "comp"] else 120.0, "c": Color(it.col)})
 	shop_sel = id
@@ -7214,6 +7216,8 @@ func _tab_has(id: String) -> bool:
 	return it.t == "core" and it.cat == shop_tab
 
 var shop_q = ""
+var buy_fx_id := ""
+var buy_fx_t := -99.0
 var hud_tip = ""
 var shop_le: LineEdit
 
@@ -10581,7 +10585,29 @@ func item_tile(r: Rect2, id: String, lv: int, sel: bool, dim: bool) -> void:
 	var tc: Color = {"mat": Color(1, 1, 1, 0.25), "comp": Color("#c8d0dc"), "core": Color("#ffcc55"), "acomp": Color("#9ae8ff"), "act": Color("#5af0ff"), "rmat": Color("#ff9a6a"), "rcore": Color("#ff7a3a")}.get(str(it.get("t", "")), Color(1, 1, 1, 0.2))
 	lv = 0
 	box(r.grow(2.0), Color("#05080c"), Color("#ffe9a0") if sel else tc, 3.0 if sel else (2.0 if lv > 0 else 1.0), 6.0)
-	if it.get("t", "") == "myth" and not sel:
+	var tt: String = str(it.get("t", ""))
+	var tm2: float = Time.get_ticks_msec() * 0.001
+	if (tt == "core" or tt == "rcore") and not sel:
+		# 코어: 빛 한 줄기가 테두리를 한 바퀴 훑어요 · 전용 코어는 로봇 색
+		var sc2: Color = Color("#ffe9a0") if tt == "core" else (Color(D.CHARS[it.only].col) if it.has("only") and D.CHARS.has(it.only) else Color("#ff7a3a"))
+		if tt == "rcore":
+			box(r.grow(2.0), Color(0, 0, 0, 0), Color(sc2, 0.75), 1.6, 6.0)
+		var rg2: Rect2 = r.grow(2.0)
+		var per: float = (rg2.size.x + rg2.size.y) * 2.0
+		var ph: float = fmod(tm2 * 0.45 + float(id.hash() % 100) * 0.01, 1.0) * per
+		for k in 6:
+			var d0: float = fmod(ph - k * 3.0 + per, per)
+			var pt: Vector2
+			if d0 < rg2.size.x:
+				pt = rg2.position + Vector2(d0, 0)
+			elif d0 < rg2.size.x + rg2.size.y:
+				pt = rg2.position + Vector2(rg2.size.x, d0 - rg2.size.x)
+			elif d0 < rg2.size.x * 2.0 + rg2.size.y:
+				pt = rg2.end - Vector2(d0 - rg2.size.x - rg2.size.y, 0)
+			else:
+				pt = Vector2(rg2.position.x, rg2.end.y - (d0 - rg2.size.x * 2.0 - rg2.size.y))
+			draw_circle(pt, 2.4 - k * 0.3, Color(sc2, 0.9 - k * 0.14))
+	if tt == "myth" and not sel:
 		var hh: float = fmod(Time.get_ticks_msec() * 0.0003, 1.0)
 		var rg: Rect2 = r.grow(2.0)
 		var pts = [rg.position, Vector2(rg.end.x, rg.position.y), rg.end, Vector2(rg.position.x, rg.end.y), rg.position]
@@ -10592,6 +10618,17 @@ func item_tile(r: Rect2, id: String, lv: int, sel: bool, dim: bool) -> void:
 	item_icon(r.get_center(), id, r.size.x / 30.0)
 	if dim:
 		box(r, Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0.0, 5.0)
+	# 방금 산 코어 이상: 칸에서 빛이 터져요
+	var bq: float = Time.get_ticks_msec() * 0.001 - buy_fx_t
+	if buy_fx_id == id and bq < 0.7 and tt in ["core", "rcore", "myth", "act"]:
+		var e2: float = bq / 0.7
+		var bc: Color = col.lightened(0.3)
+		draw_circle(r.get_center(), r.size.x * (0.3 + 0.9 * e2), Color(bc, 0.45 * (1.0 - e2)))
+		draw_arc(r.get_center(), r.size.x * (0.4 + 1.1 * e2), 0, TAU, 28, Color(1, 1, 1, 0.8 * (1.0 - e2)), 2.5, true)
+		for k in 8:
+			var ang: float = k * TAU / 8.0 + 0.3
+			var sp: Vector2 = r.get_center() + Vector2.from_angle(ang) * r.size.x * (0.35 + 0.9 * e2)
+			draw_line(sp, sp + Vector2.from_angle(ang) * 7.0 * (1.0 - e2), Color(bc.lightened(0.4), 1.0 - e2), 2.0)
 	if lv > 0:
 		for k in lv:
 			var dc = Vector2(r.position.x + 9 + k * 9, r.end.y - 8)
