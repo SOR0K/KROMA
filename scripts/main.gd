@@ -10,7 +10,7 @@ var lg_sk_ms := -9999
 # 전설 스킨 → 몸 그림 함수
 const LG_FN := {"lg_yone": "draw_d", "lg_lava": "draw_l", "lg_blade": "draw_s1", "lg_moon": "draw_s2", "lg_stealth": "draw_r1",
 	"lg_bolt": "draw_r2c", "lg_mine": "draw_m1d", "lg_gem": "draw_m2c", "lg_rain": "draw_d1d", "lg_petal": "draw_d2c",
-	"lg_dragon": "draw_p1", "lg_alch": "draw_p2", "lg_neon": "draw_sh1", "lg_west": "draw_sh2", "lg_mech": "draw_e1", "lg_pirate": "draw_e2"}
+	"lg_dragon": "draw_p1", "lg_alch": "draw_p2", "lg_neon": "draw_sh1", "lg_west": "draw_sh2", "lg_mech": "draw_e1", "lg_pirate": "draw_e2", "lg_star": "draw_g1", "lg_clock": "draw_g3"}
 var item_tex = null
 const WIN_T = 1200.0
 const CELL = 80.0
@@ -1161,6 +1161,11 @@ func _pyro_half() -> float:
 	return 0.5 * (1.4 if CA.has("p_wide") else 1.0)
 
 # ═════════ 중력술사: 블랙홀 ═════════
+func _grav_var() -> String:
+	if P.get("ch", "") != "grav":
+		return ""
+	return {"lg_star": "star", "lg_clock": "clock"}.get(skin_id, "")
+
 func _hole_r() -> float:
 	return 130.0 * area() * (1.4 if awk(1) else 1.0) * (1.3 if CA.has("gv_size") else 1.0)
 
@@ -1239,6 +1244,10 @@ func _hole_boom(hp: Vector2, R: float) -> void:
 		P.shd = minf(float(P.get("shd", 0.0)) + P.mh * 0.05, P.mh * 0.4)
 
 func _hole_draw() -> void:
+	var gv: String = _grav_var()
+	if gv != "":
+		_hole_draw_leg(gv)
+		return
 	var cc: Color = Color(SKN().a) if skin_id != "" else Color("#8a5aff")
 	var c2: Color = cc.lightened(0.5)
 	var tm: float = Time.get_ticks_msec() * 0.001
@@ -1260,6 +1269,58 @@ func _hole_draw() -> void:
 		draw_circle(c, core, Color("#05020c"))
 		draw_arc(c, core + 1.0, 0, TAU, 24, Color(c2, 0.9), 2.0, true)
 		draw_arc(c, core + 5.0, tm * 4.0, tm * 4.0 + 2.2, 16, Color(c2, 0.7), 1.5, true)
+
+func _star5r(c: Vector2, r: float, col: Color, rot: float) -> void:
+	var p = PackedVector2Array()
+	for i in 10:
+		p.append(c + Vector2.from_angle(rot + i * PI / 5.0 - PI / 2.0) * (r if i % 2 == 0 else r * 0.45))
+	draw_colored_polygon(p, col)
+
+# 전설 스킨 블랙홀: 별자리 = 소용돌이 은하 · 시계공 = 바늘 도는 시계판
+func _hole_draw_leg(gv: String) -> void:
+	var tm: float = Time.get_ticks_msec() * 0.001
+	var R: float = _hole_r()
+	for h in P.get("holes", []):
+		var c: Vector2 = h.p
+		var q: float = 1.0 - float(h.t) / float(h.d0)
+		var g: float = clampf(q * 6.0, 0.0, 1.0)
+		var Rg: float = R * g
+		if gv == "star":
+			draw_circle(c, Rg, Color(0.25, 0.3, 0.8, 0.10 + 0.05 * q))
+			for arm in 3:
+				var pts = PackedVector2Array()
+				for i in 24:
+					var u: float = i / 23.0
+					var a: float = arm * TAU / 3.0 + tm * 2.2 + u * 4.2
+					pts.append(c + Vector2.from_angle(a) * Rg * (0.12 + 0.88 * u))
+				draw_polyline(pts, Color(0.6, 0.8, 1.0, 0.35), 6.0, true)
+				draw_polyline(pts, Color(1.0, 0.85, 0.95, 0.7), 1.6, true)
+			for k in 14:
+				var a2: float = k * 2.39 + tm * (1.0 + (k % 3) * 0.6)
+				var rr: float = Rg * (1.0 - fmod(tm * 0.6 + k * 0.071, 1.0))
+				_star5r(c + Vector2.from_angle(a2) * rr, 2.6, Color(1, 0.95, 0.7, 0.9), tm * 2.0 + k)
+			draw_circle(c, 26.0, Color(1.0, 0.8, 1.0, 0.35))
+			draw_circle(c, 17.0, Color("#05020c"))
+			draw_arc(c, 18.0, 0, TAU, 24, Color(1.0, 0.9, 0.6, 0.95), 2.0, true)
+		else:
+			var GD = Color("#ffd86a")
+			draw_circle(c, Rg, Color(0.16, 0.54, 0.54, 0.12 + 0.05 * q))
+			draw_arc(c, Rg, 0, TAU, 48, Color(GD, 0.8), 3.0, true)
+			draw_arc(c, Rg - 7.0, 0, TAU, 48, Color(GD, 0.35), 1.2, true)
+			for i in 12:
+				var a3: float = i * TAU / 12.0
+				var L: float = 14.0 if i % 3 == 0 else 7.0
+				draw_line(c + Vector2.from_angle(a3) * (Rg - 4.0), c + Vector2.from_angle(a3) * (Rg - 4.0 - L), Color(GD, 0.85), 2.4 if i % 3 == 0 else 1.4)
+			# 거꾸로 빨리 도는 바늘 (시간이 감김)
+			draw_line(c, c + Vector2.from_angle(-tm * 9.0) * Rg * 0.8, Color(GD, 0.95), 3.0)
+			draw_line(c, c + Vector2.from_angle(-tm * 2.0) * Rg * 0.55, Color(GD, 0.95), 5.0)
+			for k in 6:
+				var a4: float = k * TAU / 6.0 + tm * 1.6
+				var rr2: float = Rg * (1.0 - fmod(tm * 0.8 + k * 0.166, 1.0))
+				draw_arc(c + Vector2.from_angle(a4) * rr2, 4.0, 0, TAU, 8, Color("#c8913a", 0.9), 2.0, true)
+			draw_circle(c, 14.0, Color("#0a1414"))
+			draw_arc(c, 15.0, 0, TAU, 24, GD, 2.4, true)
+			draw_circle(c, 4.0, GD)
 
 # ═════════ 엔지니어: 포탑 설치 ═════════
 func _eng_var() -> String:
@@ -6698,7 +6759,7 @@ func _skd_draw(f: Dictionary) -> void:
 
 # 전설 스킨: 평타마다 전용 소리
 const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_chime", "lg_moon": "lg_twang", "lg_blade": "lg_ting", "lg_stealth": "lg_pew", "lg_bolt": "lg_spark",
-	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime", "lg_neon": "lg_neon", "lg_west": "lg_knife", "lg_mech": "lg_whirr", "lg_pirate": "lg_clang"}
+	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime", "lg_neon": "lg_neon", "lg_west": "lg_knife", "lg_mech": "lg_whirr", "lg_pirate": "lg_clang", "lg_star": "lg_twinkle", "lg_clock": "lg_tick"}
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
@@ -6728,7 +6789,7 @@ func _audio_init() -> void:
 		var sp = AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang", "lg_whirr", "lg_clang"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang", "lg_whirr", "lg_clang", "lg_twinkle", "lg_tick"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
@@ -6993,6 +7054,10 @@ func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bo
 				sw = 2 if float(P.get("oh", 0.0)) > 0.0 else (1 if bool(P.get("fl_on", false)) else 0)
 			"medic":
 				sw = 1 if atk else 0
+			"grav":
+				var ms3: int = now - lg_atk_ms
+				sw = 1 if ms3 < 220 else 0
+				LA.sl = 1.0 - ms3 / 220.0 if ms3 < 220 else -1.0
 			"eng":
 				var ms2: int = now - lg_atk_ms
 				sw = 1 if ms2 < 220 else 0
@@ -7287,6 +7352,26 @@ func _world(vs: Vector2) -> void:
 				draw_set_transform_matrix(bx)
 				continue
 		match b.k:
+			"gorb" when _grav_var() == "star":
+				var dv5: Vector2 = (b.v as Vector2).normalized()
+				var rr5: float = float(b.r)
+				for k in 4:
+					_star5r((b.p as Vector2) - dv5 * (8.0 + k * 7.0) + dv5.orthogonal() * sin(T * 12.0 + k) * 4.0, 3.0 - k * 0.5, Color(1, 0.92, 0.65, 0.8 - k * 0.18), T * 3.0 + k)
+				draw_circle(b.p, rr5 + 5.0, Color(0.6, 0.8, 1.0, 0.25))
+				draw_circle(b.p, rr5, Color("#140a30"))
+				draw_arc(b.p, rr5 * 0.7, T * 5.0, T * 5.0 + 3.0, 10, Color("#ff8ae0"), 1.6, true)
+				draw_arc(b.p, rr5 * 0.45, -T * 6.0, -T * 6.0 + 3.0, 10, Color("#9ad0ff"), 1.4, true)
+				draw_arc(b.p, rr5, 0, TAU, 16, Color("#ffd86a"), 1.4, true)
+			"gorb" when _grav_var() == "clock":
+				var rr6: float = float(b.r)
+				draw_circle(b.p, rr6 + 4.0, Color(1, 0.85, 0.4, 0.22))
+				for k in 8:
+					var a6: float = k * PI / 4.0 + T * 4.0
+					draw_line(b.p, (b.p as Vector2) + Vector2.from_angle(a6) * (rr6 + 3.0), Color("#c8913a"), 3.0)
+				draw_circle(b.p, rr6, Color("#f4ecd8"))
+				draw_arc(b.p, rr6, 0, TAU, 16, Color("#c8913a"), 1.6, true)
+				draw_line(b.p, (b.p as Vector2) + Vector2.from_angle(T * 8.0) * rr6 * 0.8, Color("#2a1a0a"), 1.4)
+				draw_line(b.p, (b.p as Vector2) + Vector2.from_angle(T * 1.5) * rr6 * 0.5, Color("#2a1a0a"), 2.0)
 			"gorb":
 				var dv4: Vector2 = (b.v as Vector2).normalized()
 				var rr4: float = float(b.r)
@@ -7461,6 +7546,15 @@ func _world(vs: Vector2) -> void:
 			"hboom":
 				var q: float = 1.0 - f.t / 0.45
 				var cc2: Color = Color(SKN().a) if skin_id != "" else Color("#8a5aff")
+				var gv2: String = _grav_var()
+				if gv2 == "star":
+					for k in 10:
+						_star5r((f.p as Vector2) + Vector2.from_angle(k * TAU / 10.0) * f.r * q, 6.0 * (1.0 - q) + 1.0, Color(1, 0.92, 0.6, 1.0 - q), q * 4.0 + k)
+				elif gv2 == "clock":
+					draw_arc(f.p, f.r * q, 0, TAU, 48, Color(1, 0.85, 0.4, 1.0 - q), 5.0, true)
+					for k in 12:
+						var a5: float = k * TAU / 12.0
+						draw_line((f.p as Vector2) + Vector2.from_angle(a5) * f.r * q * 0.8, (f.p as Vector2) + Vector2.from_angle(a5) * f.r * q, Color(1, 0.85, 0.4, 1.0 - q), 2.0)
 				draw_circle(f.p, f.r * 1.1 * q, Color(cc2, 0.35 * (1.0 - q)))
 				draw_arc(f.p, f.r * 1.15 * q, 0, TAU, 40, Color(cc2.lightened(0.5), 1.0 - q), 4.0, true)
 				draw_arc(f.p, f.r * 0.75 * q, 0, TAU, 40, Color(1, 1, 1, 0.8 * (1.0 - q)), 2.0, true)

@@ -100,10 +100,10 @@ def bang():
     thump = np.sin(2 * np.pi * 70 * tt) * np.exp(-tt * 18) * 0.8
     return crack + body + thump
 
-if 'eng' not in sys.argv:
+if 'eng' not in sys.argv and 'grav' not in sys.argv:
     save('lg_twang', twang()); save('lg_ting', ting()); save('lg_pew', pew()); save('lg_spark', spark())
 print('ok')
-if 'eng' not in sys.argv:
+if 'eng' not in sys.argv and 'grav' not in sys.argv:
     save('lg_neon', neon()); save('lg_glitch', glitch()); save('lg_knife', knife()); save('lg_bang', bang())
 
 # 메카 정비병: 플라즈마 공구 "윙"
@@ -122,5 +122,26 @@ def clang():
     hit = rng.uniform(-1, 1, len(tt)) * np.exp(-tt * 200) * 0.6
     return x + hit
 
-if __name__ == '__main__' and 'eng' in sys.argv:
+if __name__ == '__main__' and 'eng' in sys.argv and 'grav' not in sys.argv:
     save('lg_whirr', whirr()); save('lg_clang', clang())
+
+# 별자리 마법사: 맑은 별 "띠링"
+def twinkle():
+    tt = t(0.3)
+    x = np.zeros(len(tt))
+    for i, f in enumerate([1568, 2093, 2637]):
+        st = int(SR * 0.045 * i)
+        seg = tt[:len(tt) - st]
+        x[st:] += np.sin(2 * np.pi * f * seg) * np.exp(-seg * 16) * (1.0 - i * 0.2)
+    return x
+
+# 시간의 시계공: 시계 "째깍"
+def tick():
+    tt = t(0.12)
+    n = rng.uniform(-1, 1, len(tt))
+    hi = (n - lp(n, 0.3)) * np.exp(-tt * 160)
+    ring = np.sin(2 * np.pi * 2600 * tt) * np.exp(-tt * 60) * 0.5 + np.sin(2 * np.pi * 1300 * tt) * np.exp(-tt * 45) * 0.3
+    return hi + ring
+
+if __name__ == '__main__' and 'grav' in sys.argv:
+    save('lg_twinkle', twinkle()); save('lg_tick', tick())
