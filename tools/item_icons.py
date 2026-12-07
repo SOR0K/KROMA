@@ -706,7 +706,10 @@ def em_miner(p):
     p.line([(40, 66), (60, 40)], WOOD, 4); p.arc(56, 46, 14, 200, 340, STEEL, 4)
 def em_medic(p): p.rect(46, 38, 54, 66, WHITE, r=1); p.rect(36, 48, 64, 56, WHITE, r=1)
 def em_pyro(p): flame(p, 50, 54, 0.95)
-for ch, col, em in [('guard', '#ff7a3a', em_guard), ('snipe', '#5fe0e6', em_snipe), ('runner', '#ffd25a', em_runner), ('miner', '#ff9a4a', em_miner), ('medic', '#8be28b', em_medic), ('pyro', '#ff7a3a', em_pyro)]:
+def em_shadow(p):
+    p.poly([(38, 40), (50, 36), (62, 40), (60, 58), (50, 66), (40, 58)], hx('#2a2440'))
+    p.line([(42, 50), (48, 52)], hx('#d0a0ff'), 3, ol=False); p.line([(58, 50), (52, 52)], hx('#d0a0ff'), 3, ol=False)
+for ch, col, em in [('shadow', '#b06aff', em_shadow), ('guard', '#ff7a3a', em_guard), ('snipe', '#5fe0e6', em_snipe), ('runner', '#ffd25a', em_runner), ('miner', '#ff9a4a', em_miner), ('medic', '#8be28b', em_medic), ('pyro', '#ff7a3a', em_pyro)]:
     D['r_' + ch] = (lambda c, e: (lambda p: robot_chip(p, hx(c), e)))(col, em)
 
 # ── 로봇 전용 코어 ──
@@ -785,6 +788,30 @@ def _(p):
     p.glow(70, 32, 30, hx('#4a9aff'), 140)
     p.poly([(18, 74), (52, 46), (60, 56), (26, 84)], STEEL_D); p.poly([(50, 44), (64, 34), (70, 44), (58, 58)], STEEL)
     p.poly([(66, 36), (90, 14), (84, 30), (94, 34), (72, 48)], hx('#4a9aff')); p.poly([(68, 40), (84, 26), (80, 36), (86, 38), (72, 44)], hx('#dff6ff'), ol=False)
+
+# ── 그림자 전용 코어 ──
+@ic('h_fang')
+def _(p):
+    p.glow(50, 50, 34, PURP, 110)
+    blade(p, 32, 70, 76, 24, 6, hx('#e8e0ff')); hilt(p, 32, 70, -46, hx('#b06aff'), hx('#2a2040'), 12, 8)
+    blade(p, 68, 70, 24, 24, 6, hx('#d8ccff')); hilt(p, 68, 70, -134, hx('#b06aff'), hx('#2a2040'), 12, 8)
+    p.circ(50, 46, 4, hx('#e0c0ff'), ol=False)
+@ic('h_veil')
+def _(p):
+    p.glow(50, 50, 36, hx('#6a2aa0'), 120)
+    p.poly([(50, 14), (80, 30), (84, 64), (64, 88), (50, 80), (36, 88), (16, 64), (20, 30)], hx('#2a2040'))
+    p.poly([(50, 22), (72, 34), (74, 60), (58, 78), (50, 72), (42, 78), (26, 60), (28, 34)], hx('#4a2a78'), ol=False)
+    p.line([(36, 48), (46, 52)], hx('#e0c0ff'), 3.5, ol=False); p.line([(64, 48), (54, 52)], hx('#e0c0ff'), 3.5, ol=False)
+    for (x, y) in [(22, 82), (78, 84), (50, 92)]: p.circ(x, y, 3, hx('#8a5aff'), ol=False)
+@ic('h_mark')
+def _(p):
+    p.glow(50, 50, 34, PURP, 110)
+    p.ring(50, 50, 26, hx('#b06aff'), 5)
+    p.ring(50, 50, 13, hx('#e0c0ff'), 3)
+    for a in (0, 90, 180, 270):
+        r = math.radians(a)
+        p.line([(50 + math.cos(r) * 18, 50 + math.sin(r) * 18), (50 + math.cos(r) * 36, 50 + math.sin(r) * 36)], hx('#e0c0ff'), 3.5)
+    p.circ(50, 50, 4, RED, ol=False)
 
 
 # 등급별 꾸밈: 뒤쪽 빛 · 윤곽 후광 · 반짝임 (신화는 자체 연출이 있어서 제외)

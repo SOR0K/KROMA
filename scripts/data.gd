@@ -36,12 +36,16 @@ const CHARS := {
 		"atk": {"n": "화염 방사", "dmg": 9.0, "cd": 0.15, "rng": 240.0, "k": "none"},
 		"p": "압력 · 가까운 적에게 자동으로 불을 뿜으면 압력이 차올라 불길이 주황 → 빨강 → 파랑으로 강화. 가득 차면 과열 폭발 후 잠깐 냉각.", "tip": "거리를 벌리면서 불길 끝으로 태워",
 		"eff": ["ap", "cd", "spd"]},
+	"shadow": {"n": "그림자", "role": "근접 · 암살", "hp": 140.0, "sp": 182.0, "armor": 1.0, "w": "", "col": "#b06aff",
+		"atk": {"n": "쌍검", "dmg": 15.0, "cd": 0.5, "rng": 96.0, "k": "melee"},
+		"p": "그림자 도약 · 적을 잡으면 근처 적에게 순간이동해서 벰. 도약 중엔 무적. 기본 회피 10%.", "tip": "하나 잡고 바로 다음 놈한테 뛰어",
+		"eff": ["ad", "crit", "critd", "dodge", "spd"]},
 }
-const CHAR_ORDER := ["guard", "snipe", "runner", "miner", "medic", "pyro"]
+const CHAR_ORDER := ["guard", "snipe", "runner", "miner", "medic", "pyro", "shadow"]
 # 난이도 (로봇 선택 화면 별)
-const DIFF := {"guard": 1, "snipe": 2, "runner": 2, "miner": 3, "medic": 3, "pyro": 2}
+const DIFF := {"guard": 1, "snipe": 2, "runner": 2, "miner": 3, "medic": 3, "pyro": 2, "shadow": 3}
 # 체력 · 방어가 덜 오르는 로봇 (빠르고 아프지만 약한 몸)
-const EFFM := {"runner": {"hp": 0.7, "armor": 0.7}, "snipe": {"hp": 0.85, "armor": 0.85}}
+const EFFM := {"runner": {"hp": 0.7, "armor": 0.7}, "snipe": {"hp": 0.85, "armor": 0.85}, "shadow": {"hp": 0.8, "armor": 0.8}}
 
 # 로봇별 쓸 수 있는 무기 (개성 유지) · 동료 로봇은 모두 가능
 const WPN := {
@@ -51,6 +55,7 @@ const WPN := {
 	"miner": ["pick", "mine", "shard", "boom", "aura"],
 	"medic": ["pulse", "aura", "sat", "laser", "chain"],
 	"pyro": ["chain", "boom", "sat", "mine", "shard"],
+	"shadow": ["blade", "shard", "chain", "boom", "mine"],
 }
 # 로봇에게 쓸모없는 능력 (평타가 없거나 계수가 없는 것) · 카드 · 상점에서 빠져요
 const NOSTAT := {
@@ -60,6 +65,7 @@ const NOSTAT := {
 	"miner": ["aspd"],
 	"medic": ["aspd", "ad"],
 	"pyro": ["aspd", "ad"],
+	"shadow": [],
 }
 # 각성: 무기 · 특화 증강(★)을 고르면 1점 · 전용 증강 2점
 const AWAKE_NEED := [5, 11, 18]
@@ -70,6 +76,7 @@ const AWAKE := {
 	"miner": [["광맥 탐지", "광산 등장 +30%."], ["결정 파편", "광산을 다 캐면 결정 파편 폭발, 주변에 큰 피해."], ["대광맥", "광산 최대 5개, 황금 광산 자주 등장."]],
 	"medic": [["치유 강화", "모든 회복 +30%."], ["빛의 축복", "빛의 고동 피해 +40%, 맞은 적 둔화."], ["생명 폭발", "빛의 고동에 적 최대 체력 3% 추가 피해."]],
 	"pyro": [["고압 연료", "압력 차는 속도 +40%."], ["잔불", "불길에 맞은 적 3초간 화상 (초당 최대 체력 1%)."], ["연쇄 과열", "과열 폭발 범위 +50%, 식는 시간 절반."]],
+	"shadow": [["긴 그림자", "도약 거리 +40%."], ["잔상 베기", "도약한 자리에 남은 잔상이 한 번 더 벰."], ["그림자 난무", "연속 처치 10번마다 화면 안 모든 적을 벰."]],
 }
 
 # 무기 = 마법 피해 (최대 6개 · 1~5레벨 · 마법력의 영향)
@@ -165,6 +172,12 @@ const CHAR_AUG := {
 		["p_cool", "냉각 장치", "과열 뒤 식는 시간 -40%", 1], ["p_hold", "압력 유지", "적이 없어도 압력 유지", 1],
 		["p_boom", "대폭발", "과열 폭발 피해 +80%", 1], ["p_slow", "끈적한 연료", "불길에 맞은 적 30% 둔화", 1],
 		["p_hp", "내열 장갑", "최대 체력 +40 · 방어 +3", 1], ["p_spd", "연소 가속", "압력 50% 이상이면 이동 속도 +15%", 1]],
+	"shadow": [
+		["sh_reach", "먼 도약", "도약 거리 +30%", 1], ["sh_cut", "깊은 베기", "도약 베기 피해 +60%", 1],
+		["sh_inv", "그림자 걸음", "도약 무적 시간 2배", 1], ["sh_heal", "피의 칼날", "도약할 때마다 체력 3% 회복", 1],
+		["sh_crit", "급소 노리기", "도약 베기가 항상 치명타", 1], ["sh_dodge", "흐릿한 몸", "회피 +8%", 1],
+		["sh_hp", "단련된 몸", "최대 체력 +35", 1], ["sh_three", "세 번째 칼", "쌍검이 한 번 더 벰 (2타 → 3타)", 1, 1],
+		["sh_chain", "연쇄 도약", "도약 베기로 잡으면 대기 없이 바로 다시 도약", 1, 2]],
 }
 
 # 전설 (판을 뒤집는 증강)
@@ -356,6 +369,10 @@ const ITEMS := {
 	"p_tank": {"n": "압축 탱크", "t": "rcore", "cat": "rob", "p": 1000, "s": {"ap": 0.15, "hp": 100.0, "armor": 3.0}, "col": "#ff7a3a", "ic": "it_rage", "from": ["r_pyro", "k_vest"], "k": "", "d": "", "u": ["u_p_tank", "고압 압축", "압력이 30% 더 빨리 차고 과열 폭발 범위 +40%"], "only": "pyro"},
 	"p_valve": {"n": "역류 밸브", "t": "rcore", "cat": "rob", "p": 1000, "s": {"ap": 0.12, "spd": 0.06}, "col": "#ff7a3a", "ic": "p_valve", "from": ["r_pyro", "k_boots"], "k": "", "d": "", "u": ["u_p_valve", "역류", "압력이 찰수록 이동 속도 최대 +30% · 과열 중 받는 피해 -30% · 식는 시간 -30%"], "only": "pyro"},
 	"p_nozzle": {"n": "플라즈마 노즐", "t": "rcore", "cat": "rob", "p": 1000, "s": {"ap": 0.25, "cd": 0.05}, "col": "#5ac8ff", "ic": "it_ad", "from": ["r_pyro", "k_amp"], "k": "", "d": "", "u": ["u_p_noz", "플라즈마", "압력 70% 이상(파란 불꽃)이면 불길이 적 최대 체력 0.6% 추가 피해"], "only": "pyro"},
+	"r_shadow": {"n": "그림자 칩", "t": "rmat", "cat": "rob", "p": 200, "s": {"dodge": 0.03}, "col": "#b06aff", "ic": "it_rage", "from": [], "k": "", "d": "", "only": "shadow"},
+	"h_fang": {"n": "흑요석 쌍검", "t": "rcore", "cat": "rob", "p": 1000, "s": {"ad": 0.15, "crit": 0.12}, "col": "#b06aff", "ic": "it_ad", "from": ["r_shadow", "k_fang"], "k": "", "d": "", "u": ["u_h_fang", "그림자 칼날", "도약 베기 피해 +50% · 도약 베기가 치명타면 체력 2% 회복"], "only": "shadow"},
+	"h_veil": {"n": "어둠 장막", "t": "rcore", "cat": "rob", "p": 1000, "s": {"dodge": 0.06, "hp": 90.0, "armor": 3.0}, "col": "#b06aff", "ic": "it_iner", "from": ["r_shadow", "k_cloak"], "k": "", "d": "", "u": ["u_h_veil", "장막", "도약하고 1.5초간 받는 피해 -40%"], "only": "shadow"},
+	"h_mark": {"n": "사냥꾼의 표식", "t": "rcore", "cat": "rob", "p": 1000, "s": {"aspd": 0.12, "spd": 0.06}, "col": "#b06aff", "ic": "it_cd", "from": ["r_shadow", "k_saw"], "k": "", "d": "", "u": ["u_h_mark", "사냥", "도약 대기 -40% · 도약 거리 +20% · 연속 처치가 2초 더 유지"], "only": "shadow"},
 	"d_lamp": {"n": "심판의 등불", "t": "rcore", "cat": "rob", "p": 1000, "s": {"ap": 0.2, "cd": 0.05}, "col": "#8be28b", "ic": "it_nano", "from": ["r_medic", "k_amp"], "k": "", "d": "", "u": ["u_d_pct", "생명 공명", "빛의 고동 적 체력 비례 피해 +3%"], "only": "medic"},
 	"d_beat": {"n": "생명의 맥동", "t": "rcore", "cat": "rob", "p": 1000, "s": {"hp": 80.0, "ap": 0.12, "regen": 1.0}, "col": "#8be28b", "ic": "d_beat", "from": ["r_medic", "k_regen"], "k": "", "d": "", "u": ["u_d_beat", "맥동", "빛의 고동 3번마다 대폭발 (범위 1.5배 · 피해 2배 · 체력 4% 회복)"], "only": "medic"},
 	"d_spring": {"n": "생명의 샘", "t": "rcore", "cat": "rob", "p": 1000, "s": {"hp": 120.0, "regen": 2.0}, "col": "#8be28b", "ic": "it_nano", "from": ["r_medic", "k_belt"], "k": "", "d": "", "u": ["u_d_spring", "샘의 축복", "힐팩 회복 · 최대 체력 증가 2배"], "only": "medic"},
@@ -399,6 +416,8 @@ const MAS_SKIN := {
 	"ms_medic1": {"g": "mas", "only": "medic", "lv": 5, "n": "생명의 손길", "c": "#2a6a3a", "a": "#b0ffb8", "pj": "seed", "pc": ["#ffffff", "#8be28b"], "d": "메딕 숙련 5 · 치유 룬 고리"},
 	"ms_pyro1": {"g": "mas", "only": "pyro", "lv": 5, "n": "용광로", "c": "#5a2a1a", "a": "#ffb040", "pj": "fire", "pc": ["#ffd25a", "#ff4a1a"], "d": "파이롯 숙련 5 · 달아오른 용광로 장갑"},
 	"ms_pyro2": {"g": "mas", "only": "pyro", "lv": 7, "n": "청염의 군주", "c": "#16223a", "a": "#5ac8ff", "pj": "fire", "pc": ["#dff6ff", "#4a9aff"], "d": "파이롯 숙련 7 · 푸른 불꽃"},
+	"ms_shadow1": {"g": "mas", "only": "shadow", "lv": 5, "n": "칠흑", "c": "#0e0c14", "a": "#8a5aff", "pj": "star", "pc": ["#e0c0ff", "#6a2aa0"], "d": "그림자 숙련 5 · 칠흑 룬 고리"},
+	"ms_shadow2": {"g": "mas", "only": "shadow", "lv": 7, "n": "달그림자", "c": "#1a2040", "a": "#9ad8ff", "pj": "aurora", "pc": ["#ffffff", "#9ad8ff"], "d": "그림자 숙련 7 · 은빛 날개와 왕관"},
 	"ms_medic2": {"g": "mas", "only": "medic", "lv": 7, "n": "대천사", "c": "#fff4d6", "a": "#ffd76a", "pj": "holy", "pc": ["#ffffff", "#ffd76a"], "d": "메딕 숙련 7 · 황금 날개와 왕관"},
 }
 
@@ -426,6 +445,7 @@ const REC_LUMI := {
 	"miner": {"main": "mag", "key": "k_surge", "a": "m_apL", "b": "m_lvL", "sub": "hp", "s": "h_hp"},
 	"medic": {"main": "mag", "key": "k_surge", "a": "m_cdL", "b": "m_lvL", "sub": "hp", "s": "h_hp"},
 	"pyro": {"main": "mag", "key": "k_surge", "a": "m_apL", "b": "m_lvL", "sub": "spd", "s": "s_dgL"},
+	"shadow": {"main": "atk", "key": "k_critrush", "a": "a_ad", "b": "a_cd", "sub": "spd", "s": "s_dgL"},
 }
 
 # ── 테마 (SOROK에서 가져옴 · 맵 바닥 · 장식 · 분위기 · 적 스킨) ──
@@ -485,6 +505,7 @@ const KIT := {
 	"miner": [["곡괭이 파편", "기본 무기", 0.5, 0.5, "올린 쪽 계수 100%"], ["광산 폭발", "광산 증강", 0.5, 0.5, "올린 쪽 계수 100%"]],
 	"medic": [["빛의 고동", "기본 무기", 0.0, 1.0, "+ 적 최대 체력 15%"], ["치료", "패시브", 0.0, 0.0, "힐팩 · 최대 체력 증가"]],
 	"pyro": [["화염 방사", "기본 공격", 0.0, 1.0, "× 압력 1.0 ~ 2.0"], ["과열 폭발", "패시브", 0.0, 1.0, "+ 적 최대 체력 6%"]],
+	"shadow": [["쌍검", "기본 공격", 1.0, 0.0, "× 2타"], ["그림자 도약", "패시브", 1.0, 0.0, "공격력 250%"]],
 }
 
 # 스킬 설명 (게임 툴팁처럼) · [표식, 이름, 설명]
@@ -516,8 +537,12 @@ const ABIL := {
 		["P", "압력", "불을 뿜으면 10초에 걸쳐 차오름 (체력바 아래 게이지). 불길 피해 1배 → 2배, 색 주황 → 빨강 → 파랑. 주변에 적이 없으면 천천히 빠짐."],
 		["A", "화염 방사", "사거리 안 가장 가까운 적에게 자동으로 뿜음 (멈춰 있어도). 부채꼴 안 모든 적에게 0.15초마다 9 {ap:100} [마법] 피해. 치명타 · 적중 효과 적용."],
 		["P", "과열 폭발", "가득 차면 폭발. 주변 적에게 70 {ap:100} + 적 최대 체력 6% [마법] 피해. 이후 3초간 불 못 뿜음."]],
+	"shadow": [
+		["P", "그림자 도약", "적을 잡으면 250 거리 안 가장 가까운 적 뒤로 순간이동해 주변을 벰. 38 {ad:250} [물리] 피해. 0.3초 무적, 0.8초마다 1번."],
+		["A", "쌍검", "앞쪽 부채꼴 안 모든 적을 두 번 벰. 1타 15 {ad:100} [물리] 피해. 치명타 · 적중 효과 적용."],
+		["P", "그림자 몸", "기본 회피 10%. 체력 · 방어가 덜 오름."]],
 }
-const DMG_TYPE := {"pyro": ["마법", "#b07aff"], "guard": ["물리", "#ff9a4a"], "snipe": ["물리", "#ff9a4a"], "runner": ["물리", "#ff9a4a"], "miner": ["혼합", "#e0a0ff"], "medic": ["마법", "#b07aff"]}
+const DMG_TYPE := {"pyro": ["마법", "#b07aff"], "guard": ["물리", "#ff9a4a"], "snipe": ["물리", "#ff9a4a"], "runner": ["물리", "#ff9a4a"], "miner": ["혼합", "#e0a0ff"], "medic": ["마법", "#b07aff"], "shadow": ["물리", "#ff9a4a"]}
 
 # ── 배경음악: 테마 분위기별 ──
 const BGM := {"": "kroma", "t1": "ice", "t5": "ice", "tk3": "ice", "tk6": "ice", "tm6": "ice", "tx1": "ice", "tm1": "ice", "tm7": "ice",
@@ -537,7 +562,7 @@ const BGM_DB := {"intro": -0.6, "lobby": -4.9, "kroma": -1.4, "ice": -1.6, "fire
 const SKIN_PRICE := {"lim": 900, "star": 1500, "kro": 2800, "leg": 8800}
 const THEME_PRICE := {"ju": 400, "kro": 1200, "star": 1800, "lim": 1000}
 const BOX_PRICE := 500
-const BOX5_PRICE := 1800      # 세트 상자: 스킨 하나를 로봇 5종 모두에게
+const BOX5_PRICE := 1800      # 세트 상자: 스킨 하나를 모든 로봇에게
 const SKIN_BOX_ODDS := [["lim", 55.0], ["star", 35.0], ["kro", 10.0]]
 const TBOX_PRICE := 400       # 테마 상자 (안 가진 테마만)
 # 영구 강화 (로봇마다 · 단계당) · 약하게
@@ -549,7 +574,7 @@ const PERM_DEF := {"hp": ["체력", "최대 체력 +3%", 3.0, "%"], "ad": ["공�
 	"crit": ["치명타", "치명타 확률 +2%", 2.0, "%"], "regen": ["재생", "초당 체력 +0.5", 0.5, ""], "cd": ["쿨타임", "쿨타임 -2%", 2.0, "%"]}
 # 로봇마다 쓸모 있는 영구 강화 4개
 const PERM_OF := {"guard": ["hp", "ad", "armor", "regen"], "snipe": ["hp", "ad", "crit", "aspd"], "runner": ["hp", "ad", "aspd", "spd"],
-	"miner": ["hp", "ad", "ap", "armor"], "medic": ["hp", "ap", "armor", "cd"], "pyro": ["hp", "ap", "armor", "spd"]}
+	"miner": ["hp", "ad", "ap", "armor"], "medic": ["hp", "ap", "armor", "cd"], "pyro": ["hp", "ap", "armor", "spd"], "shadow": ["hp", "ad", "crit", "spd"]}
 # 상점 추천 빌드 (★ 표시 · 추천 탭)
 const REC_BUILD := {
 	"guard": ["g_heart", "g_echo", "c_hydra", "c_bork", "c_blood", "c_reaper", "c_warmog", "c_randuin", "c_thorn", "g_bulw", "c_boots", "ac_proc"],
@@ -558,9 +583,10 @@ const REC_BUILD := {
 	"miner": ["c_cap", "m_drill", "m_chain", "c_void", "c_luden", "c_liandry", "c_mejai", "m_quake", "c_rylai", "c_area", "c_cdr", "ac_emp"],
 	"medic": ["c_cap", "d_lamp", "d_beat", "c_mejai", "c_void", "c_liandry", "d_spring", "c_warmog", "c_seraph", "c_cdr", "c_area", "ac_heal"],
 	"pyro": ["c_cap", "p_nozzle", "p_valve", "c_liandry", "c_void", "c_luden", "c_mejai", "p_tank", "c_rylai", "c_boots", "c_cdr", "ac_time"],
+	"shadow": ["c_ie", "h_fang", "h_mark", "c_hydra", "c_crimson", "c_blood", "c_reaper", "h_veil", "c_ga", "c_boots", "c_shd", "ac_blink"],
 }
 # 추천 빌드 묶음 크기: [공격, 방어, 유틸, 사용] · 앞 4개가 핵심 (금색 ★)
-const REC_SPLIT := {"guard": [6, 4, 1, 1], "snipe": [7, 2, 2, 1], "runner": [7, 2, 2, 1], "miner": [7, 2, 2, 1], "medic": [6, 3, 2, 1], "pyro": [7, 2, 2, 1]}
+const REC_SPLIT := {"guard": [6, 4, 1, 1], "snipe": [7, 2, 2, 1], "runner": [7, 2, 2, 1], "miner": [7, 2, 2, 1], "medic": [6, 3, 2, 1], "pyro": [7, 2, 2, 1], "shadow": [7, 2, 2, 1]}
 # 숙련도 (로봇마다) · 7단계 이후에도 점수는 계속 쌓여요
 const MAST_NEED := [0, 1200, 3000, 6000, 10000, 16000, 25000]
 const MAST_REWARD := ["", "결정 300 · 칭호 「견습」", "숙련 테두리 · 칭호 「숙련자」", "정비소 2번째 칸 · 결정 500", "숙련 스킨 I", "숙련 문장 · 칭호 「달인」", "정비소 3번째 칸 · 숙련 스킨 II · 칭호 「전설」"]
@@ -600,7 +626,7 @@ const ACH := [
 # 일일 도전에 붙는 저주 (과부하 저주 중 일부)
 const DAILY_CURSE := ["C_fast", "C_swarm", "C_elite", "C_frenzy", "C_heal", "C_bullet"]
 
-# 스킨은 로봇마다 따로 · 5종 세트로 사면 30% 할인
+# 스킨은 로봇마다 따로 · 전체 세트로 사면 30% 할인
 const SET_DISC := 0.7
 # ═════════ 배틀패스 (크로마 결정으로 프리미엄 해금) ═════════
 const PASS := {"id": 1, "n": "시즌 1 · 은하 원정", "end": "2027-03-01", "xp": 600, "lv": 30, "price": 1800}

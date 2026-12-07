@@ -242,7 +242,7 @@ func start(ch: String) -> void:
 	T = 0.0
 	P = {"p": Vector2.ZERO, "hp": C.hp, "mh": C.hp, "base_hp": C.hp, "ch": ch, "rage": 0, "focus": 0.0, "keep": 0.0, "trail_t": 0.0, "on_mine": null, "spd_now": 0.0, "hurt_t": 0.0, "dbl": -1.0,
 		"acd": 0.0, "acnt": 0, "combo_id": -1, "combo": 0, "rush": 0.0, "kbuf": 0.0, "hitspd": 0.0, "apstk": 0.0, "stk": 0.0, "ign_cd": 0.0, "burst": 0.0, "burst_cd": 0.0, "was_mv": false}
-	ST = {"apen": 0.0, "ad": 1.0, "ap": 1.0, "aspd": 1.0, "crit": 0.05, "critd": 1.5, "spd": 1.0, "armor": C.armor, "dodge": 0.0, "regen": 0.0, "cdm": 1.0, "area": 1.0,
+	ST = {"apen": 0.0, "ad": 1.0, "ap": 1.0, "aspd": 1.0, "crit": 0.05, "critd": 1.5, "spd": 1.0, "armor": C.armor, "dodge": 0.1 if ch == "shadow" else 0.0, "regen": 0.0, "cdm": 1.0, "area": 1.0,
 		"ls": 0.0, "reflect": 0.0, "xpm": 1.0, "sqatk": 1.0, "sqcap": 12, "sqaspd": 1.0, "dmg_in": 1.0, "rage_need": 5, "heal": 1.0, "extra_shot": 0, "goldm": 1.0, "rng": 1.0, "shield": 0.0, "exec": 0.0, "bers": 0.0, "movedr": 0.0}
 	W = {}
 	if C.w != "":
@@ -892,6 +892,8 @@ func _kill(e: Dictionary) -> void:
 		NQ.append(e.p)
 	if P.ch == "runner" and LU.has("k_gale"):
 		P.stk = minf(float(run_max()), P.stk + 1.0)
+	if P.ch == "shadow":
+		_sh_on_kill()
 	var g: float = e.xp * ST.xpm * (1.0 + 0.05 * SQ.filter(func(b): return b.k == "collect").size())
 	xp += g
 	while xp >= need():
@@ -951,6 +953,8 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	var x = maxf(1.0, (d * (1.0 - red) + P.mh * pct) * ST.dmg_in * (1.25 if CA.has("L_berserk") else 1.0))
 	if CA.has("g_dr"):
 		x *= 0.92
+	if float(P.get("sh_veil", 0.0)) > 0.0:
+		x *= 0.6
 	if P.on_mine != null and CA.has("m_safe"):
 		x *= 0.6
 	if LU.has("k_unyield") and P.hp < P.mh * 0.3:
@@ -1149,6 +1153,195 @@ func _pyro_rng() -> float:
 
 func _pyro_half() -> float:
 	return 0.5 * (1.4 if CA.has("p_wide") else 1.0)
+
+# ═════════ 그림자: 잡으면 다음 적에게 도약 ═════════
+func _sh_range() -> float:
+	return 250.0 * (1.4 if awk(1) else 1.0) * (1.3 if CA.has("sh_reach") else 1.0) * (1.2 if uq("u_h_mark") else 1.0)
+
+func _sh_base() -> float:
+	return D.CHARS.shadow.atk.dmg * (1.0 + lvl * 0.12) * dmg_ad()
+
+func _sh_hit(dir: Vector2, dmg: float, rngv: float, side: int) -> void:
+	FX.append({"k": "sswing", "p": P.p, "a": dir.angle(), "t": 0.18, "r": rngv, "sd": side})
+	lg_atk_ms = Time.get_ticks_msec()
+	P.sh_side = side
+	for e in near(P.p, rngv + 40.0):
+		var dv: Vector2 = (e.p as Vector2) - P.p
+		if dv.length() <= rngv + float(e.r) and absf(angle_difference(dv.angle(), dir.angle())) < 1.3:
+			_onhit(e, dmg)
+
+func _sh_on_kill() -> void:
+	P.sh_combo = int(P.get("sh_combo", 0)) + 1
+	P.sh_ct = 3.0 + (2.0 if uq("u_h_mark") else 0.0)
+	if awk(3) and int(P.sh_combo) % 10 == 0:
+		P.sh_storm = T + 0.15
+	if float(P.get("sh_q", -9.0)) < 0.0:
+		P.sh_q = T + 0.06
+
+func _sh_cut(p: Vector2, mul: float, src: String) -> int:
+	var keep = cur_src
+	cur_src = src
+	var r: float = 80.0 * area()
+	var base: float = _sh_base() * 2.5 * mul * (1.6 if CA.has("sh_cut") else 1.0) * (1.5 if uq("u_h_fang") else 1.0)
+	FX.append({"k": "sx", "p": p, "t": 0.32, "r": r, "a": rng.randf() * TAU})
+	var nk = 0
+	var crit_any = false
+	for q in near(p, r + 10.0):
+		var d: float = base
+		if CA.has("sh_crit") or rng.randf() < ST.crit:
+			d *= ST.critd
+			crit_any = true
+		hurt(q, d, "x")
+		if q.hp <= 0:
+			nk += 1
+	if crit_any and uq("u_h_fang"):
+		heal(P.mh * 0.02)
+	cur_src = keep
+	return nk
+
+func _sh_leap() -> void:
+	var tg = nearest(P.p, _sh_range())
+	if tg == null:
+		return
+	var from: Vector2 = P.p
+	var dv: Vector2 = (tg.p as Vector2) - from
+	var dir: Vector2 = dv.normalized() if dv.length() > 1.0 else face
+	P.p = (tg.p as Vector2) + dir * (float(tg.r) + 16.0)
+	face = -dir
+	face_goal = -dir
+	P.aim_t = 0.3
+	P.inv = maxf(float(P.get("inv", 0.0)), 0.3 * (2.0 if CA.has("sh_inv") else 1.0))
+	P.sh_cd = 0.8 * (0.6 if uq("u_h_mark") else 1.0)
+	FX.append({"k": "sleap", "a": from, "b": P.p, "t": 0.4})
+	if CA.has("sh_heal"):
+		heal(P.mh * 0.03)
+	if uq("u_h_veil"):
+		P.sh_veil = 1.5
+	if awk(2):
+		var eq: Array = P.get("sh_echo", [])
+		eq.append([from, T + 0.25])
+		P.sh_echo = eq
+	_sfx("lg_whoosh", -8.0, 0.08)
+	lg_sk_ms = Time.get_ticks_msec()
+	if _sh_cut(P.p, 1.0, "leap") > 0 and CA.has("sh_chain"):
+		P.sh_cd = 0.0
+
+func _shadow_kit(dt: float) -> void:
+	P.sh_cd = float(P.get("sh_cd", 0.0)) - dt
+	P.sh_ct = float(P.get("sh_ct", 0.0)) - dt
+	if P.sh_ct <= 0.0:
+		P.sh_combo = 0
+	P.sh_veil = maxf(0.0, float(P.get("sh_veil", 0.0)) - dt)
+	var hq: Array = P.get("sh_hq", [])
+	while not hq.is_empty() and T >= float(hq[0][0]):
+		var h: Array = hq.pop_front()
+		var keep = cur_src
+		cur_src = "atk"
+		_sh_hit(h[1], h[2], h[3], h[4])
+		cur_src = keep
+	var eq: Array = P.get("sh_echo", [])
+	while not eq.is_empty() and T >= float(eq[0][1]):
+		var ec: Array = eq.pop_front()
+		FX.append({"k": "sghost", "p": ec[0], "t": 0.35, "a": face.angle()})
+		_sh_cut(ec[0], 0.7, "secho")
+	if float(P.get("sh_storm", -9.0)) > 0.0 and T >= float(P.sh_storm):
+		P.sh_storm = -9.0
+		_sh_storm()
+	var q: float = float(P.get("sh_q", -9.0))
+	if q > 0.0 and T >= q:
+		if T - q > 0.6:
+			P.sh_q = -9.0
+		elif P.sh_cd <= 0.0:
+			P.sh_q = -9.0
+			_sh_leap()
+
+# 각성 3: 연속 처치 10번마다 화면 안 모든 적을 벰
+func _sh_storm() -> void:
+	var keep = cur_src
+	cur_src = "sstorm"
+	FX.append({"k": "sstorm", "p": P.p, "t": 0.6})
+	shake = maxf(shake, 8.0)
+	_sfx("lg_slash", -4.0)
+	var d: float = _sh_base() * 2.2
+	for q in near(P.p, 760.0):
+		hurt(q, d * (ST.critd if rng.randf() < ST.crit else 1.0), "x")
+	cur_src = keep
+
+func _sh_cols() -> Array:
+	var sk: Dictionary = SKN()
+	if sk.is_empty():
+		return [Color("#b06aff"), Color("#e0c0ff")]
+	return [Color(sk.a), Color(sk.a).lightened(0.5)]
+
+func _sh_fx(f: Dictionary) -> void:
+	var cc: Array = _sh_cols()
+	var c1: Color = cc[0]
+	var c2: Color = cc[1]
+	match f.k:
+		"sswing":
+			# 역수 쌍검: 좌우 번갈아 얇은 초승달 두 줄
+			var q: float = 1.0 - f.t / 0.18
+			var al: float = 1.0 - q
+			var sd: float = float(f.sd)
+			var a0: float = f.a - 1.1 * sd
+			var a1: float = a0 + 2.2 * sd * minf(1.0, q * 2.2)
+			for k in 2:
+				var rr: float = f.r * (0.82 + k * 0.16)
+				draw_arc(f.p, rr, minf(a0, a1), maxf(a0, a1), 18, Color(c1 if k == 0 else c2, al * (0.75 - k * 0.2)), 6.0 - k * 3.0, true)
+			var tip: Vector2 = f.p + Vector2.from_angle(a1) * f.r * 0.98
+			draw_circle(tip, 3.0 * al + 1.0, Color(1, 1, 1, al))
+		"sx":
+			# 도약 베기: X자 섬광 + 퍼지는 고리
+			var q: float = 1.0 - f.t / 0.32
+			var al: float = 1.0 - q
+			var L: float = f.r * minf(1.0, q * 3.0)
+			for k in 2:
+				var d: Vector2 = Vector2.from_angle(f.a + k * PI / 2.0 + 0.4)
+				draw_line(f.p - d * L, f.p + d * L, Color(c1, al * 0.8), 9.0 * al + 2.0)
+				draw_line(f.p - d * L, f.p + d * L, Color(1, 1, 1, al), 2.5 * al + 0.8)
+			draw_arc(f.p, f.r * (0.5 + 0.6 * q), 0, TAU, 28, Color(c2, al * 0.6), 2.0, true)
+			for k in 6:
+				var sa: float = f.a + k * TAU / 6.0
+				draw_circle(f.p + Vector2.from_angle(sa) * f.r * (0.3 + 0.9 * q), 2.5 * al, Color(c1, al))
+		"sleap":
+			# 지나간 길: 보라 띠 + 실루엣 잔상 3개
+			var al: float = f.t / 0.4
+			var A: Vector2 = f.a
+			var B: Vector2 = f.b
+			draw_line(A, B, Color(c1, 0.35 * al), 14.0 * al)
+			draw_line(A, B, Color(c2, 0.8 * al), 2.0)
+			var ang: float = (B - A).angle()
+			for k in 3:
+				var pp: Vector2 = A.lerp(B, 0.2 + k * 0.3)
+				draw_set_transform_matrix(bx * Transform2D(ang, Vector2(HERO_S, HERO_S), 0.0, pp))
+				_sh_sil(Color(c1, al * (0.25 + k * 0.15)))
+				draw_set_transform_matrix(bx)
+		"sghost":
+			var al: float = f.t / 0.35
+			draw_set_transform_matrix(bx * Transform2D(f.a, Vector2(HERO_S, HERO_S) * (1.0 + (1.0 - al) * 0.3), 0.0, f.p))
+			_sh_sil(Color(c1, 0.6 * al))
+			draw_set_transform_matrix(bx)
+		"sstorm":
+			# 화면 가득 사선 베기
+			var q: float = 1.0 - f.t / 0.6
+			var al: float = 1.0 - q
+			var cnt = 9
+			for k in cnt:
+				var sa: float = -0.6 + (k % 3) * 0.55 + (0.2 if k % 2 else 0.0)
+				var d: Vector2 = Vector2.from_angle(sa)
+				var off: Vector2 = d.orthogonal() * (float(k) - cnt / 2.0) * 120.0
+				var L: float = 900.0 * minf(1.0, q * 4.0 - k * 0.12)
+				if L <= 0.0:
+					continue
+				var st: Vector2 = P.p + off - d * 900.0
+				draw_line(st, st + d * L * 2.0, Color(c1, al * 0.55), 10.0)
+				draw_line(st, st + d * L * 2.0, Color(1, 1, 1, al * 0.9), 2.5)
+			draw_circle(P.p, 60.0 + 200.0 * q, Color(c1, 0.12 * al))
+
+func _sh_sil(c: Color) -> void:
+	var sil = PackedVector2Array([Vector2(12, 0), Vector2(2, -11), Vector2(-12, -9), Vector2(-16, 0), Vector2(-12, 9), Vector2(2, 11)])
+	draw_colored_polygon(sil, c)
+	draw_colored_polygon(PackedVector2Array([Vector2(-10, -2), Vector2(-30, 0), Vector2(-10, 6)]), Color(c, c.a * 0.7))
 
 func _pyro_kit(dt: float, moving: bool) -> void:
 	var pr: float = float(P.get("pr", 0.0))
@@ -1858,7 +2051,14 @@ func _basic(dt: float) -> void:
 			P.combo_id = tg.id
 			P.combo = 0
 		dmg *= 1.0 + 0.1 * P.combo
-	if A.k == "melee":
+	if A.k == "melee" and P.ch == "shadow":
+		_sh_hit(dir, dmg, rngv, 1)
+		var nh: int = 3 if CA.has("sh_three") else 2
+		var hq: Array = P.get("sh_hq", [])
+		for i in range(1, nh):
+			hq.append([T + 0.09 * i, dir, dmg, rngv, -1 if i % 2 else 1])
+		P.sh_hq = hq
+	elif A.k == "melee":
 		FX.append({"k": "swing", "p": P.p, "a": dir.angle(), "t": 0.2, "r": rngv})
 		_onhit(tg, dmg)
 		for e in near(P.p, rngv + 40.0):
@@ -2313,6 +2513,8 @@ func _passives(dt: float) -> void:
 		_miner_kit(dt, moving)
 	elif P.ch == "pyro":
 		_pyro_kit(dt, moving)
+	elif P.ch == "shadow":
+		_shadow_kit(dt)
 	match P.ch:
 		"snipe":
 			# 집중: 맞힐수록 쌓이고, 1.5초 못 맞히면 줄어요 (멈춰 있으면 조금씩 더 쌓임)
@@ -2694,6 +2896,8 @@ func pick_card(i: int) -> void:
 					add_stat("hp", 40.0 / eff("hp"))
 					add_stat("armor", 3.0 / eff("armor"))
 				"d_regen": add_stat("regen", 1.0 / eff("regen"))
+				"sh_dodge": add_stat("dodge", 0.08 / eff("dodge"))
+				"sh_hp": add_stat("hp", 35.0 / eff("hp"))
 		"L":
 			CA[c.id] = 1
 			match c.id:
@@ -3394,7 +3598,7 @@ func _auto_dir() -> Vector2:
 		var dv: Vector2 = (tgt.p as Vector2) - P.p
 		att = Vector2.ZERO if (tgt.k == "mine" and dv.length() < 30.0) else dv.normalized() * 0.03
 	var drift = Vector2.from_angle(T * 0.35) * 0.012
-	if P.ch == "guard" and P.hp > P.mh * 0.4:
+	if (P.ch == "guard" or P.ch == "shadow") and P.hp > P.mh * (0.4 if P.ch == "guard" else 0.5):
 		var ne = nearest(P.p, 320.0)
 		if ne != null and (ne.p as Vector2).distance_to(P.p) > 50.0:
 			return (((ne.p as Vector2) - P.p).normalized() * 0.05 + rep * 0.6).normalized()
@@ -4751,7 +4955,7 @@ func _open_card(c: Vector2, R: Dictionary, t: float, chs: Array) -> void:
 	txc(R.n, c.x, r.end.y - 50, 24, Color.WHITE, FT())
 	txc(R.sub, c.x, r.end.y - 22, 14, Color(1, 1, 1, 0.75), F())
 
-# 스킨 상자: 고른 로봇 하나 · 또는 세트(로봇 5종 모두)
+# 스킨 상자: 고른 로봇 하나 · 또는 세트(모든 로봇)
 func _lobby_box(vs: Vector2, t: float) -> void:
 	_store_tabs(vs)
 	var c = Vector2(vs.x / 2.0 + 60, 290)
@@ -4933,7 +5137,7 @@ func _box_open() -> void:
 	_save_rec()
 	_sfx("awaken", -4.0)
 
-# 세트 상자: 스킨 하나가 로봇 5종 모두에게
+# 세트 상자: 스킨 하나가 모든 로봇에게
 func _box5_open() -> void:
 	if not spend_cry(D.BOX5_PRICE):
 		return
@@ -4951,7 +5155,7 @@ func _box5_open() -> void:
 		back = int(D.SKIN_PRICE[tier]) * 2
 		add_cry(back)
 	sbox_set = true
-	sbox_res = {"k": "skin", "id": id, "n": D.SKINS[id].n + " 세트", "tier": "로봇 5종 세트 · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("전부 보유 · 결정 +" + str(back)) if n == 0 else ("로봇 " + str(n) + "종에게 새 스킨!" + ("" if n == 5 else "  (이미 있던 " + str(5 - n) + "종 제외)"))}
+	sbox_res = {"k": "skin", "id": id, "n": D.SKINS[id].n + " 세트", "tier": "전체 로봇 세트 · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": ("전부 보유 · 결정 +" + str(back)) if n == 0 else ("로봇 " + str(n) + "종에게 새 스킨!" + ("" if n == D.CHAR_ORDER.size() else "  (이미 있던 " + str(D.CHAR_ORDER.size() - n) + "종 제외)"))}
 	sbox_t = Time.get_ticks_msec() * 0.001
 	_ach_apply({})
 	_save_rec()
@@ -5187,7 +5391,7 @@ func _lobby_pass(vs: Vector2, t: float) -> void:
 		var hy = sr.position.y + sr.size.y / 2.0
 		tx("최종 보상  ·  Lv 30", Vector2(sr.position.x + 28, hy - 16), 12, Color("#ffd76a", 0.8))
 		tx("은하 사령관 세트", Vector2(sr.position.x + 28, hy + 10), 22, Color.WHITE)
-		tx("프리미엄 패스  ·  로봇 5종 모두", Vector2(sr.position.x + 28, hy + 32), 12, Color(1, 1, 1, 0.45))
+		tx("프리미엄 패스  ·  모든 로봇", Vector2(sr.position.x + 28, hy + 32), 12, Color(1, 1, 1, 0.45))
 		var bsz = clampf(sr.size.y / 70.0, 0.9, 2.1)
 		var sk11 = _skin_of("k11")
 		var bw2 = 96.0 * bsz
@@ -6644,6 +6848,8 @@ func _world(vs: Vector2) -> void:
 					var pp: Vector2 = f.p + Vector2.from_angle(da) * f.r * q
 					draw_colored_polygon(_rot_ell(pp, 6.0, 3.0, da + q * 6.0), Color("#ffd0e0" if i % 2 else "#ff8ab0", 1.0 - q))
 				draw_arc(f.p, f.r * q, 0, TAU, 48, Color(1.0, 0.7, 0.8, 0.35 * (1.0 - q)), 2.0, true)
+			"sswing", "sx", "sleap", "sghost", "sstorm":
+				_sh_fx(f)
 			"swing":
 				var q: float = f.t / 0.2
 				var pr: float = 1.0 - q
@@ -7280,6 +7486,7 @@ func _hud(vs: Vector2) -> void:
 			pt = "광산 " + str(int(P.get("mined", 0))) + " · " + str(int(mc.x * 100)) + ":" + str(int(mc.y * 100))
 		"medic": pt = "적 체력 " + String.num(medic_pct(int(W.get("pulse", 1))) * 100.0, 1) + "% 피해"
 		"pyro": pt = ""
+		"shadow": pt = "연속 " + str(int(P.get("sh_combo", 0))) + ("  도약" if float(P.get("sh_cd", 0.0)) <= 0.0 else "")
 	hud_pt = pt
 	var lines = _core_stats()
 	var ph = 62.0 + lines.size() * 22.0 + 12.0
@@ -8092,7 +8299,7 @@ func _selftest() -> void:
 			theme_tab = "kro"
 		if pg == "box":
 			sbox_t = Time.get_ticks_msec() * 0.001 - 2.0
-			sbox_res = {"k": "skin", "id": "k4", "n": "번개 군단 세트", "tier": "로봇 5종 세트 · 크로 스킨", "c": "#ffcc33", "sub": "로봇 5종에게 새 스킨!"}
+			sbox_res = {"k": "skin", "id": "k4", "n": "번개 군단 세트", "tier": "전체 로봇 세트 · 크로 스킨", "c": "#ffcc33", "sub": "로봇 7종에게 새 스킨!"}
 			sbox_set = true
 		await _shot("00m_" + pg)
 	set_open = true
@@ -8150,8 +8357,8 @@ func _selftest() -> void:
 		LS = {"main": mt, "key": M.key[ci % 3][0], "a": M.r1[ci % 3][0], "b": M.r2[(ci + 1) % 3][0], "sub": trees[(ci + 1) % 5], "s": D.LUMI[trees[(ci + 1) % 5]].r2[ci % 3][0]}
 		ci += 1
 		auto = true
-		skin_id = {"guard": "m2", "snipe": "m6", "runner": "k8", "miner": "m9", "medic": "m1", "pyro": "m2"}[ch]
-		theme_id = {"guard": "tm2", "snipe": "tk3", "runner": "tk8", "miner": "", "medic": "tm10", "pyro": "t4"}[ch]
+		skin_id = {"guard": "m2", "snipe": "m6", "runner": "k8", "miner": "m9", "medic": "m1", "pyro": "m2", "shadow": "k11"}[ch]
+		theme_id = {"guard": "tm2", "snipe": "tk3", "runner": "tk8", "miner": "", "medic": "tm10", "pyro": "t4", "shadow": "tx2"}[ch]
 		start(ch)
 		rng.seed = 7
 		for id in D.WPN[ch]:
@@ -8967,7 +9174,7 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 			var can2: bool = cry() >= sp2
 			btns.append([b2, "buyset_" + skin_prev])
 			box(b2, Color("#5af0ff", 0.85) if can2 else Color(1, 1, 1, 0.06), Color("#d8ffff") if can2 else Color(0, 0, 0, 0), 2.0, 10.0)
-			txc("5종 세트 30% 할인", b2.get_center().x, b2.position.y + 20, 12, Color("#06202a") if can2 else Color(1, 1, 1, 0.4), F())
+			txc("전체 세트 30% 할인", b2.get_center().x, b2.position.y + 20, 12, Color("#06202a") if can2 else Color(1, 1, 1, 0.4), F())
 			_cry_icon(b2.position + Vector2(62, 36), 7.0)
 			txc(str(sp2), b2.get_center().x + 8, b2.position.y + 42, 16, Color("#06202a") if can2 else Color(1, 1, 1, 0.4), F())
 	# 오른쪽: 스킨 목록 (기본 + 19 + 숙련 2)
@@ -9403,6 +9610,9 @@ func src_name(k: String) -> String:
 		"mstar": return "블랙홀"
 		"flame": return "화염 방사"
 		"ovh": return "과열 폭발"
+		"leap": return "그림자 도약"
+		"secho": return "잔상 베기"
+		"sstorm": return "그림자 난무"
 		"quake": return "지진"
 		"squad": return "로봇 군단"
 		"burn": return "화상"
@@ -9484,6 +9694,9 @@ func _src_desc(k: String) -> String:
 		"mstar": return "심연의 별 · 무기 5번마다 블랙홀"
 		"flame": return "파이롯 기본 공격 · 가까운 적에게 자동으로 뿜는 불길"
 		"ovh": return "파이롯 패시브 · 압력이 가득 차면 폭발"
+		"leap": return "그림자 패시브 · 잡으면 다음 적에게 도약해서 벰"
+		"secho": return "그림자 각성 · 도약한 자리의 잔상이 한 번 더 벰"
+		"sstorm": return "그림자 각성 · 연속 처치 10번마다 화면 전체 베기"
 		"quake": return "마이너 패시브 · 지진 (둔화 · 방어 저하)"
 	if D.WEAPONS.has(k):
 		return "무기 Lv " + str(W.get(k, 0)) + " · " + D.WEAPONS[k].d
@@ -9616,6 +9829,66 @@ func hero_art(k: String, col: Color, K: Color, acc: Color, t: float) -> void:
 	var lo = col.darkened(0.3)
 	var glow = 0.55 + 0.25 * sin(t * 4.0)
 	match k:
+		"shadow":
+			# 각진 검은 갑주 · 두건 · 보라 눈 슬릿 · 역수 쌍검 · 뒤로 휘날리는 넓은 목도리
+			var dflt: bool = acc == Color(1, 1, 1, 0.9)
+			var VI: Color = col.lightened(0.1) if dflt else acc
+			var VI2: Color = VI.lightened(0.5)
+			var bd: Color = Color(0.85, 0.85, 0.92) if col == Color.WHITE else (Color("#1e1a2e") if dflt else col.darkened(0.55))
+			var hd: Color = bd.lightened(0.08)
+			var scf: Color = Color("#6a2aa0") if dflt else col
+			draw_colored_polygon(_rnd(Vector2(-2, 0), 19.0, 16.0), Color(VI, 0.13))
+			var up = PackedVector2Array()
+			var dn = PackedVector2Array()
+			for q in 6:
+				var x = -6.0 - q * 5.0
+				var cy = 3.0 + sin(t * 8.0 + q * 0.9) * (0.5 + q * 0.8)
+				var w = 4.2 - q * 0.55
+				up.append(Vector2(x, cy - w))
+				dn.append(Vector2(x, cy + w))
+			dn.reverse()
+			var rib = up + dn
+			draw_colored_polygon(rib, scf)
+			var rq = rib.duplicate()
+			rq.append(rib[0])
+			draw_polyline(rq, K, 1.3, true)
+			draw_polyline(up, Color(VI, 0.6), 1.0, true)
+			var bp = PackedVector2Array([Vector2(8, 0), Vector2(4, -10), Vector2(-6, -11.5), Vector2(-11.5, -6), Vector2(-11.5, 6), Vector2(-6, 11.5), Vector2(4, 10)])
+			draw_colored_polygon(bp, bd)
+			var bq = bp.duplicate()
+			bq.append(bp[0])
+			draw_polyline(bq, K, 1.6, true)
+			draw_polyline(PackedVector2Array([Vector2(4, -10), Vector2(-6, -11.5), Vector2(-11.5, -6)]), Color(VI, 0.7), 1.2, true)
+			draw_polyline(PackedVector2Array([Vector2(4, 10), Vector2(-6, 11.5), Vector2(-11.5, 6)]), Color(VI, 0.7), 1.2, true)
+			var ms: int = Time.get_ticks_msec() - lg_atk_ms
+			var sl: float = clampf(ms / 170.0, 0.0, 1.0) if (scene == "game" and not P.is_empty() and k == P.ch and ms < 170) else -1.0
+			var side: float = float(P.get("sh_side", 1)) if sl >= 0.0 else 1.0
+			for sd in [-1.0, 1.0]:
+				var base = Vector2(2, 10.5 * sd)
+				var ang: float = 0.55 * sd
+				if sl >= 0.0 and sd == side:
+					ang = lerpf(-1.1 * sd, 1.0 * sd, sl)
+				var dv = Vector2.from_angle(ang)
+				var o = dv.orthogonal()
+				var tip = base + dv * 16.0
+				draw_colored_polygon(PackedVector2Array([base - o * 2.2, tip - o * 0.5 + dv * 1.0, tip, base + o * 1.6]), Color(VI, 0.25))
+				var bl = PackedVector2Array([base - o * 1.5, base + dv * 11.0 - o * 1.7, tip, base + dv * 11.0 + o * 0.6, base + o * 1.1])
+				draw_colored_polygon(bl, Color("#d8d0f0"))
+				var blq = bl.duplicate()
+				blq.append(bl[0])
+				draw_polyline(blq, K, 1.0, true)
+				draw_line(base + dv * 2.0, tip - dv * 2.0, Color(VI2, 0.9), 0.8)
+				draw_line(base - o * 3.0, base + o * 3.0, Color("#3a2a5a"), 2.4)
+			var hp2 = PackedVector2Array([Vector2(9, 0), Vector2(5, -6), Vector2(-3, -7), Vector2(-9, -3), Vector2(-10.5, 0), Vector2(-9, 3), Vector2(-3, 7), Vector2(5, 6)])
+			draw_colored_polygon(hp2, hd)
+			var hq2 = hp2.duplicate()
+			hq2.append(hp2[0])
+			draw_polyline(hq2, K, 1.4, true)
+			draw_colored_polygon(PackedVector2Array([Vector2(8, -2.6), Vector2(4, -3.4), Vector2(4, 3.4), Vector2(8, 2.6)]), Color("#0a0812"))
+			var gl = 0.7 + 0.3 * sin(t * 6.0)
+			draw_line(Vector2(5, -2.2), Vector2(7.6, -1.2), Color(VI, gl), 1.6)
+			draw_line(Vector2(5, 2.2), Vector2(7.6, 1.2), Color(VI, gl), 1.6)
+			draw_colored_polygon(_rnd(Vector2(6.3, 0), 4.0, 3.0), Color(VI, 0.12 * gl))
 		"pyro":
 			# 등에 멘 연료통 두 개 · 둥근 몸 · 짧고 넓게 벌어진 화염 나팔 · 가로로 빛나는 바이저
 			var tk: Color = Color("#7a848e") if acc == Color(1, 1, 1, 0.9) else lo
@@ -9707,6 +9980,8 @@ func main_atk() -> Array:
 	var A: Dictionary = D.CHARS[P.ch].atk
 	if P.ch == "pyro":
 		return [A.n, A.dmg * (1.0 + lvl * 0.12) * dmg_ap() * (1.0 + float(P.get("pr", 0.0))), 1.0 / 0.15]
+	if P.ch == "shadow":
+		return [A.n, A.dmg * (1.0 + lvl * 0.12) * dmg_ad(), aspd_mul() / A.cd * (3.0 if CA.has("sh_three") else 2.0)]
 	if A.k != "none":
 		return [A.n, A.dmg * (1.0 + lvl * 0.12) * dmg_ad(), aspd_mul() / A.cd]
 	var w: String = D.CHARS[P.ch].w
