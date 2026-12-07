@@ -5954,7 +5954,7 @@ const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_ch
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
-		_sfx(LG_SFX[skin_id], -12.0 if P.ch == "runner" else -9.0, 0.12 if P.ch == "runner" else 0.09)
+		_sfx(LG_SFX[skin_id], -12.0 if P.ch == "runner" else -9.0, (0.32 if skin_id == "lg_stealth" else 0.22) if P.ch == "runner" else 0.09)
 
 # ═════════ 진동 (폰) ═════════
 func _vib(ms: int) -> void:
