@@ -5849,7 +5849,10 @@ func _gbox_state(tier: String) -> Dictionary:
 		REC.gbox = {}
 	var g = REC.gbox.get(tier, {})
 	if not (g is Dictionary) or g.is_empty():
-		g = {"id": "", "ch": "", "p": randi_range(1, 10), "left": 10, "n": 0}
+		g = {"id": "", "ch": "", "p": randi_range(1, D.GBOX_PMAX), "left": 10, "n": 0}
+	if int(g.get("p", 1)) > D.GBOX_PMAX:
+		g.p = randi_range(1, D.GBOX_PMAX)
+		g.left = 10
 	if str(g.id) == "" or owns_skin(str(g.id), str(g.ch)):
 		var pool: Array = []
 		for k in D.SKIN_ORDER:
@@ -5888,7 +5891,7 @@ func _gbox_open(tier: String, times: int) -> void:
 			sbox_set = false
 			g.n = 0
 			g.id = ""
-			g.p = randi_range(1, 10)
+			g.p = randi_range(1, D.GBOX_PMAX)
 			g.left = 10
 			won = true
 		else:
@@ -5896,7 +5899,7 @@ func _gbox_open(tier: String, times: int) -> void:
 			add_cry(c)
 			got_cry += c
 		if int(g.left) <= 0:
-			g.p = randi_range(1, 10)
+			g.p = randi_range(1, D.GBOX_PMAX)
 			g.left = 10
 		REC.gbox[tier] = g
 		if won:
