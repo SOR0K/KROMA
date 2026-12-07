@@ -135,6 +135,9 @@ var sbox_set = false
 var tbox_res = {}
 var tbox_t = -99.0
 var rob_sel = ""
+var rob_sub = "mast"     # 로봇 탭: 숙련 · 스킨
+var rob_skin = ""        # 로봇 탭에서 고른 스킨
+var rob_live = false     # 미리보기 (움직임) 켜짐
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
 var mus_b: AudioStreamPlayer
@@ -4482,6 +4485,15 @@ func _press(id: String) -> void:
 			theme_tab = TH().g
 		if lpage == "pass":
 			bp_page = mini(bp_lv(), int(D.PASS.lv) - 1) / 10
+	elif id.begins_with("rsub_"):
+		rob_sub = id.substr(5)
+		rob_skin = ""
+		rob_live = false
+	elif id == "rsk_live":
+		rob_live = not rob_live
+	elif id.begins_with("rsk_"):
+		rob_skin = id.substr(4)
+		rob_live = false
 	elif id.begins_with("rob_"):
 		rob_sel = id.substr(4)
 	elif id.begins_with("perm_"):
@@ -5330,6 +5342,83 @@ func _mas_decor(sk: Dictionary, big: bool, t: float, front: bool) -> void:
 			draw_colored_polygon(cr, Color("#ffd76a"))
 			draw_circle(Vector2(11, 0), 1.6, Color("#ff4a6a"))
 
+# 로봇 탭 · 스킨: 목록 → 누르면 큰 정지 화면 · 미리보기 누르면 움직임
+func _rob_skins(pr: Rect2, ch: String, t: float) -> void:
+	var ids: Array = ["base"] + D.LEG_SKIN.keys().filter(func(k): return D.LEG_SKIN[k].only == ch) + D.MAS_SKIN.keys().filter(func(k): return D.MAS_SKIN[k].only == ch) + D.SKIN_ORDER
+	if rob_skin == "" or not (rob_skin in ids):
+		rob_skin = "base"
+	# 왼쪽: 큰 화면
+	var vr = Rect2(pr.position.x + 16, pr.position.y + 16, pr.size.x * 0.46, pr.size.y - 32)
+	var sk: Dictionary = _skin_of(rob_skin) if rob_skin != "base" else {}
+	var tc: Color = Color(D.SKIN_TIER[sk.g][1]) if not sk.is_empty() else Color(D.CHARS[ch].col)
+	box(vr, Color(tc.darkened(0.9), 0.9), Color(tc, 0.5), 1.5, 12.0)
+	var c = vr.position + Vector2(vr.size.x / 2.0, vr.size.y * 0.42)
+	var tt: float = t if rob_live else 0.6
+	var fa: float = -PI / 2.0 + (sin(tt * 1.3) * 0.5 if rob_live else 0.0)
+	draw_circle(c, 120, Color(tc, 0.07))
+	if rob_live:
+		# 걸어가는 느낌: 바닥 원이 흐르고, 탄환이 나감
+		for k in 6:
+			var q = fmod(tt * 0.8 + k / 6.0, 1.0)
+			draw_arc(c + Vector2(0, 40), 60.0 + q * 70.0, 0, TAU, 40, Color(tc, 0.18 * (1.0 - q)), 2.0, true)
+		if not (ch in ["guard", "shadow", "pyro", "medic"]):
+			for k in 3:
+				var q2 = fmod(tt * 1.1 + k / 3.0, 1.0)
+				var dir = Vector2.from_angle(fa + (k - 1) * 0.25)
+				var X = c + dir * (50.0 + q2 * 140.0)
+				if sk.is_empty():
+					draw_line(X, X - dir * 12.0, Color(D.CHARS[ch].col), 3.0)
+					draw_circle(X, 3.5, Color.WHITE)
+				else:
+					draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(1.6, 1.6), 0.0, X))
+					draw_pr(Vector2.ZERO, dir, sk, Color.WHITE, false, true, tt)
+					draw_set_transform_matrix(bx)
+		if fmod(tt, 1.2) < 0.25:
+			lg_atk_ms = Time.get_ticks_msec() - int(fmod(tt, 1.2) * 1000.0)
+	if not sk.is_empty():
+		skin_decor(c, fa, 4.2, sk, rob_skin, tt, false)
+	bot_art(c, ch, fa, 4.2, Color(D.CHARS[ch].col), 1, sk)
+	if not sk.is_empty():
+		skin_decor(c, fa, 4.2, sk, rob_skin, tt, true)
+	txc(sk.n if not sk.is_empty() else "기본", c.x, vr.end.y - 118, 26, Color.WHITE, FT())
+	txc((D.SKIN_TIER[sk.g][0] + " 스킨") if not sk.is_empty() else "기본 모습", c.x, vr.end.y - 94, 15, tc, F())
+	var how: String = "보유 중" if owns_skin(rob_skin, ch) else (_skin_how(rob_skin) if _skin_how(rob_skin) != "" else ("숙련 " + str(D.MAS_SKIN[rob_skin].lv) + "단계에서 획득" if D.MAS_SKIN.has(rob_skin) else ("상점에서 " + str(D.SKIN_PRICE.get(sk.get("g", ""), 0)) + " 결정")))
+	txc(how, c.x, vr.end.y - 70, 14, Color("#7affd4") if owns_skin(rob_skin, ch) else Color("#ffd76a"), F())
+	var lb = Rect2(c.x - 150, vr.end.y - 56, 145, 42)
+	btns.append([lb, "rsk_live"])
+	box(lb, Color(tc, 0.85) if rob_live else Color("#16202c"), Color(tc), 2.0, 10.0)
+	txc("미리보기 " + ("끄기" if rob_live else "보기"), lb.get_center().x, lb.get_center().y + 6, 15, Color("#0a0a10") if rob_live else Color.WHITE, F())
+	var eb = Rect2(c.x + 5, vr.end.y - 56, 145, 42)
+	if sk.get("g", "") == "leg":
+		btns.append([eb, "evo_prev"])
+		box(eb, Color("#3a1a08") if evo_prev else Color("#16202c"), Color("#ff7a3a"), 2.0, 10.0)
+		txc("진화 전 모습" if evo_prev else "진화 모습", eb.get_center().x, eb.get_center().y + 6, 15, Color("#ffb07a"), F())
+	# 오른쪽: 목록
+	var gx0: float = vr.end.x + 16.0
+	var gw: float = pr.end.x - 16.0 - gx0
+	var cols: int = maxi(3, int(gw / 96.0))
+	var tw: float = gw / cols - 8.0
+	var th: float = minf(96.0, (pr.size.y - 32.0) / ceil(ids.size() / float(cols)) - 8.0)
+	for i in ids.size():
+		var id: String = ids[i]
+		var s2: Dictionary = _skin_of(id) if id != "base" else {}
+		var r = Rect2(gx0 + (i % cols) * (tw + 8.0), pr.position.y + 16 + int(i / cols) * (th + 8.0), tw, th)
+		var fc: Color = Color(D.SKIN_TIER[s2.g][1]) if not s2.is_empty() else Color("#9fb0c0")
+		var on: bool = id == rob_skin
+		btns.append([r, "rsk_" + id])
+		box(r, Color("#16202c") if on else Color("#0e141c"), fc if on else Color(fc, 0.35), 2.5 if on else 1.2, 8.0)
+		var cc = r.position + Vector2(tw / 2.0, th * 0.42)
+		var sc: float = minf(1.15, th / 80.0)
+		if not s2.is_empty():
+			skin_decor(cc, -PI / 2.0, sc, s2, id, 0.6, false)
+		bot_art(cc, ch, -PI / 2.0, sc, Color(D.CHARS[ch].col), 1, s2)
+		if not s2.is_empty():
+			skin_decor(cc, -PI / 2.0, sc, s2, id, 0.6, true)
+		txc(s2.n if not s2.is_empty() else "기본", r.get_center().x, r.end.y - 8, 11, Color.WHITE if on else Color(1, 1, 1, 0.7), F())
+		if not owns_skin(id, ch):
+			draw_rect(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 22)), Color(0, 0, 0, 0.4))
+			_lock_icon(r.position + Vector2(tw - 14, 14))
+
 # 로봇 탭: 숙련도 · 영구 강화 · 각성
 func _lobby_robots(vs: Vector2, t: float) -> void:
 	if rob_sel == "":
@@ -5362,6 +5451,16 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 	var col = Color(C2.col)
 	var pr = Rect2(290, 80, vs.x - 330, minf(680.0, vs.y - 150.0))
 	box(pr, Color(0.05, 0.07, 0.1, 0.92), Color(col, 0.4), 1.5, 14.0)
+	# 숙련 · 스킨 탭
+	for i in 2:
+		var sr = Rect2(pr.end.x - 250 + i * 120, pr.position.y - 44, 112, 36)
+		var on2: bool = rob_sub == ["mast", "skin"][i]
+		btns.append([sr, "rsub_" + ["mast", "skin"][i]])
+		box(sr, Color("#1a2430") if on2 else Color("#0e151c"), Color(col) if on2 else Color(1, 1, 1, 0.12), 2.0 if on2 else 1.0, 10.0)
+		txc(["숙련 · 강화", "스킨"][i], sr.get_center().x, sr.get_center().y + 6, 15, Color.WHITE if on2 else Color(1, 1, 1, 0.55), F())
+	if rob_sub == "skin":
+		_rob_skins(pr, id2, t)
+		return
 	# 숙련도
 	var ml2 = mast_lv(id2)
 	var pts = mast_pts(id2)
