@@ -1227,6 +1227,7 @@ func _grav_kit(dt: float) -> void:
 		var dotick: bool = h.tk <= 0.0
 		if dotick:
 			h.tk = 0.25
+			P.hole_max = maxi(int(P.get("hole_max", 0)), near(hp, R).size())
 		for e in near(hp, R):
 			var dv: Vector2 = hp - (e.p as Vector2)
 			var L: float = dv.length()
@@ -1422,6 +1423,7 @@ func _eng_kit(dt: float) -> void:
 					tg.slow = maxf(float(tg.get("slow", 0.0)), 0.8)
 				FX.append({"k": "ttr", "a": mz, "b": tg.p, "t": 0.1})
 	TU = alive
+	P.tur_max = maxi(int(P.get("tur_max", 0)), TU.size())
 	# 각성 3: 일제 사격
 	if awk(3) and not TU.is_empty():
 		P.vol_cd = float(P.get("vol_cd", 12.0)) - dt
@@ -1556,6 +1558,7 @@ func _sh_hit(dir: Vector2, dmg: float, rngv: float, side: int) -> void:
 
 func _sh_on_kill() -> void:
 	P.sh_combo = int(P.get("sh_combo", 0)) + 1
+	P.sh_cmax = maxi(int(P.get("sh_cmax", 0)), int(P.sh_combo))
 	P.sh_ct = 3.0 + (2.0 if uq("u_h_mark") else 0.0)
 	if awk(3) and int(P.sh_combo) % 10 == 0 and T - float(P.get("sh_storm_last", -99.0)) >= 6.0:
 		P.sh_storm_last = T
@@ -5660,6 +5663,79 @@ func _open_card(c: Vector2, R: Dictionary, t: float, chs: Array) -> void:
 	txc(R.sub, c.x, r.end.y - 22, 14, Color(1, 1, 1, 0.75), F())
 
 # 스킨 상자: 고른 로봇 하나 · 또는 세트(모든 로봇)
+# ═════════ 이벤트 (매년 돌아옴) ═════════
+func _ev_active(eid: String) -> bool:
+	if inf_gold:
+		return true   # 테스트 모드: 이벤트 미리 보기
+	var E: Dictionary = D.EVENTS[eid]
+	var d = Time.get_date_dict_from_system()
+	var v: int = int(d.month) * 100 + int(d.day)
+	var a: int = int(E.from[0]) * 100 + int(E.from[1])
+	var b: int = int(E.to[0]) * 100 + int(E.to[1])
+	return (v >= a and v <= b) if a <= b else (v >= a or v <= b)
+
+# 이번 이벤트 회차 (해를 넘기는 이벤트는 시작한 해)
+func _ev_key(eid: String) -> String:
+	var E: Dictionary = D.EVENTS[eid]
+	var d = Time.get_date_dict_from_system()
+	var y: int = int(d.year)
+	if int(d.month) * 100 + int(d.day) < int(E.from[0]) * 100 + int(E.from[1]) and int(E.from[0]) > int(E.to[0]):
+		y -= 1
+	return eid + str(y)
+
+func _ev_state(eid: String) -> Dictionary:
+	if not (REC.get("ev") is Dictionary):
+		REC.ev = {}
+	var k: String = _ev_key(eid)
+	if not (REC.ev.get(k) is Dictionary):
+		REC.ev[k] = {"win": 0, "awk3": 0, "done": false}
+	return REC.ev[k]
+
+func _ev_progress(win: bool, awk3: bool) -> String:
+	var out := ""
+	for eid in D.EVENTS:
+		if not _ev_active(eid):
+			continue
+		var st: Dictionary = _ev_state(eid)
+		if bool(st.done):
+			continue
+		if win:
+			st.win = int(st.win) + 1
+		if awk3:
+			st.awk3 = int(st.awk3) + 1
+		var all_ok := true
+		for g in D.EVENTS[eid].goals:
+			if int(st.get(g[0], 0)) < int(g[1]):
+				all_ok = false
+		if all_ok:
+			st.done = true
+			for ch in D.CHAR_ORDER:
+				give_skin(str(D.EVENTS[eid].skin), ch)
+			out = D.EVENTS[eid].n + " 완료! 「" + _skin_of(str(D.EVENTS[eid].skin)).n + "」 획득"
+		elif win or awk3:
+			out = D.EVENTS[eid].n + " · " + ", ".join(D.EVENTS[eid].goals.map(func(g): return str(g[2]) + " " + str(mini(int(st.get(g[0], 0)), int(g[1]))) + "/" + str(g[1])))
+	return out
+
+# 도전 탭 · 이벤트 칸 (기간일 때만) · 그린 높이를 돌려줌
+func _ev_panel(r: Rect2) -> float:
+	for eid in D.EVENTS:
+		if not _ev_active(eid):
+			continue
+		var E: Dictionary = D.EVENTS[eid]
+		var st: Dictionary = _ev_state(eid)
+		var sk: Dictionary = _skin_of(str(E.skin))
+		var rr = Rect2(r.position, Vector2(r.size.x, 40))
+		box(rr, Color(0.06, 0.16, 0.14, 0.85), Color("#5ae0c0", 0.6), 1.5, 8.0)
+		tx(E.n + "  (" + str(E.from[0]) + "/" + str(E.from[1]) + " ~ " + str(E.to[0]) + "/" + str(E.to[1]) + ")", rr.position + Vector2(14, 26), 15, Color("#9affe0"))
+		var x: float = rr.position.x + 330
+		for g in E.goals:
+			var cur: int = mini(int(st.get(g[0], 0)), int(g[1]))
+			tx(str(g[2]) + " " + str(cur) + "/" + str(g[1]), Vector2(x, rr.position.y + 26), 14, Color("#8be28b") if cur >= int(g[1]) else Color.WHITE)
+			x += 210
+		tx(("획득 완료 · " if bool(st.done) else "보상 · ") + sk.n + " (모든 로봇)", Vector2(rr.end.x - 250, rr.position.y + 26), 13, Color("#ffd76a"))
+		return 48.0
+	return 0.0
+
 # ═════════ 스킨 구매 규칙 ═════════
 # 걸작: 상점 · 크로: 오늘의 상점 / 크로 상자 · 한정: 매년 그 기간만 · 전설 · 숙련: 숙련 단계
 func _lim_open(id: String) -> bool:
@@ -5689,6 +5765,7 @@ func _skin_how(id: String) -> String:
 			var z: Array = D.LIM_SEASON.get(id, [0, 0, 0, 0, ""])
 			return str(z[4]) + " 한정 · 매년 " + str(z[0]) + "/" + str(z[1]) + " ~ " + str(z[2]) + "/" + str(z[3]) + " 판매"
 		"leg": return D.CHARS[sk.only].n + " 숙련 " + str(sk.get("mlv", 8)) + "단계에서 획득"
+		"ev": return "크리스마스 이벤트 보상 · 매년 12/20 ~ 1/3 · 도전 탭"
 	return ""
 
 func _skin_short(id: String) -> String:
@@ -5697,6 +5774,7 @@ func _skin_short(id: String) -> String:
 		"kro": return "상자 · 오늘"
 		"lim": return str(D.LIM_SEASON.get(id, [0, 0, 0, 0, ""])[0]) + "월 판매"
 		"leg": return "숙련 " + str(sk.get("mlv", 8))
+		"ev": return "이벤트"
 	return ""
 
 # ═════════ 오늘의 상점 (매일 자정 · 크로 4개 · 할인 없음) ═════════
@@ -6094,16 +6172,18 @@ func _lobby_chal(vs: Vector2, t: float) -> void:
 		box(b, Color("#d9b04e"), Color("#ffe9a0"), 2.0, 10.0)
 		txc("도전하기", b.get_center().x, b.get_center().y + 8, 20, Color("#2a1a02"), F())
 	# 도전 과제
-	var cols = 2
-	var cw = (vs.x - 80 - 12) / cols
 	var y0 = 216.0
+	y0 += _ev_panel(Rect2(40, 210, vs.x - 80, 40))
+	var cols = 3
+	var cw = (vs.x - 80 - 24) / cols
+	var rh: float = minf(42.0, (vs.y - 74.0 - y0) / ceil(D.ACH.size() / float(cols)))
 	var n = 0
 	for a in D.ACH:
 		var got = _ach_done(a[0])
-		var rr = Rect2(40 + (n % cols) * (cw + 12), y0 + int(n / cols) * 42, cw, 36)
+		var rr = Rect2(40 + (n % cols) * (cw + 12), y0 + int(n / cols) * rh, cw, rh - 5)
 		box(rr, Color(0.08, 0.16, 0.12, 0.7) if got else Color(1, 1, 1, 0.03), Color("#8be28b", 0.6) if got else Color(1, 1, 1, 0.08), 1.0, 8.0)
-		tx(a[1] + ("  · 완료" if got else ""), rr.position + Vector2(14, 24), 15, Color("#8be28b") if got else Color.WHITE)
-		tx(a[2], rr.position + Vector2(170, 24), 12, Color(1, 1, 1, 0.55))
+		tx(a[1] + ("  · 완료" if got else ""), rr.position + Vector2(12, rr.size.y * 0.45), 14, Color("#8be28b") if got else Color.WHITE)
+		tx(a[2], rr.position + Vector2(12, rr.size.y * 0.45 + 15), 11, Color(1, 1, 1, 0.55))
 		_cry_icon(rr.position + Vector2(rr.size.x - 64, 18), 7.0)
 		tx(str(a[3]), rr.position + Vector2(rr.size.x - 52, 24), 13, Color("#bff7ff") if not got else Color(1, 1, 1, 0.35))
 		n += 1
@@ -6532,6 +6612,7 @@ func _meta_end() -> void:
 	REC.st = st
 	END = {"grade": g[0], "gcol": g[3], "mp": mp, "p0": p0, "p1": p1, "l0": l0, "l1": l1, "cry": cg + dbonus, "daily": dbonus, "rew": rew, "bpx": bpx, "bpl": bp_lv(), "bpl0": bl0}
 	END.ach = _ach_check()
+	END.ev = _ev_progress(res == "win" and mode_min == 20, int(AW.lv) >= 3)
 	_save_rec()
 
 func _ach_done(id: String) -> bool:
@@ -6554,6 +6635,9 @@ func _ach_check() -> Array:
 	ok["a_ovl5"] = ovl >= 5
 	ok["a_awk3"] = int(AW.lv) >= 3
 	ok["a_s"] = not END.is_empty() and str(END.get("grade", "D")).begins_with("S")
+	ok["a_sh_c100"] = int(P.get("sh_cmax", 0)) >= 100
+	ok["a_en_t4"] = int(P.get("tur_max", 0)) >= 4
+	ok["a_gv_30"] = int(P.get("hole_max", 0)) >= 30
 	return _ach_apply(ok)
 
 func _ach_apply(ok: Dictionary) -> Array:
@@ -6565,6 +6649,7 @@ func _ach_apply(ok: Dictionary) -> Array:
 		mx = maxi(mx, mast_lv(ch))
 	ok["a_mast4"] = mx >= 4
 	ok["a_mast7"] = mx >= 7
+	ok["a_mast9"] = mx >= 9
 	ok["a_daily3"] = int(REC.get("daily_cnt", 0)) >= 3
 	ok["a_box5"] = int(REC.get("st", {}).get("boxes", 0)) >= 5 if REC.get("st") is Dictionary else false
 	ok["a_skin3"] = (REC.get("own_skin", []) as Array).size() >= 3
@@ -8215,6 +8300,8 @@ func _end_ui(vs: Vector2) -> void:
 			tx("새로 달성한 도전 없음", Vector2(ax, pr.position.y + 54), 13, Color(1, 1, 1, 0.35 * a))
 		for i in mini(al.size(), 4):
 			tx("달성! " + str(al[i]), Vector2(ax, pr.position.y + 54 + i * 20), 13, Color(0.55, 0.89, 0.55, a))
+		if str(END.get("ev", "")) != "":
+			tx(str(END.ev), Vector2(ax, pr.position.y + 54 + mini(al.size(), 4) * 20), 13, Color(0.6, 1.0, 0.88, a))
 		y0r += 140.0
 	# 고른 증강
 	if not taken.is_empty():
@@ -10007,6 +10094,31 @@ func skin_decor(p: Vector2, fa: float, s: float, sk: Dictionary, id: String, t: 
 			else:
 				for k in 5:
 					draw_circle(Vector2.from_angle(k * 1.3 + t * 0.2) * (20.0 + k * 2.0), 0.9, Color(1, 1, 1, 0.7))
+		"ev_xmas":
+			# 눈꽃 산타: 산타 모자 · 루돌프 뿔 · 공전하는 선물 · 내리는 눈꽃
+			draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(s, s), 0.0, p))
+			if not front:
+				for k in 6:
+					var q = fmod(t * 0.35 + k / 6.0, 1.0)
+					var sp = Vector2(-22 + k * 9.0 + sin(t + k) * 3.0, -26 + q * 52.0)
+					for j in 3:
+						var d = Vector2.from_angle(j * PI / 3.0 + t) * 2.2
+						draw_line(sp - d, sp + d, Color(0.85, 0.95, 1.0, 0.8 * (1.0 - q)), 0.8)
+			else:
+				for sd in [-1.0, 1.0]:
+					var b0 = Vector2(5 * sd, -12)
+					draw_line(b0, b0 + Vector2(5 * sd, -8), Color("#8a5a32"), 2.0)
+					draw_line(b0 + Vector2(3 * sd, -5), b0 + Vector2(8 * sd, -6), Color("#8a5a32"), 1.6)
+					draw_line(b0 + Vector2(5 * sd, -8), b0 + Vector2(3 * sd, -12), Color("#8a5a32"), 1.6)
+				draw_colored_polygon(PackedVector2Array([Vector2(-7, -10), Vector2(7, -10), Vector2(10, -22 + sin(t * 3.0)), Vector2(2, -18)]), Color("#e0303a"))
+				draw_rect(Rect2(-8, -11, 16, 4), Color("#f4f4f4"))
+				draw_circle(Vector2(10, -22 + sin(t * 3.0)), 2.6, Color("#f4f4f4"))
+				for k in 2:
+					var gp = Vector2.from_angle(t * 1.4 + k * PI) * 24.0
+					draw_rect(Rect2(gp - Vector2(4, 4), Vector2(8, 8)), Color("#3ac060") if k == 0 else Color("#3a8aff"))
+					draw_line(gp + Vector2(0, -4), gp + Vector2(0, 4), Color("#ffd040"), 1.6)
+					draw_line(gp + Vector2(-4, 0), gp + Vector2(4, 0), Color("#ffd040"), 1.6)
+					draw_circle(gp + Vector2(0, -5), 1.4, Color("#ffd040"))
 		"mx1":
 			if front:
 				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(s, s), 0.0, p))
