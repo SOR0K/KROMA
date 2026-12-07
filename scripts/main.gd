@@ -3417,6 +3417,17 @@ func auto_shop() -> void:
 
 # 글자 칸 터치는 화면 UI보다 먼저 받아요 (UI가 터치를 먹어 버려서)
 func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and scene == "game" and not cards.is_empty():
+		var kc: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
+		var ci: int = -1
+		if kc >= KEY_1 and kc <= KEY_3:
+			ci = kc - KEY_1
+		elif kc >= KEY_KP_1 and kc <= KEY_KP_3:
+			ci = kc - KEY_KP_1
+		if ci >= 0 and ci < cards.size():
+			pick_card(ci)
+			get_viewport().set_input_as_handled()
+			return
 	if touch_ui and ev is InputEventScreenTouch and ev.pressed:
 		if _le_touch(ev.position):
 			get_viewport().set_input_as_handled()
@@ -3462,6 +3473,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			shop_sel = iid
 			if not INV.has(iid):
 				buy(iid)
+			else:
+				sell(iid)
 		return
 	var ui_p = null
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -5936,8 +5949,8 @@ func _skd_draw(f: Dictionary) -> void:
 			draw_arc(p, r * (1.0 + 1.4 * q), 0, TAU, 20, Color(c, al * 0.7), 2.0, true)
 
 # 전설 스킨: 평타마다 전용 소리
-const LG_SFX := {"lg_yone": "lg_slash", "lg_blade": "lg_whoosh", "lg_stealth": "lg_whoosh", "lg_mine": "lg_clink", "lg_rain": "lg_chime",
-	"lg_lava": "lg_boom", "lg_moon": "lg_whoosh", "lg_bolt": "lg_zap", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime"}
+const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_chime",
+	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime"}
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
@@ -6222,16 +6235,18 @@ func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bo
 			"guard":
 				sw = 2 if skl else (1 if atk else 0)
 			"snipe":
-				sw = 1 if atk else (2 if P.focus >= 0.99 else 0)
+				sw = 2 if P.focus >= 0.99 else 0
 			"runner":
 				var full = P.stk >= float(run_max()) - 0.5
-				sw = 1 if atk else (2 if full else 0)
-				if lid == "lg_bolt" and mv.length() < 0.1 and sw != 1:
+				sw = 2 if full else 0
+				if lid == "lg_bolt" and mv.length() < 0.1:
 					sw = 3
 			"pyro":
 				sw = 2 if float(P.get("oh", 0.0)) > 0.0 else (1 if bool(P.get("fl_on", false)) else 0)
-			_:
+			"medic":
 				sw = 1 if atk else 0
+			_:
+				sw = 0
 	LA.no_cone = ingame
 	LA.call(LG_FN[lid], sw, _evo_on())
 	if flash:
@@ -9107,13 +9122,12 @@ func draw_pr(X: Vector2, v: Vector2, s: Dictionary, col: Color, big: bool, mine:
 			pts.append(pts[0])
 			draw_polyline(pts, b, 1.0)
 		"bolt":
-			var z = [Vector2(-26, 0), Vector2(-20, 4), Vector2(-14, -4), Vector2(-8, 3), Vector2(-3, -2), Vector2(3, 0)]
-			var zz = PackedVector2Array()
-			for i in z.size():
-				var j = sin(tm * 40 + i) * 2.0 if (i > 0 and i < 5) else 0.0
-				zz.append(X + (z[i] + Vector2(0, j)).rotated(an))
-			draw_polyline(zz, Color(b, 0.35), 4.0)
-			draw_polyline(zz, a, 1.5)
+			# 푸른 에너지 탄: 길쭉한 빛줄기 + 밝은 머리
+			draw_line(X - v * 26.0, X, Color(b, 0.22), 7.0)
+			draw_line(X - v * 18.0, X, Color(b, 0.6), 3.5)
+			draw_line(X - v * 10.0, X + v * 3.0, Color(a, 0.95), 1.8)
+			draw_circle(X + v * 2.0, 4.0, Color(b, 0.45))
+			draw_circle(X + v * 2.0, 2.2, a)
 		"petal":
 			draw_circle(X - v * 10.0 + Vector2(sin(tm * 9), cos(tm * 9)) * 3.0, 1.8, Color(a, 0.6))
 			draw_circle(X - v * 18.0, 1.3, Color(a, 0.6))

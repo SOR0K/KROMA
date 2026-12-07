@@ -463,8 +463,6 @@ func draw_r2c(sw := 0, evo := false) -> void:
 		for k in 2:
 			jet2(Vector2(-14 - k * 13.0 - (8.0 if sw == 2 else 0.0) * (k + 1), 0), 0.22 - k * 0.08, core)
 	jet2(Vector2.ZERO, 1.0, core)
-	zig(Vector2(-4, -15), Vector2(-4, 15), 7, 3.0, Color(0.6, 0.9, 1.0, 0.6), 2.4, 0.0)
-	zig(Vector2(-4, -15), Vector2(-4, 15), 7, 3.0, Color.WHITE, 1.0, 0.0)
 	if sw == 2:
 		for k in 4:
 			var a = t * 5.0 + k * TAU / 4.0
