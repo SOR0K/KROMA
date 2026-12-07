@@ -709,7 +709,9 @@ def em_pyro(p): flame(p, 50, 54, 0.95)
 def em_shadow(p):
     p.poly([(38, 40), (50, 36), (62, 40), (60, 58), (50, 66), (40, 58)], hx('#2a2440'))
     p.line([(42, 50), (48, 52)], hx('#d0a0ff'), 3, ol=False); p.line([(58, 50), (52, 52)], hx('#d0a0ff'), 3, ol=False)
-for ch, col, em in [('shadow', '#b06aff', em_shadow), ('guard', '#ff7a3a', em_guard), ('snipe', '#5fe0e6', em_snipe), ('runner', '#ffd25a', em_runner), ('miner', '#ff9a4a', em_miner), ('medic', '#8be28b', em_medic), ('pyro', '#ff7a3a', em_pyro)]:
+def em_eng(p):
+    p.line([(40, 64), (58, 42)], hx('#c8ccd6'), 5); p.arc(60, 40, 8, 200, 470, hx('#c8ccd6'), 4)
+for ch, col, em in [('eng', '#f0a030', em_eng), ('shadow', '#b06aff', em_shadow), ('guard', '#ff7a3a', em_guard), ('snipe', '#5fe0e6', em_snipe), ('runner', '#ffd25a', em_runner), ('miner', '#ff9a4a', em_miner), ('medic', '#8be28b', em_medic), ('pyro', '#ff7a3a', em_pyro)]:
     D['r_' + ch] = (lambda c, e: (lambda p: robot_chip(p, hx(c), e)))(col, em)
 
 # ── 로봇 전용 코어 ──
@@ -813,6 +815,33 @@ def _(p):
         p.line([(50 + math.cos(r) * 18, 50 + math.sin(r) * 18), (50 + math.cos(r) * 36, 50 + math.sin(r) * 36)], hx('#e0c0ff'), 3.5)
     p.circ(50, 50, 4, RED, ol=False)
 
+
+# ── 엔지니어 전용 코어 ──
+@ic('j_ctrl')
+def _(p):
+    p.glow(50, 50, 34, hx('#f0a030'), 110)
+    p.rect(26, 26, 74, 74, hx('#2a3038'), r=6)
+    for i in range(4):
+        x = 32 + i * 12
+        p.line([(x, 18), (x, 26)], GOLD, 3, ol=False); p.line([(x, 74), (x, 82)], GOLD, 3, ol=False)
+        p.line([(18, x), (26, x)], GOLD, 3, ol=False); p.line([(74, x), (82, x)], GOLD, 3, ol=False)
+    p.ring(50, 50, 14, hx('#f0a030'), 3); p.line([(50, 30), (50, 70)], hx('#f0a030'), 2, ol=False); p.line([(30, 50), (70, 50)], hx('#f0a030'), 2, ol=False)
+    p.circ(50, 50, 4, RED, ol=False)
+@ic('j_plate')
+def _(p):
+    p.glow(50, 50, 36, hx('#f0a030'), 100)
+    p.poly([(20, 24), (80, 24), (84, 50), (74, 80), (26, 80), (16, 50)], hx('#5a5e6a'))
+    for i in range(4):
+        p.line([(26 + i * 14, 30), (34 + i * 14, 42)], hx('#ffd040'), 5, ol=False)
+    for (x, y) in [(26, 30), (74, 30), (30, 72), (70, 72)]: p.circ(x, y, 3, hx('#c8ccd6'))
+@ic('j_ovl')
+def _(p):
+    p.glow(50, 50, 36, hx('#ffb04a'), 120)
+    p.circ(50, 50, 26, hx('#3a3a44'))
+    for k in range(8):
+        r = math.radians(k * 45)
+        p.line([(50 + math.cos(r) * 26, 50 + math.sin(r) * 26), (50 + math.cos(r) * 34, 50 + math.sin(r) * 34)], hx('#6a6a78'), 6)
+    p.poly([(54, 28), (40, 54), (50, 54), (44, 74), (62, 44), (52, 44)], hx('#ffd040'))
 
 # 등급별 꾸밈: 뒤쪽 빛 · 윤곽 후광 · 반짝임 (신화는 자체 연출이 있어서 제외)
 TIER = {}
