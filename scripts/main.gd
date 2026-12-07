@@ -179,6 +179,7 @@ var inf_gold = false
 # 테스트 모드 비밀번호 (해시만 저장 · 켤 때마다 확인)
 const TPW_HASH = "34b820073649567478dc3d326b9fca268565c5ece0ce7da52000c8f69672691b"
 var tpw_open = false
+var shake_on = true
 var tpw_err = false
 var test_mast = false
 var test_skin = false
@@ -1242,7 +1243,7 @@ func _grav_kit(dt: float) -> void:
 func _hole_boom(hp: Vector2, R: float) -> void:
 	var d: float = 45.0 * (1.0 + lvl * 0.12) * dmg_ap() * (1.5 if CA.has("gv_boom") else 1.0) * (1.4 if uq("u_v_core") else 1.0)
 	FX.append({"k": "hboom", "p": hp, "t": 0.45, "r": R})
-	shake = maxf(shake, 4.0)
+	shake = maxf(shake, 0.25)
 	_sfx("lg_boom", -8.0, 0.1)
 	for e in near(hp, R * 1.15):
 		hurt(e, d, "w")
@@ -1424,7 +1425,7 @@ func _eng_kit(dt: float) -> void:
 		if P.vol_cd <= 0.0:
 			P.vol_cd = 12.0
 			cur_src = "tvol"
-			shake = maxf(shake, 7.0)
+			shake = maxf(shake, 0.4)
 			_sfx("zap", -4.0)
 			for tu in TU:
 				var tg = nearest(tu.p, 700.0)
@@ -1553,7 +1554,8 @@ func _sh_hit(dir: Vector2, dmg: float, rngv: float, side: int) -> void:
 func _sh_on_kill() -> void:
 	P.sh_combo = int(P.get("sh_combo", 0)) + 1
 	P.sh_ct = 3.0 + (2.0 if uq("u_h_mark") else 0.0)
-	if awk(3) and int(P.sh_combo) % 10 == 0:
+	if awk(3) and int(P.sh_combo) % 10 == 0 and T - float(P.get("sh_storm_last", -99.0)) >= 6.0:
+		P.sh_storm_last = T
 		P.sh_storm = T + 0.15
 	if float(P.get("sh_q", -9.0)) < 0.0:
 		P.sh_q = T + 0.06
@@ -1643,7 +1645,7 @@ func _sh_storm() -> void:
 	var keep = cur_src
 	cur_src = "sstorm"
 	FX.append({"k": "sstorm", "p": P.p, "t": 0.6})
-	shake = maxf(shake, 8.0)
+	shake = maxf(shake, 0.45)
 	_sfx("lg_slash", -4.0)
 	var d: float = _sh_base() * 2.2
 	for q in near(P.p, 760.0):
@@ -4025,6 +4027,7 @@ func _rec_apply() -> void:
 			inf_gold = false
 			dmg_nums = bool(REC.get("dmg_nums", true))
 			vib_on = bool(REC.get("vib", true))
+			shake_on = bool(REC.get("shake", true))
 			gfx = int(REC.get("gfx", 1 if touch_ui else 2))
 			vol_m = float(REC.get("vol_m", 0.8))
 			vol_s = float(REC.get("vol_s", 0.8))
@@ -4304,7 +4307,7 @@ func _press(id: String) -> void:
 		return
 	if not id.begins_with("card_") and id != "intro_next":
 		_sfx("click", -10.0, 0.05)
-	if set_open and not (id in ["inf_gold", "tpw_ok", "tpw_x", "t_mast", "t_skin", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s", "tut_again"] or id.begins_with("eit_") or id.begins_with("eim_")):
+	if set_open and not (id in ["inf_gold", "tpw_ok", "tpw_x", "t_mast", "t_skin", "shk", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s", "tut_again"] or id.begins_with("eit_") or id.begins_with("eim_")):
 		return
 	if id == "set_open":
 		set_open = true
@@ -4357,6 +4360,10 @@ func _press(id: String) -> void:
 			msg("테스트 모드 켜짐")
 		else:
 			tpw_err = true
+	elif id == "shk":
+		shake_on = not shake_on
+		REC.shake = shake_on
+		_save_rec()
 	elif id == "tpw_x":
 		tpw_open = false
 	elif id == "t_mast" and inf_gold:
@@ -4605,6 +4612,13 @@ func _press(id: String) -> void:
 		shop_sel = ""
 	elif id.begins_with("ssel_"):
 		shop_sel = id.substr(5)
+	elif id.begins_with("sjmp_"):
+		# 조합 · 상위 아이콘 누르면 그 아이템으로 이동 (전체 탭에서 보이게)
+		shop_sel = id.substr(5)
+		shop_q = ""
+		if shop_le != null:
+			shop_le.text = ""
+		shop_tab = "all"
 	elif id == "isell":
 		sell(shop_sel)
 	elif id == "imv_l" or id == "imv_r":
@@ -6896,6 +6910,10 @@ func _process(_dt: float) -> void:
 		acc.tick(_dt)
 	_le_hide()
 	_shop_search(get_viewport_rect().size, scene == "game" and shop_open)
+	if shake > 0.0 and not shake_on:
+		shake = 0.0
+		if cam != null:
+			cam.offset = Vector2.ZERO
 	if shake > 0.0 and cam != null:
 		shake = maxf(0.0, shake - _dt * 1.2)
 		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 22.0 * shake
@@ -7704,13 +7722,20 @@ func _cards_ui(vs: Vector2) -> void:
 		if info[3] != "":
 			chips.append([D.TAGS[info[3]].n, Color(D.TAGS[info[3]].c)])
 		chips.append([info[0], rc])
-		var cwid = 74.0
-		var cx = r.get_center().x - (chips.size() * (cwid + 8.0) - 8.0) / 2.0
+		# 칩 너비를 글자에 맞춤 (로봇 전용 칩 글자가 삐져나오던 것)
+		var cws: Array = []
+		var totw = -8.0
 		for chp in chips:
-			var cr = Rect2(cx, ny + 14, cwid, 24)
+			var w0: float = maxf(74.0, F().get_string_size(str(chp[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22.0)
+			cws.append(w0)
+			totw += w0 + 8.0
+		var cx = r.get_center().x - totw / 2.0
+		for ci in chips.size():
+			var chp: Array = chips[ci]
+			var cr = Rect2(cx, ny + 14, cws[ci], 24)
 			box(cr, Color(1, 1, 1, 0.07), Color(chp[1], 0.9), 1.5, 6.0)
 			txc(chp[0], cr.get_center().x, cr.get_center().y + 5, 13, chp[1], F())
-			cx += cwid + 8.0
+			cx += cws[ci] + 8.0
 		wtxt(FM(), r.position.x + 30, ny + 70, info[2], r.size.x - 60, 15, 4, Color(0.88, 0.92, 0.95, 0.9))
 		txc(D.RAR[tier].n, r.get_center().x, r.end.y - 30, 14, rc, F())
 		# 카드 바꾸기
@@ -8578,13 +8603,13 @@ func _shop_ui(vs: Vector2) -> void:
 			var x = dr.position.x + 60.0
 			for c in it.from:
 				var cr = Rect2(x, yy - 14, 36, 36)
-				btns.append([cr, "ssel_" + c])
+				btns.append([cr, "sjmp_" + c])
 				item_tile(cr, c, 1 if INV.has(c) else 0, false, false)
 				if INV.has(c):
 					draw_circle(cr.end - Vector2(4, 4), 6.0, Color("#4cd06a"))
 				x += 44.0
 			txc("+ " + str(int(it.p) - (it.from as Array).reduce(func(acc, c): return acc + int(D.ITEMS[c].p), 0)), x + 22, yy + 8, 13, Color("#ffd76a"), F())
-			yy += 34.0
+			yy += 50.0
 		# 이걸로 만들 수 있는 것
 		var ups: Array = D.ITEMS.keys().filter(func(k): return (D.ITEMS[k].from as Array).has(shop_sel) and item_vis(k))
 		if not ups.is_empty():
@@ -8592,10 +8617,10 @@ func _shop_ui(vs: Vector2) -> void:
 			var x2 = dr.position.x + 60.0
 			for k in ups.slice(0, 6):
 				var ur = Rect2(x2, yy - 14, 36, 36)
-				btns.append([ur, "ssel_" + k])
+				btns.append([ur, "sjmp_" + k])
 				item_tile(ur, k, 1 if INV.has(k) else 0, false, false)
 				x2 += 44.0
-			yy += 34.0
+			yy += 50.0
 		if not own:
 			var cost2: int = item_cost(shop_sel)
 			var can2: bool = item_ok(shop_sel) and gold >= cost2
@@ -8786,20 +8811,21 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		txc("테스트 모드 켜짐", vs.x - 80, 82, 12, Color("#ff8a6a"), F())
 	if set_open:
 		draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.06, 0.85))
-		var pr = Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 290, 460, 580)
+		var pr = Rect2(vs.x / 2.0 - 230, vs.y / 2.0 - 327, 460, 654)
 		box(pr, Color("#101822"), Color(1, 1, 1, 0.18), 1.5, 16.0)
 		txc("설정", pr.get_center().x, pr.position.y + 46, 28, Color("#ffe9a0"), FT())
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 72, 400, 64), "dmg_nums", "피해 숫자 표시", "피해 숫자 표시", dmg_nums)
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "vib", "진동", "피격 · 보스 · 각성 · 결과 시 진동", vib_on)
-		_toggle(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 64), "inf_gold", "테스트 모드", "비밀번호 필요 · 무한 골드 · 시간 +5분", inf_gold)
-		button(Rect2(pr.position.x + 30, pr.position.y + 296, 195, 44), "vol_m", "음악  " + ("끔" if vol_m <= 0.001 else str(int(round(vol_m * 100.0))) + "%"), false, 16)
-		button(Rect2(pr.position.x + 235, pr.position.y + 296, 195, 44), "vol_s", "효과음  " + ("끔" if vol_s <= 0.001 else str(int(round(vol_s * 100.0))) + "%"), false, 16)
-		button(Rect2(pr.position.x + 30, pr.position.y + 350, 400, 44), "gfx", "그래픽  ·  " + ["낮음 (가장 빠름)", "보통", "높음"][gfx], false, 16)
-		button(Rect2(pr.position.x + 30, pr.position.y + 404, 195, 44), "einfo", "적 정보 보기", false, 16)
-		button(Rect2(pr.position.x + 235, pr.position.y + 404, 195, 44), "tut_again", "튜토리얼 다시", false, 16)
+		_toggle(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 64), "shk", "화면 흔들림", "폭발 · 피격 · 각성 시 화면 흔들림", shake_on)
+		_toggle(Rect2(pr.position.x + 30, pr.position.y + 294, 400, 64), "inf_gold", "테스트 모드", "비밀번호 필요 · 무한 골드 · 시간 +5분", inf_gold)
+		button(Rect2(pr.position.x + 30, pr.position.y + 370, 195, 44), "vol_m", "음악  " + ("끔" if vol_m <= 0.001 else str(int(round(vol_m * 100.0))) + "%"), false, 16)
+		button(Rect2(pr.position.x + 235, pr.position.y + 370, 195, 44), "vol_s", "효과음  " + ("끔" if vol_s <= 0.001 else str(int(round(vol_s * 100.0))) + "%"), false, 16)
+		button(Rect2(pr.position.x + 30, pr.position.y + 424, 400, 44), "gfx", "그래픽  ·  " + ["낮음 (가장 빠름)", "보통", "높음"][gfx], false, 16)
+		button(Rect2(pr.position.x + 30, pr.position.y + 478, 195, 44), "einfo", "적 정보 보기", false, 16)
+		button(Rect2(pr.position.x + 235, pr.position.y + 478, 195, 44), "tut_again", "튜토리얼 다시", false, 16)
 		if inf_gold:
-			button(Rect2(pr.position.x + 30, pr.position.y + 456, 195, 40), "t_mast", "숙련 최대  " + ("켜짐" if test_mast else "꺼짐"), test_mast, 15)
-			button(Rect2(pr.position.x + 235, pr.position.y + 456, 195, 40), "t_skin", "스킨 전부  " + ("켜짐" if test_skin else "꺼짐"), test_skin, 15)
+			button(Rect2(pr.position.x + 30, pr.position.y + 530, 195, 40), "t_mast", "숙련 최대  " + ("켜짐" if test_mast else "꺼짐"), test_mast, 15)
+			button(Rect2(pr.position.x + 235, pr.position.y + 530, 195, 40), "t_skin", "스킨 전부  " + ("켜짐" if test_skin else "꺼짐"), test_skin, 15)
 		button(Rect2(pr.get_center().x - 90, pr.end.y - 70, 180, 50), "set_x", "닫기", true, 18)
 		if tpw_open:
 			draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.6))
