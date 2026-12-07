@@ -974,6 +974,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	if uq("u_mfort"):
 		P.fort_pool = float(P.get("fort_pool", 0.0)) + x * 0.4
 		x *= 0.6
+	var xr: float = x   # 보호막 전 피해 (반사 · 가시 계산용)
 	if float(P.get("shd", 0.0)) > 0.0:
 		var ab = minf(float(P.shd), x)
 		P.shd = float(P.shd) - ab
@@ -983,8 +984,8 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 			for q in near(P.p, 130.0):
 				hurt(q, P.mh * 0.1, "syn")
 				q.kb = ((q.p as Vector2) - P.p).normalized() * 300.0
-		if x <= 0.0:
-			return
+		# 보호막이 다 막아도 맞은 걸로 처리 (분쇄 · 가시 · 반사 · 피격 효과)
+		x = maxf(x, 0.0)
 	P.hp -= x
 	PDMG[hit_tag] = float(PDMG.get(hit_tag, 0.0)) + x
 	if uq("u_lifebow") and P.hp > 0.0 and P.hp < P.mh * 0.35 and T >= float(P.get("lb_cd", -99.0)):
@@ -1009,7 +1010,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	var rf: float = ST.reflect + (0.6 if CA.has("g_thorn") else 0.0)
 	if rf > 0.0:
 		for q in near(P.p, 70.0):
-			hurt(q, x * rf * 3.0, "syn")
+			hurt(q, xr * rf * 3.0, "syn")
 			if uq("u_tslow"):
 				q.slow = maxf(q.slow, 1.5)
 	if P.ch == "guard":
