@@ -176,6 +176,12 @@ var skin_id = ""
 var lumi_hov = ""
 var lumi_info = ""
 var inf_gold = false
+# 테스트 모드 비밀번호 (해시만 저장 · 켤 때마다 확인)
+const TPW_HASH = "34b820073649567478dc3d326b9fca268565c5ece0ce7da52000c8f69672691b"
+var tpw_open = false
+var tpw_err = false
+var test_mast = false
+var test_skin = false
 var set_open = false
 var LS = {"main": "atk", "key": "k_combo", "a": "a_ad", "b": "a_cd", "sub": "hp", "s": "h_hp"}
 const SAVE_P = "user://kroma.save"
@@ -525,7 +531,8 @@ func hscale_at(x: float) -> float:
 	return 1.0 + x / 95.0 + pow(x / 330.0, 2.0)
 
 func dscale_at(x: float) -> float:
-	return 1.35 * (1.0 + x / 170.0)
+	# 후반엔 더 가파르게 (풀템이면 무적이 되던 것 방지)
+	return 1.35 * (1.0 + x / 170.0 + pow(x / 600.0, 2.0))
 
 # 적 마법 저항: 시간이 갈수록 올라가요 · 엘리트 +10% · 보스 +20% · 마법 관통으로 무시
 func mres_at(x: float, t: String) -> float:
@@ -938,7 +945,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 	if float(P.get("inv", 0.0)) > 0.0:
 		return
 	var dg: float = ST.dodge + (0.15 if (P.ch == "runner" and CA.has("r_dodge") and mv.length() > 0.1) else 0.0) + (minf(0.15, float(P.stk) * 0.005) if (P.ch == "runner" and awk(2)) else 0.0)
-	if rng.randf() < dg:
+	if rng.randf() < minf(dg, 0.4):
 		TXT.append({"p": P.p + Vector2(0, -30), "s": "회피", "t": 0.5, "c": Color("#9ae0ff")})
 		if uq("u_counter"):
 			FX.append({"k": "ring", "p": P.p, "t": 0.25, "r": 80.0, "c": Color("#9ae0ff")})
@@ -951,7 +958,7 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		ar *= 0.5
 	if ST.movedr > 0.0 and mv.length() > 0.1:
 		d *= 1.0 - ST.movedr
-	var red: float = clampf(ar / (ar + 15.0), 0.0, 0.7) if ar > 0.0 else 0.0
+	var red: float = clampf(ar / (ar + 20.0), 0.0, 0.65) if ar > 0.0 else 0.0
 	var x = maxf(1.0, (d * (1.0 - red) + P.mh * pct) * ST.dmg_in * (1.25 if CA.has("L_berserk") else 1.0))
 	if CA.has("g_dr"):
 		x *= 0.92
@@ -4015,7 +4022,7 @@ func _load_rec() -> void:
 func _rec_apply() -> void:
 	if true:
 		if true:
-			inf_gold = bool(REC.get("inf_gold", false))
+			inf_gold = false
 			dmg_nums = bool(REC.get("dmg_nums", true))
 			vib_on = bool(REC.get("vib", true))
 			gfx = int(REC.get("gfx", 1 if touch_ui else 2))
@@ -4293,9 +4300,11 @@ func _hit_btn(p: Vector2) -> String:
 	return ""
 
 func _press(id: String) -> void:
+	if tpw_open and not (id in ["tpw_ok", "tpw_x"]):
+		return
 	if not id.begins_with("card_") and id != "intro_next":
 		_sfx("click", -10.0, 0.05)
-	if set_open and not (id in ["inf_gold", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s", "tut_again"] or id.begins_with("eit_") or id.begins_with("eim_")):
+	if set_open and not (id in ["inf_gold", "tpw_ok", "tpw_x", "t_mast", "t_skin", "set_x", "dmg_nums", "einfo", "einfo_x", "vib", "gfx", "vol_m", "vol_s", "tut_again"] or id.begins_with("eit_") or id.begins_with("eim_")):
 		return
 	if id == "set_open":
 		set_open = true
@@ -4331,9 +4340,29 @@ func _press(id: String) -> void:
 		REC.dmg_nums = dmg_nums
 		_save_rec()
 	elif id == "inf_gold":
-		inf_gold = not inf_gold
-		REC.inf_gold = inf_gold
-		_save_rec()
+		if inf_gold:
+			inf_gold = false
+			test_mast = false
+			test_skin = false
+		else:
+			tpw_open = true
+			tpw_err = false
+			if LE.has("tpw"):
+				(LE["tpw"] as LineEdit).text = ""
+	elif id == "tpw_ok":
+		if _lev("tpw").sha256_text() == TPW_HASH:
+			inf_gold = true
+			tpw_open = false
+			(LE["tpw"] as LineEdit).text = ""
+			msg("테스트 모드 켜짐")
+		else:
+			tpw_err = true
+	elif id == "tpw_x":
+		tpw_open = false
+	elif id == "t_mast" and inf_gold:
+		test_mast = not test_mast
+	elif id == "t_skin" and inf_gold:
+		test_skin = not test_skin
 	elif id == "upd":
 		if upd_st == "fail":
 			OS.shell_open(REL_PAGE)
@@ -5981,6 +6010,8 @@ func spend_cry(n: int) -> bool:
 func owns_skin(id: String, ch: String = "") -> bool:
 	if id == "" or id == "base":
 		return true
+	if test_skin and inf_gold:
+		return true
 	if D.MAS_SKIN.has(id):
 		return mast_lv(D.MAS_SKIN[id].only) >= int(D.MAS_SKIN[id].lv)
 	if D.LEG_SKIN.has(id) and D.LEG_SKIN[id].has("mlv"):
@@ -6046,6 +6077,8 @@ func mast_reward(ch: String, lv: int) -> String:
 	return s
 
 func mast_lv(ch: String) -> int:
+	if test_mast and inf_gold:
+		return D.MAST_NEED.size()
 	return mast_lv_of(mast_pts(ch))
 
 func perm_lv(ch: String, k: String) -> int:
@@ -6765,6 +6798,8 @@ func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
 		_sfx(LG_SFX[skin_id], -12.0 if P.ch == "runner" else -9.0, (0.32 if skin_id == "lg_stealth" else 0.22) if P.ch == "runner" else 0.09)
+	elif P.ch in ["shadow", "eng", "grav"]:
+		_sfx({"shadow": "sh_slash", "eng": "en_throw", "grav": "gv_orb"}[P.ch], -11.0, 0.12)
 
 # ═════════ 진동 (폰) ═════════
 func _vib(ms: int) -> void:
@@ -6790,7 +6825,7 @@ func _audio_init() -> void:
 		var sp = AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang", "lg_whirr", "lg_clang", "lg_twinkle", "lg_tick"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang", "lg_whirr", "lg_clang", "lg_twinkle", "lg_tick", "sh_slash", "en_throw", "gv_orb"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
@@ -8756,13 +8791,26 @@ func _lobby_main(vs: Vector2, t: float) -> void:
 		txc("설정", pr.get_center().x, pr.position.y + 46, 28, Color("#ffe9a0"), FT())
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 72, 400, 64), "dmg_nums", "피해 숫자 표시", "피해 숫자 표시", dmg_nums)
 		_toggle(Rect2(pr.position.x + 30, pr.position.y + 146, 400, 64), "vib", "진동", "피격 · 보스 · 각성 · 결과 시 진동", vib_on)
-		_toggle(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 64), "inf_gold", "테스트 모드", "무한 골드 · 일시정지에서 시간 +5분", inf_gold)
+		_toggle(Rect2(pr.position.x + 30, pr.position.y + 220, 400, 64), "inf_gold", "테스트 모드", "비밀번호 필요 · 무한 골드 · 시간 +5분", inf_gold)
 		button(Rect2(pr.position.x + 30, pr.position.y + 296, 195, 44), "vol_m", "음악  " + ("끔" if vol_m <= 0.001 else str(int(round(vol_m * 100.0))) + "%"), false, 16)
 		button(Rect2(pr.position.x + 235, pr.position.y + 296, 195, 44), "vol_s", "효과음  " + ("끔" if vol_s <= 0.001 else str(int(round(vol_s * 100.0))) + "%"), false, 16)
 		button(Rect2(pr.position.x + 30, pr.position.y + 350, 400, 44), "gfx", "그래픽  ·  " + ["낮음 (가장 빠름)", "보통", "높음"][gfx], false, 16)
 		button(Rect2(pr.position.x + 30, pr.position.y + 404, 195, 44), "einfo", "적 정보 보기", false, 16)
 		button(Rect2(pr.position.x + 235, pr.position.y + 404, 195, 44), "tut_again", "튜토리얼 다시", false, 16)
+		if inf_gold:
+			button(Rect2(pr.position.x + 30, pr.position.y + 456, 195, 40), "t_mast", "숙련 최대  " + ("켜짐" if test_mast else "꺼짐"), test_mast, 15)
+			button(Rect2(pr.position.x + 235, pr.position.y + 456, 195, 40), "t_skin", "스킨 전부  " + ("켜짐" if test_skin else "꺼짐"), test_skin, 15)
 		button(Rect2(pr.get_center().x - 90, pr.end.y - 70, 180, 50), "set_x", "닫기", true, 18)
+		if tpw_open:
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.6))
+			var wr = Rect2(vs.x / 2.0 - 200, vs.y / 2.0 - 110, 400, 220)
+			box(wr, Color("#101822"), Color("#ff8a6a", 0.6), 2.0, 14.0)
+			txc("테스트 모드 비밀번호", wr.get_center().x, wr.position.y + 40, 20, Color("#ffd0b0"), FT())
+			_le("tpw", Rect2(wr.position.x + 30, wr.position.y + 62, 340, 48), "비밀번호", true)
+			if tpw_err:
+				txc("비밀번호가 틀림", wr.get_center().x, wr.position.y + 132, 14, Color("#ff6a5a"), F())
+			button(Rect2(wr.position.x + 30, wr.end.y - 66, 160, 48), "tpw_x", "취소", false, 16)
+			button(Rect2(wr.end.x - 190, wr.end.y - 66, 160, 48), "tpw_ok", "확인", true, 16)
 		if einfo_open:
 			_einfo_ui(vs)
 
