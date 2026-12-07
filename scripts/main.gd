@@ -5083,7 +5083,7 @@ func _tab_icon(c: Vector2, id: String, col: Color) -> void:
 			for k in 6:
 				var d = Vector2.from_angle(k * TAU / 6.0)
 				draw_line(c + d * 7.0, c + d * 11.0, col, 3.0)
-		"skin":
+		"skin", "today":
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -4), c + Vector2(9, -4), c + Vector2(7, 9), c + Vector2(-7, 9)]), col)
 			draw_arc(c + Vector2(0, -4), 5, PI, TAU, 10, col, 2.0)
 		"pass":
