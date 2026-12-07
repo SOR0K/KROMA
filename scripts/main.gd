@@ -10,7 +10,7 @@ var lg_sk_ms := -9999
 # 전설 스킨 → 몸 그림 함수
 const LG_FN := {"lg_yone": "draw_d", "lg_lava": "draw_l", "lg_blade": "draw_s1", "lg_moon": "draw_s2", "lg_stealth": "draw_r1",
 	"lg_bolt": "draw_r2c", "lg_mine": "draw_m1d", "lg_gem": "draw_m2c", "lg_rain": "draw_d1d", "lg_petal": "draw_d2c",
-	"lg_dragon": "draw_p1", "lg_alch": "draw_p2"}
+	"lg_dragon": "draw_p1", "lg_alch": "draw_p2", "lg_neon": "draw_sh1", "lg_west": "draw_sh2"}
 var item_tex = null
 const WIN_T = 1200.0
 const CELL = 80.0
@@ -1221,7 +1221,10 @@ func _sh_leap() -> void:
 		var eq: Array = P.get("sh_echo", [])
 		eq.append([from, T + 0.25])
 		P.sh_echo = eq
-	_sfx("lg_whoosh", -8.0, 0.08)
+	var lsv: String = _sh_var()
+	_sfx("lg_glitch" if lsv == "neon" else ("lg_bang" if lsv == "west" else "lg_whoosh"), -10.0 if lsv != "" else -8.0, 0.08)
+	if lsv == "west":
+		FX.append({"k": "smuz", "p": tg.p, "t": 0.2, "r": float(tg.r)})
 	lg_sk_ms = Time.get_ticks_msec()
 	if _sh_cut(P.p, 1.0, "leap") > 0 and CA.has("sh_chain"):
 		P.sh_cd = 0.0
@@ -1266,6 +1269,11 @@ func _sh_storm() -> void:
 	for q in near(P.p, 760.0):
 		hurt(q, d * (ST.critd if rng.randf() < ST.crit else 1.0), "x")
 	cur_src = keep
+
+func _sh_var() -> String:
+	if P.get("ch", "") != "shadow":
+		return ""
+	return {"lg_neon": "neon", "lg_west": "west"}.get(skin_id, "")
 
 func _sh_cols() -> Array:
 	var sk: Dictionary = SKN()
@@ -1337,6 +1345,149 @@ func _sh_fx(f: Dictionary) -> void:
 				draw_line(st, st + d * L * 2.0, Color(c1, al * 0.55), 10.0)
 				draw_line(st, st + d * L * 2.0, Color(1, 1, 1, al * 0.9), 2.5)
 			draw_circle(P.p, 60.0 + 200.0 * q, Color(c1, 0.12 * al))
+
+# 네온 섀도 효과: 청록 · 분홍 어긋난 빛 · 픽셀 파편 · 글리치
+func _sh_fx_neon(f: Dictionary) -> void:
+	var CY = Color("#3af0ff")
+	var MG = Color("#ff3aa8")
+	match f.k:
+		"sswing":
+			var q: float = 1.0 - f.t / 0.18
+			var al: float = 1.0 - q
+			var sd: float = float(f.sd)
+			var a0: float = f.a - 1.1 * sd
+			var a1: float = a0 + 2.2 * sd * minf(1.0, q * 2.2)
+			var lo = minf(a0, a1)
+			var hi = maxf(a0, a1)
+			draw_arc(f.p, f.r * 0.9, lo, hi, 20, Color(CY, al * 0.15), 18.0, true)
+			draw_arc(f.p + Vector2(-2, -1), f.r * 0.9, lo, hi, 20, Color(MG, al * 0.8), 5.0, true)
+			draw_arc(f.p + Vector2(2, 1), f.r * 0.9, lo, hi, 20, Color(CY, al * 0.9), 5.0, true)
+			draw_arc(f.p, f.r * 0.9, lo, hi, 20, Color(1, 1, 1, al), 1.8, true)
+			for k in 4:
+				var pp: Vector2 = f.p + Vector2.from_angle(lerpf(a0, a1, k / 3.0)) * (f.r * 0.9 + 6.0 + 8.0 * q)
+				draw_rect(Rect2(pp - Vector2(2, 2), Vector2(4, 4)), Color(CY if k % 2 else MG, al))
+		"sx":
+			var q: float = 1.0 - f.t / 0.32
+			var al: float = 1.0 - q
+			var L: float = f.r * minf(1.0, q * 3.0)
+			for k in 2:
+				var d: Vector2 = Vector2.from_angle(f.a + k * PI / 2.0 + 0.4)
+				var c: Color = CY if k == 0 else MG
+				draw_line(f.p - d * L, f.p + d * L, Color(c, al * 0.25), 16.0 * al + 3.0)
+				draw_line(f.p - d * L, f.p + d * L, Color(c, al * 0.9), 5.0 * al + 1.5)
+				draw_line(f.p - d * L, f.p + d * L, Color(1, 1, 1, al), 1.6)
+			# 육각 충격파
+			var hx = PackedVector2Array()
+			for k in 7:
+				hx.append(f.p + Vector2.from_angle(f.a + k * TAU / 6.0) * f.r * (0.4 + 0.7 * q))
+			draw_polyline(hx, Color(CY, al * 0.7), 2.0, true)
+			for k in 8:
+				var pp: Vector2 = f.p + Vector2.from_angle(f.a + k * 0.8) * f.r * (0.3 + 1.0 * q) + Vector2(0, -20.0 * q)
+				var sz = 4.0 * al + 1.0
+				draw_rect(Rect2(pp - Vector2(sz, sz) / 2.0, Vector2(sz, sz)), Color(CY if k % 2 else MG, al))
+		"sleap":
+			var al: float = f.t / 0.4
+			var A: Vector2 = f.a
+			var B: Vector2 = f.b
+			var n: Vector2 = (B - A).normalized().orthogonal()
+			draw_line(A + n * 2.5, B + n * 2.5, Color(MG, 0.5 * al), 3.0)
+			draw_line(A - n * 2.5, B - n * 2.5, Color(CY, 0.6 * al), 3.0)
+			draw_line(A, B, Color(1, 1, 1, 0.7 * al), 1.2)
+			for k in 3:
+				var pp: Vector2 = A.lerp(B, 0.2 + k * 0.3)
+				var c = CY if k % 2 == 0 else MG
+				for j in 5:
+					var dx = sin(T * 37.0 + j * 2.3 + k) * 4.0 * HERO_S
+					var y0 = (-13.0 + j * 5.4) * HERO_S
+					var ang: float = (B - A).angle()
+					draw_set_transform_matrix(bx * Transform2D(ang, Vector2.ONE, 0.0, pp))
+					draw_rect(Rect2(-13 * HERO_S + dx, y0, 25 * HERO_S, 3.8 * HERO_S), Color(c, al * (0.3 + k * 0.15)))
+					draw_set_transform_matrix(bx)
+		"sghost":
+			var al: float = f.t / 0.35
+			for j in 5:
+				var dx = sin(T * 37.0 + j * 2.3) * 4.0 * HERO_S
+				draw_set_transform_matrix(bx * Transform2D(f.a, Vector2.ONE, 0.0, f.p))
+				draw_rect(Rect2(-13 * HERO_S + dx, (-13.0 + j * 5.4) * HERO_S, 25 * HERO_S, 3.8 * HERO_S), Color(MG if j % 2 else CY, al * 0.6))
+				draw_set_transform_matrix(bx)
+		"sstorm":
+			var q: float = 1.0 - f.t / 0.6
+			var al: float = 1.0 - q
+			var vh: float = 900.0
+			var yb: float = P.p.y - vh / 2.0 + vh * q
+			for k in 10:
+				var y: float = yb - k * 26.0
+				var w: float = 1400.0 * (0.4 + 0.6 * fmod(k * 0.37 + T * 3.0, 1.0))
+				var x: float = P.p.x - 700.0 + fmod(k * 173.0 + T * 900.0, 1400.0) - w * 0.3
+				draw_rect(Rect2(x - 8, y, w, 7), Color(MG, 0.35 * al))
+				draw_rect(Rect2(x + 8, y + 3, w, 7), Color(CY, 0.45 * al))
+			draw_line(Vector2(P.p.x - 900, yb), Vector2(P.p.x + 900, yb), Color(1, 1, 1, 0.9 * al), 3.0)
+
+# 황야의 무법자 효과: 강철 베기 · 흙먼지 · 리볼버 섬광 · 하이 눈
+func _sh_dust(p: Vector2, r: float, al: float) -> void:
+	for k in 5:
+		var a = k * 1.3 + p.x * 0.01
+		draw_circle(p + Vector2(cos(a), sin(a)) * r * 0.6, r * (0.5 + 0.1 * k), Color(0.78, 0.62, 0.42, al * 0.35))
+
+func _sh_fx_west(f: Dictionary) -> void:
+	var GD = Color("#f0c060")
+	var ST = Color("#d8dce0")
+	var RB = Color("#c03a28")
+	match f.k:
+		"sswing":
+			var q: float = 1.0 - f.t / 0.18
+			var al: float = 1.0 - q
+			var sd: float = float(f.sd)
+			var a0: float = f.a - 1.1 * sd
+			var a1: float = a0 + 2.2 * sd * minf(1.0, q * 2.2)
+			var lo = minf(a0, a1)
+			var hi = maxf(a0, a1)
+			draw_arc(f.p, f.r * 0.9, lo, hi, 20, Color("#e8c890", al * 0.25), 14.0, true)
+			draw_arc(f.p, f.r * 0.9, lo, hi, 20, Color(ST, al * 0.9), 3.5, true)
+			draw_arc(f.p, f.r * 0.9, lo, hi, 20, Color(1, 1, 1, al), 1.2, true)
+			var sp: Vector2 = f.p + Vector2.from_angle(a1) * f.r * 0.9
+			for k in 4:
+				draw_line(sp, sp + Vector2.from_angle(a1 + sd * (1.0 + k * 0.4)) * (5.0 + 9.0 * q), Color(GD, al), 1.2)
+			_sh_dust(sp, 6.0 + 8.0 * q, al)
+		"sx":
+			var q: float = 1.0 - f.t / 0.32
+			var al: float = 1.0 - q
+			var L: float = f.r * minf(1.0, q * 3.0)
+			for k in 2:
+				var d: Vector2 = Vector2.from_angle(f.a + k * PI / 2.0 + 0.4)
+				draw_line(f.p - d * L, f.p + d * L, Color(ST, al * 0.85), 5.0 * al + 1.5)
+				draw_line(f.p - d * L, f.p + d * L, Color(1, 1, 1, al), 1.4)
+			_sh_dust(f.p, f.r * (0.4 + 0.6 * q), al)
+		"smuz":
+			# 리볼버 속사: 표적에 총구 섬광
+			var q: float = 1.0 - f.t / 0.2
+			var al: float = 1.0 - q
+			draw_circle(f.p, (f.r + 12.0) * al, Color(1, 0.85, 0.4, 0.8 * al))
+			for k in 6:
+				draw_line(f.p, f.p + Vector2.from_angle(k * TAU / 6.0) * (f.r + 16.0) * (0.5 + q), Color(GD, al), 2.0)
+		"sleap":
+			var al: float = f.t / 0.4
+			var A: Vector2 = f.a
+			var B: Vector2 = f.b
+			for k in 4:
+				_sh_dust(A.lerp(B, k / 3.0), 14.0 + k * 3.0, al)
+			draw_line(A, B, Color(1, 0.9, 0.6, 0.4 * al), 1.5)
+		"sghost":
+			var al: float = f.t / 0.35
+			_sh_dust(f.p, 22.0, al * 1.4)
+		"sstorm":
+			# 하이 눈: 세피아 + 모든 적에 표식 → 탕
+			var q: float = 1.0 - f.t / 0.6
+			var al: float = 1.0 - q
+			draw_rect(Rect2(P.p - Vector2(1400, 900), Vector2(2800, 1800)), Color(0.55, 0.35, 0.12, 0.25 * sin(q * PI)))
+			for e in near(P.p, 760.0):
+				var ep: Vector2 = e.p
+				var mr: float = float(e.r) + 8.0 + 10.0 * al
+				draw_arc(ep, mr, 0, TAU, 18, Color(RB, 0.9 * al), 2.0, true)
+				draw_line(ep - Vector2(mr + 4, 0), ep + Vector2(mr + 4, 0), Color(RB, 0.9 * al), 1.5)
+				draw_line(ep - Vector2(0, mr + 4), ep + Vector2(0, mr + 4), Color(RB, 0.9 * al), 1.5)
+			if q < 0.4:
+				draw_circle(P.p, 40.0 + 300.0 * q, Color(1, 0.85, 0.4, 0.25 * (1.0 - q / 0.4)))
 
 func _sh_sil(c: Color) -> void:
 	var sil = PackedVector2Array([Vector2(12, 0), Vector2(2, -11), Vector2(-12, -9), Vector2(-16, 0), Vector2(-12, 9), Vector2(2, 11)])
@@ -3980,7 +4131,7 @@ func _press(id: String) -> void:
 	elif id.begins_with("buyskin_"):
 		var sid = id.substr(8)
 		var sk = _skin_of(sid)
-		if not sk.is_empty() and not owns_skin(sid) and (not sk.has("only") or sk.only == sel_char) and D.SKIN_PRICE.has(sk.g) and spend_cry(int(D.SKIN_PRICE[sk.g])):
+		if not sk.is_empty() and not sk.has("mlv") and not owns_skin(sid) and (not sk.has("only") or sk.only == sel_char) and D.SKIN_PRICE.has(sk.g) and spend_cry(int(D.SKIN_PRICE[sk.g])):
 			give_skin(sid, sel_char)
 			_equip_skin(sid)
 			skin_prev = ""
@@ -4766,24 +4917,25 @@ func _lobby_robots(vs: Vector2, t: float) -> void:
 	draw_circle(badge, 30, Color("#0b2a2a"))
 	draw_arc(badge, 30, 0, TAU, 40, Color("#7affd4"), 3.0, true)
 	txc(str(ml2), badge.x, badge.y + 12, 32, Color("#7affd4"), FT())
-	var nx: int = int(D.MAST_NEED[mini(ml2, 6)]) if ml2 < 7 else 25000 + ((pts - 25000) / 10000 + 1) * 10000
-	var pv: int = int(D.MAST_NEED[ml2 - 1]) if ml2 < 7 else 25000 + ((pts - 25000) / 10000) * 10000
+	var nx: int = _mast_nx(ml2, pts)
+	var pv: int = _mast_pv(ml2, pts)
 	var fr = clampf(float(pts - pv) / maxf(1.0, float(nx - pv)), 0.0, 1.0)
 	var br = Rect2(pr.position.x + 24, pr.position.y + 60, pr.size.x - 140, 12)
 	draw_rect(br, Color(1, 1, 1, 0.1))
 	draw_rect(Rect2(br.position, Vector2(br.size.x * fr, br.size.y)), Color("#7affd4"))
-	tx(_fmtn(pts) + " / " + _fmtn(nx) + "점" + ("   (7단계 이후 1만 점마다 결정 500)" if ml2 >= 7 else ""), br.position + Vector2(0, 32), 13, Color(1, 1, 1, 0.65))
+	tx(_fmtn(pts) + " / " + _fmtn(nx) + "점" + ("   (" + str(D.MAST_NEED.size()) + "단계 이후 1만 점마다 결정 500)" if ml2 >= D.MAST_NEED.size() else ""), br.position + Vector2(0, 32), 13, Color(1, 1, 1, 0.65))
 	# 단계 보상
 	var ry = pr.position.y + 120.0
-	for lv in range(2, 8):
+	var nlv: float = D.MAST_NEED.size() - 1.0
+	for lv in range(2, D.MAST_NEED.size() + 1):
 		var got = ml2 >= lv
-		var cx = pr.position.x + 24 + (lv - 2) * ((pr.size.x - 48) / 6.0)
-		var rr = Rect2(cx, ry, (pr.size.x - 48) / 6.0 - 8, 74)
+		var cx = pr.position.x + 24 + (lv - 2) * ((pr.size.x - 48) / nlv)
+		var rr = Rect2(cx, ry, (pr.size.x - 48) / nlv - 8, 86)
 		box(rr, Color(0.1, 0.2, 0.18, 0.6) if got else Color(1, 1, 1, 0.03), Color("#7affd4") if got else Color(1, 1, 1, 0.1), 1.5, 8.0)
 		txc("숙련 " + str(lv), rr.get_center().x, rr.position.y + 20, 14, Color("#7affd4") if got else Color(1, 1, 1, 0.5), F())
-		wtxt(FM(), rr.position.x + 4, rr.position.y + 40, str(D.MAST_REWARD[lv - 1]), rr.size.x - 8, 11, 2, Color(1, 1, 1, 0.8 if got else 0.45))
+		wtxt(FM(), rr.position.x + 4, rr.position.y + 40, mast_reward(id2, lv), rr.size.x - 8, 11, 2, Color(1, 1, 1, 0.8 if got else 0.45))
 	# 영구 강화
-	var py = ry + 104.0
+	var py = ry + 114.0
 	tx("영구 강화  ·  모든 판 적용", Vector2(pr.position.x + 24, py), 16, Color("#ffd76a"))
 	var pl_ids: Array = D.PERM_OF.get(id2, ["hp", "ad", "ap", "armor"])
 	for i in pl_ids.size():
@@ -5424,6 +5576,8 @@ func owns_skin(id: String, ch: String = "") -> bool:
 		return true
 	if D.MAS_SKIN.has(id):
 		return mast_lv(D.MAS_SKIN[id].only) >= int(D.MAS_SKIN[id].lv)
+	if D.LEG_SKIN.has(id) and D.LEG_SKIN[id].has("mlv"):
+		return mast_lv(D.LEG_SKIN[id].only) >= int(D.LEG_SKIN[id].mlv)
 	if ch == "":
 		ch = sel_char
 	return (REC.get("own_skin", []) as Array).has(id + "@" + ch)
@@ -5465,6 +5619,24 @@ func mast_lv_of(pts: int) -> int:
 		if pts >= int(D.MAST_NEED[i]):
 			lv = i + 1
 	return lv
+
+func _mast_nx(ml: int, pts: int) -> int:
+	var n: int = D.MAST_NEED.size()
+	var top: int = int(D.MAST_NEED[-1])
+	return int(D.MAST_NEED[mini(ml, n - 1)]) if ml < n else top + ((pts - top) / 10000 + 1) * 10000
+
+func _mast_pv(ml: int, pts: int) -> int:
+	var n: int = D.MAST_NEED.size()
+	var top: int = int(D.MAST_NEED[-1])
+	return int(D.MAST_NEED[ml - 1]) if ml < n else top + ((pts - top) / 10000) * 10000
+
+# 숙련 단계 보상 글 (전설 스킨이 숙련 보상인 로봇은 그 스킨 이름도)
+func mast_reward(ch: String, lv: int) -> String:
+	var s: String = str(D.MAST_REWARD[mini(lv, D.MAST_REWARD.size()) - 1])
+	for k in D.LEG_SKIN:
+		if D.LEG_SKIN[k].only == ch and int(D.LEG_SKIN[k].get("mlv", 0)) == lv:
+			s = "전설 「" + D.LEG_SKIN[k].n + "」 · " + s
+	return s
 
 func mast_lv(ch: String) -> int:
 	return mast_lv_of(mast_pts(ch))
@@ -5603,9 +5775,14 @@ func _meta_end() -> void:
 				REC.slot2 = true
 			7:
 				REC.slot3 = true
-	if p1 >= 25000:
-		var b0 = maxi(0, (p0 - 25000) / 10000)
-		var b1 = (p1 - 25000) / 10000
+			8:
+				cg += 1000
+			9:
+				cg += 1500
+	var top: int = int(D.MAST_NEED[-1])
+	if p1 >= top:
+		var b0 = maxi(0, (p0 - top) / 10000)
+		var b1 = (p1 - top) / 10000
 		if b1 > b0:
 			cg += 500 * (b1 - b0)
 	add_cry(cg + dbonus)
@@ -6053,6 +6230,17 @@ func _skd_draw(f: Dictionary) -> void:
 	var c2: Color = f.c2
 	var al: float = 1.0 - q
 	match f.s:
+		"pixel":
+			for k in 12:
+				var ang: float = f.a + k * 2.399
+				var pp: Vector2 = p + Vector2(cos(ang) * r * (0.3 + 0.05 * k), sin(ang) * r * 0.6) * (1.0 + q * 1.6) + Vector2(0, -36.0 * q * (0.5 + 0.05 * k))
+				var sz: float = 5.0 * al + 1.0
+				draw_rect(Rect2(pp - Vector2(sz, sz) / 2.0, Vector2(sz, sz)), Color(c if k % 3 else c2, al))
+			draw_rect(Rect2(p.x - r * (1.0 + q), p.y - 1.5, r * 2.0 * (1.0 + q), 3.0), Color(1, 1, 1, al * 0.8))
+		"dust":
+			_sh_dust(p, r * (1.0 + q * 1.2), al)
+			for k in 4:
+				draw_line(p, p + Vector2.from_angle(f.a + k * TAU / 4.0) * r * (0.6 + q), Color(c2, al * 0.7), 1.5)
 		"star":
 			var pts = PackedVector2Array()
 			var rr: float = r * (0.6 + 1.2 * q)
@@ -6157,7 +6345,7 @@ func _skd_draw(f: Dictionary) -> void:
 
 # 전설 스킨: 평타마다 전용 소리
 const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_chime", "lg_moon": "lg_twang", "lg_blade": "lg_ting", "lg_stealth": "lg_pew", "lg_bolt": "lg_spark",
-	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime"}
+	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime", "lg_neon": "lg_neon", "lg_west": "lg_knife"}
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
@@ -6187,7 +6375,7 @@ func _audio_init() -> void:
 		var sp = AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
@@ -6452,8 +6640,15 @@ func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bo
 				sw = 2 if float(P.get("oh", 0.0)) > 0.0 else (1 if bool(P.get("fl_on", false)) else 0)
 			"medic":
 				sw = 1 if atk else 0
+			"shadow":
+				var ms: int = now - lg_atk_ms
+				sw = 1 if ms < 170 else 0
+				LA.sl = clampf(ms / 170.0, 0.0, 1.0) if ms < 170 else -1.0
+				LA.side = float(P.get("sh_side", 1))
 			_:
 				sw = 0
+	if not ingame:
+		LA.sl = -1.0
 	LA.no_cone = ingame
 	LA.call(LG_FN[lid], sw, _evo_on())
 	if flash:
@@ -6848,8 +7043,14 @@ func _world(vs: Vector2) -> void:
 					var pp: Vector2 = f.p + Vector2.from_angle(da) * f.r * q
 					draw_colored_polygon(_rot_ell(pp, 6.0, 3.0, da + q * 6.0), Color("#ffd0e0" if i % 2 else "#ff8ab0", 1.0 - q))
 				draw_arc(f.p, f.r * q, 0, TAU, 48, Color(1.0, 0.7, 0.8, 0.35 * (1.0 - q)), 2.0, true)
-			"sswing", "sx", "sleap", "sghost", "sstorm":
-				_sh_fx(f)
+			"sswing", "sx", "sleap", "sghost", "sstorm", "smuz":
+				var sv: String = _sh_var()
+				if sv == "neon":
+					_sh_fx_neon(f)
+				elif sv == "west":
+					_sh_fx_west(f)
+				elif f.k != "smuz":
+					_sh_fx(f)
 			"swing":
 				var q: float = f.t / 0.2
 				var pr: float = 1.0 - q
@@ -7131,8 +7332,8 @@ func _end_ui(vs: Vector2) -> void:
 		var mq = clampf((end_t - 1.0) / 1.5, 0.0, 1.0)
 		var pts = int(lerpf(float(END.p0), float(END.p1), ease(mq, 0.4)))
 		var ml = mast_lv_of(pts)
-		var nx: int = int(D.MAST_NEED[mini(ml, 6)]) if ml < 7 else 25000 + ((pts - 25000) / 10000 + 1) * 10000
-		var pv: int = int(D.MAST_NEED[ml - 1]) if ml < 7 else 25000 + ((pts - 25000) / 10000) * 10000
+		var nx: int = _mast_nx(ml, pts)
+		var pv: int = _mast_pv(ml, pts)
 		var bx0 = pr.position.x + 170
 		tx(D.CHARS[P.ch].n + " 숙련 " + str(ml) + "   +" + _fmtn(int(END.mp)) + "점" + ("  (일일 도전 +20%)" if daily else ""), Vector2(bx0, pr.position.y + 34), 16, Color(0.48, 1.0, 0.83, a))
 		var br = Rect2(bx0, pr.position.y + 46, 330, 10)
@@ -7140,7 +7341,7 @@ func _end_ui(vs: Vector2) -> void:
 		draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(float(pts - pv) / maxf(1.0, float(nx - pv)), 0.0, 1.0), br.size.y)), Color(0.48, 1.0, 0.83, a))
 		tx(_fmtn(pts) + " / " + _fmtn(nx), Vector2(bx0, pr.position.y + 76), 12, Color(1, 1, 1, 0.5 * a))
 		if int(END.l1) > int(END.l0) and mq >= 1.0:
-			txc("숙련 " + str(END.l1) + "단계 달성!  " + str(D.MAST_REWARD[int(END.l1) - 1]), bx0 + 165, pr.position.y + 104, 13, Color("#ffd76a"), F())
+			txc("숙련 " + str(END.l1) + "단계 달성!  " + mast_reward(P.ch, int(END.l1)), bx0 + 165, pr.position.y + 104, 13, Color("#ffd76a"), F())
 		# 결정
 		_cry_icon(Vector2(bx0 + 12, pr.end.y - 14), 8.0)
 		tx("+" + str(int(lerpf(0.0, float(END.cry), mq))) + ("   (일일 도전 보너스 +" + str(END.daily) + ")" if int(END.daily) > 0 else ""), Vector2(bx0 + 26, pr.end.y - 8), 15, Color(0.75, 0.97, 1.0, a))
@@ -9113,8 +9314,8 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 	var bc = Vector2(cx, 300)
 	draw_circle(bc, 110, Color(tc, 0.07))
 	var fa = -PI / 2.0 + sin(t * 1.2) * 0.25
-	# 탄환 미리보기
-	for k in 3:
+	# 탄환 미리보기 (근접 로봇 그림자는 없음)
+	for k in (0 if sel_char == "shadow" else 3):
 		var q = fmod(t * 0.9 + k / 3.0, 1.0)
 		var dir = Vector2.from_angle(fa + (k - 1) * 0.35)
 		var X = bc + dir * (48.0 + q * 92.0)
@@ -9157,6 +9358,8 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 		var b = Rect2(cx - 130, 572, 260, 50)
 		if D.MAS_SKIN.has(skin_prev):
 			txc(D.CHARS[D.MAS_SKIN[skin_prev].only].n + " 숙련 " + str(D.MAS_SKIN[skin_prev].lv) + "단계에서 획득", cx, 600, 16, Color("#7affd4"), F())
+		elif sk.has("mlv"):
+			txc(D.CHARS[sk.only].n + " 숙련 " + str(sk.mlv) + "단계에서 획득", cx, 600, 16, Color("#7affd4"), F())
 		else:
 			var price: int = int(D.SKIN_PRICE.get(sk.g, 900))
 			var can: bool = cry() >= price
@@ -9203,8 +9406,8 @@ func _lobby_skin(vs: Vector2, t: float) -> void:
 		if not owns_skin(id):
 			draw_rect(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 26)), Color(0, 0, 0, 0.45))
 			_lock_icon(r.position + Vector2(tw - 16, 16))
-			if D.MAS_SKIN.has(id):
-				txc("숙련 " + str(D.MAS_SKIN[id].lv), r.get_center().x, r.position.y + 70, 11, Color("#7affd4"), F())
+			if D.MAS_SKIN.has(id) or s2.has("mlv"):
+				txc("숙련 " + str(D.MAS_SKIN[id].lv if D.MAS_SKIN.has(id) else s2.mlv), r.get_center().x, r.position.y + 70, 11, Color("#7affd4"), F())
 			else:
 				txc(str(D.SKIN_PRICE.get(s2.g, 900)), r.get_center().x + 6, r.position.y + 70, 12, Color("#bff7ff"), F())
 				_cry_icon(Vector2(r.get_center().x - 20, r.position.y + 65), 6.0)

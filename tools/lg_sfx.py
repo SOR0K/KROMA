@@ -63,5 +63,43 @@ def spark():
     ping = np.sin(2 * np.pi * 2600 * tt) * np.exp(-tt * 60) * 0.3
     return lp(x, 0.7) + buzz + ping
 
+# 네온 섀도: 짧은 전자음 "칭" (사각파 + 음 내려감 + 비트 깎기)
+def neon():
+    tt = t(0.13)
+    f = 1800 * np.exp(-tt * 6) + 900
+    ph = np.cumsum(2 * np.pi * f / SR)
+    sq = np.sign(np.sin(ph)) * 0.5 + np.sin(ph * 2.0) * 0.3
+    x = sq * np.exp(-tt * 28)
+    q = 10.0
+    return np.round(x * q) / q
+
+# 네온 섀도 도약: 글리치 "지직"
+def glitch():
+    tt = t(0.2)
+    n = rng.uniform(-1, 1, len(tt))
+    hold = np.repeat(n[::40], 40)[:len(tt)]
+    gate = (np.sin(2 * np.pi * 38 * tt) > -0.2).astype(float)
+    tone = np.sign(np.sin(2 * np.pi * 220 * tt)) * 0.3
+    return (hold * 0.7 + tone) * gate * np.exp(-tt * 12)
+
+# 황야의 무법자: 나이프 "샥"
+def knife():
+    tt = t(0.14)
+    n = rng.uniform(-1, 1, len(tt))
+    hi = n - lp(n, 0.35)
+    env = np.sin(np.pi * np.clip(tt / 0.14, 0, 1)) ** 2
+    ring = np.sin(2 * np.pi * 3400 * tt) * np.exp(-tt * 40) * 0.25
+    return hi * env + ring
+
+# 황야의 무법자 도약: 리볼버 "탕"
+def bang():
+    tt = t(0.35)
+    n = rng.uniform(-1, 1, len(tt))
+    crack = n * np.exp(-tt * 60)
+    body = lp(n, 0.08) * np.exp(-tt * 9) * 2.5
+    thump = np.sin(2 * np.pi * 70 * tt) * np.exp(-tt * 18) * 0.8
+    return crack + body + thump
+
 save('lg_twang', twang()); save('lg_ting', ting()); save('lg_pew', pew()); save('lg_spark', spark())
 print('ok')
+save('lg_neon', neon()); save('lg_glitch', glitch()); save('lg_knife', knife()); save('lg_bang', bang())
