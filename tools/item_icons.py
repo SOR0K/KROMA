@@ -1,3 +1,4 @@
+import os
 # 아이템 아이콘 아틀라스 만들기 (아이템마다 전용 그림) → assets/items.png + scripts/item_atlas.gd
 # 좌표는 0~100 단위로 그리고, 4배 크기로 그린 뒤 줄여서 부드럽게 만들어요.
 import math, sys
@@ -786,6 +787,38 @@ def _(p):
     p.poly([(66, 36), (90, 14), (84, 30), (94, 34), (72, 48)], hx('#4a9aff')); p.poly([(68, 40), (84, 26), (80, 36), (86, 38), (72, 44)], hx('#dff6ff'), ol=False)
 
 
+# 등급별 꾸밈: 뒤쪽 빛 · 윤곽 후광 · 반짝임 (신화는 자체 연출이 있어서 제외)
+TIER = {}
+def deco(p, iid):
+    t, col = TIER.get(iid, ('', '#ffffff'))
+    c = hx(col)
+    if t in ('mat', 'rmat', 'acomp', 'myth', ''):
+        return
+    f = C / 100.0
+    # 윤곽 후광: 그림 모양 그대로 번지는 빛
+    a = p.im.split()[3]
+    halo = Image.new('RGBA', (C, C), (c[0], c[1], c[2], 0))
+    k = {'comp': 0.0, 'act': 2.2, 'core': 3.2, 'rcore': 3.2}[t]
+    if k > 0:
+        m = a.filter(ImageFilter.MaxFilter(int(k * f) | 1)).filter(ImageFilter.GaussianBlur(k * f * 0.9))
+        m = m.point(lambda v: int(v * (0.85 if t != 'act' else 0.6)))
+        halo.putalpha(m)
+        p.im = Image.alpha_composite(halo, p.im)
+        p.d = ImageDraw.Draw(p.im)
+    # 뒤쪽 빛
+    p.glow(50, 52, {'comp': 30, 'act': 34, 'core': 42, 'rcore': 42}[t], c, {'comp': 55, 'act': 70, 'core': 95, 'rcore': 95}[t])
+    # 반짝임
+    if t in ('core', 'rcore'):
+        p.spark(80, 20, 7)
+        p.spark(20, 78, 4.5)
+        for (x, y) in [(86, 40), (14, 30), (70, 88)]:
+            p.circ(x, y, 1.6, (255, 250, 220, 230), ol=False)
+    elif t == 'comp':
+        p.spark(82, 20, 4.5)
+    elif t == 'act':
+        p.spark(80, 22, 5, (200, 245, 255, 255))
+
+
 def build(ids, out_png, out_gd):
     cols = 10
     rows = (len(ids) + cols - 1) // cols
@@ -794,6 +827,8 @@ def build(ids, out_png, out_gd):
     for i, iid in enumerate(ids):
         p = P()
         D[iid](p)
+        if os.environ.get('DECO', '') != '':
+            deco(p, iid)
         atlas.paste(p.done(), ((i % cols) * PX, (i // cols) * PX))
         idx[iid] = i
     atlas.save(out_png)
@@ -810,6 +845,8 @@ if __name__ == '__main__':
     src = open(sys.argv[1], encoding='utf-8').read()
     i = src.index('const ITEMS'); j = src.index('\nconst ITEM_PRICE')
     ids = re.findall(r'^\t"(\w+)": \{"n"', src[i:j], re.M)
+    for m in re.finditer(r'^\t"(\w+)": \{"n": "[^"]*", "t": "(\w+)".*?"col": "(#[0-9a-fA-F]+)"', src[i:j], re.M):
+        TIER[m.group(1)] = (m.group(2), m.group(3))
     miss = [x for x in ids if x not in D]
     assert not miss, miss
     build(ids, sys.argv[2], sys.argv[3])
