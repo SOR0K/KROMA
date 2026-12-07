@@ -5949,12 +5949,12 @@ func _skd_draw(f: Dictionary) -> void:
 			draw_arc(p, r * (1.0 + 1.4 * q), 0, TAU, 20, Color(c, al * 0.7), 2.0, true)
 
 # 전설 스킨: 평타마다 전용 소리
-const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_chime",
+const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_chime", "lg_moon": "lg_twang", "lg_blade": "lg_ting", "lg_stealth": "lg_pew", "lg_bolt": "lg_spark",
 	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime"}
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
-		_sfx(LG_SFX[skin_id], -9.0, 0.09)
+		_sfx(LG_SFX[skin_id], -12.0 if P.ch == "runner" else -9.0, 0.12 if P.ch == "runner" else 0.09)
 
 # ═════════ 진동 (폰) ═════════
 func _vib(ms: int) -> void:
@@ -5980,7 +5980,7 @@ func _audio_init() -> void:
 		var sp = AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
