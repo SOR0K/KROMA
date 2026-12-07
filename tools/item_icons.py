@@ -398,6 +398,49 @@ def _(p):
         r = math.radians(a); p.line([(50, 50), (50 + math.cos(r) * 15, 50 + math.sin(r) * 15)], hx('#ffd0b0'), 2.5, ol=False)
     flame(p, 82, 34, 0.7)
 
+@ic('y_judge')
+def _(p):
+    p.glow(50, 50, 42, hx('#ffe14a'), 130)
+    blade(p, 50, 88, 50, 10, 11, hx('#fff6c8')); p.line([(50, 16), (50, 74)], hx('#ffb020'), 3, ol=False)
+    p.poly([(24, 72), (50, 78), (76, 72), (70, 82), (30, 82)], GOLD)
+    p.rect(46, 82, 54, 94, hx('#3a2a10'), r=2)
+    p.spark(72, 26, 10); p.spark(28, 40, 7)
+@ic('y_storm')
+def _(p):
+    p.glow(50, 50, 42, hx('#7ad8ff'), 130)
+    for r in (34, 24, 14): p.arc(50, 50, r, 30 + r * 3, 300 + r * 3, hx('#bfeaff') if r != 24 else hx('#5ab0ff'), 4)
+    bolt(p, 50, 52, 1.6); bolt(p, 22, 28, 0.6, hx('#ffffff')); bolt(p, 78, 74, 0.6, hx('#ffffff'))
+@ic('y_crown')
+def _(p):
+    p.glow(50, 50, 42, hx('#e0102e'), 130)
+    p.poly([(18, 70), (22, 32), (36, 52), (50, 24), (64, 52), (78, 32), (82, 70)], hx('#c8102e'))
+    p.rect(18, 66, 82, 78, GOLD, r=3)
+    for x in (30, 50, 70): p.poly([(x, 64), (x + 4, 70), (x, 76), (x - 4, 70)], hx('#ff4a5a'))
+    p.poly([(50, 82), (56, 90), (50, 98), (44, 90)], hx('#ff2a3a'))
+@ic('y_fort')
+def _(p):
+    p.glow(50, 50, 42, hx('#6ad07a'), 120)
+    p.poly([(20, 30), (50, 18), (80, 30), (78, 62), (50, 88), (22, 62)], hx('#4a7a52'))
+    p.poly([(30, 36), (50, 28), (70, 36), (68, 58), (50, 76), (32, 58)], hx('#8ae08a'))
+    heart(p, 50, 50, 13, RED)
+    for x in (24, 76): p.poly([(x - 4, 30), (x, 18), (x + 4, 30)], hx('#d0e8a0'))
+@ic('y_star')
+def _(p):
+    p.glow(50, 50, 44, hx('#8a5aff'), 140)
+    p.circ(50, 50, 22, hx('#120820')); p.ring(50, 50, 22, hx('#b08aff'), 3); p.ring(50, 50, 32, hx('#6a3ad0'), 2)
+    pts = []
+    for i in range(10):
+        a = math.radians(i * 36 - 90); r = 16 if i % 2 == 0 else 7
+        pts.append((50 + math.cos(a) * r, 50 + math.sin(a) * r))
+    p.poly(pts, hx('#e0d0ff'))
+@ic('y_grail')
+def _(p):
+    p.glow(50, 50, 42, hx('#5ad88a'), 130)
+    p.poly([(28, 22), (72, 22), (66, 46), (50, 56), (34, 46)], GOLD)
+    p.poly([(32, 26), (68, 26), (64, 40), (36, 40)], hx('#5ad88a'), ol=False)
+    p.rect(46, 56, 54, 76, GOLD, r=2); p.rect(34, 76, 66, 84, GOLD, r=3)
+    flame(p, 50, 18, 0.6, hx('#ff6a3a'), ORG)
+
 # ── 코어 (크고 화려하게 · 빛 후광) ──
 @ic('c_blood')
 def _(p):

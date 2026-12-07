@@ -451,6 +451,8 @@ func run_max() -> int:
 
 func aspd_mul() -> float:
 	var m: float = ST.aspd
+	if uq("u_mcrown") and float(P.get("shd", 0.0)) > 0.0:
+		m += 0.3
 	if P.rush > 0.0:
 		m += 0.35
 	if P.kbuf > 0.0:
@@ -654,6 +656,15 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		if uq("u_heat"):
 			P.heat = mini(10, int(P.get("heat", 0)) + 1)
 			P.heat_t = 2.0
+		if uq("u_mstorm") and int(P.hits) % 8 == 0:
+			var keep_m = cur_src
+			cur_src = "mstorm"
+			FX.append({"k": "ring", "p": P.p, "t": 0.35, "r": 260.0, "c": Color("#7ad8ff")})
+			for q in near(P.p, 260.0):
+				if not is_same(q, e):
+					FX.append({"k": "zap", "a": P.p, "b": q.p, "t": 0.18})
+					hurt(q, D.CHARS[P.ch].atk.dmg * (1.0 + lvl * 0.12) * dmg_ad() * 3.5, "p")
+			cur_src = keep_m
 		if uq("u_storm") and int(P.hits) % 5 == 0:
 			var ns = 0
 			for q in near(e.p, 180.0):
@@ -671,6 +682,14 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		# 무기 · 패시브 치명타: 치명 피해의 절반 효율
 		d *= 1.0 + (ST.critd - 1.0) * 0.5
 		cr = true
+	if cr and src == "atk" and uq("u_judge"):
+		if e.t == "boss" or e.get("fin", false):
+			d *= 1.5
+		elif e.t == "elite":
+			d *= 2.0
+		elif float(e.hp) - d < float(e.mh) * 0.3:
+			d = maxf(d, float(e.hp) + 1.0)
+			FX.append({"k": "slash", "p": e.p, "t": 0.15, "a": rng.randf() * TAU})
 	var real: float = minf(d, float(e.hp))
 	e.hp -= d
 	e.flash = 0.1
@@ -696,10 +715,10 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		TXT.append({"p": e.p + Vector2(rng.randf_range(-8, 8), -16), "s": str(int(round(d))), "t": 0.45, "c": Color(1, 1, 1, 0.85), "z": 12})
 	if ST.ls > 0.0 and src != "burn":
 		var lsv: float = d * ST.ls * (2.0 if T < float(P.get("lb_t", -9.0)) else 1.0)
-		if uq("u_bt"):
+		if uq("u_bt") or uq("u_mcrown"):
 			var over: float = P.hp + lsv * ST.heal - P.mh
 			if over > 0.0:
-				P.shd = maxf(float(P.get("shd", 0.0)), minf(float(P.get("shd", 0.0)) + over, P.mh * 0.25))
+				P.shd = maxf(float(P.get("shd", 0.0)), minf(float(P.get("shd", 0.0)) + over, P.mh * (0.5 if uq("u_mcrown") else 0.25)))
 		heal(lsv)
 	if src == "atk" or src == "w" or src == "p":
 		if syn_n("fire") >= 3:
@@ -738,6 +757,21 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 		for q in near(e.p, 70.0):
 			if not is_same(q, e):
 				hurt(q, d * 0.4, "syn")
+	if src == "w" and uq("u_mgrail") and T >= float(P.get("grail_t", -9.0)):
+		P.grail_t = T + 0.5
+		heal(P.mh * 0.015)
+	if src == "w" and uq("u_mstar"):
+		P.star_n = int(P.get("star_n", 0)) + 1
+		if int(P.star_n) % 5 == 0:
+			var hp0: Vector2 = e.p
+			FX.append({"k": "ring", "p": hp0, "t": 0.45, "r": 120.0, "c": Color("#8a5aff")})
+			FX.append({"k": "ring", "p": hp0, "t": 0.3, "r": 60.0, "c": Color("#1a0a30")})
+			var keep_s = cur_src
+			cur_src = "mstar"
+			for q in near(hp0, 130.0):
+				q.p = (q.p as Vector2).lerp(hp0, 0.5)
+				hurt(q, (80.0 + 10.0 * lvl) * dmg_ap(), "p")
+			cur_src = keep_s
 	if (src == "w" or src == "p") and uq("u_torment"):
 		var bmt: float = 0.25 if (e.t == "boss" or e.get("fin", false)) else (0.5 if e.t == "elite" else 1.0)
 		e.burn = maxf(float(e.burn), 4.0)
@@ -773,6 +807,9 @@ func _uq_calc() -> void:
 	for k in INV:
 		if D.ITEMS.has(k) and D.ITEMS[k].has("u"):
 			UQ[D.ITEMS[k].u[0]] = true
+		if D.ITEMS.has(k):
+			for u2 in D.ITEMS[k].get("keep", []):
+				UQ[u2] = true
 
 func uq(k: String) -> bool:
 	return UQ.has(k)
@@ -911,6 +948,9 @@ func hurt_player(d: float, pct: float = 0.0) -> void:
 		x *= 0.85
 	if uq("u_p_valve") and float(P.get("oh", 0.0)) > 0.0:
 		x *= 0.7
+	if uq("u_mfort"):
+		P.fort_pool = float(P.get("fort_pool", 0.0)) + x * 0.4
+		x *= 0.6
 	if float(P.get("shd", 0.0)) > 0.0:
 		var ab = minf(float(P.shd), x)
 		P.shd = float(P.shd) - ab
@@ -1347,7 +1387,7 @@ func _whirl() -> void:
 	cur_src = keep_src
 	if uq("u_g_echo"):
 		heal(P.mh * 0.06)
-		P.echo_t = T + 1.0
+		P.gecho_t = T + 1.0
 		P.echo_r = r
 
 func _whirl_hit(r: float, mul: float = 1.0) -> void:
@@ -1464,7 +1504,7 @@ func _enemies(dt: float) -> void:
 		e.flash = maxf(0.0, e.flash - dt)
 		if e.burn > 0.0:
 			e.burn -= dt
-			var bd: float = maxf(e.bdmg, 4.0 * dmg_ap() * (1.0 + lvl * 0.08))
+			var bd: float = maxf(e.bdmg, 4.0 * dmg_ap() * (1.0 + lvl * 0.08)) * (1.5 if uq("u_mgrail") else 1.0)
 			hurt(e, bd * dt, "burn")
 			if e.hp <= 0:
 				continue
@@ -2086,8 +2126,20 @@ func _passives(dt: float) -> void:
 		heal(P.mh * 0.01 * dt)
 	if LU.has("s_mrg") and moving:
 		heal(1.0 * dt)
-	if P.ch == "guard" and float(P.get("echo_t", -9.0)) > 0.0 and T >= float(P.echo_t):
-		P.echo_t = -9.0
+	if uq("u_mfort"):
+		var pool: float = float(P.get("fort_pool", 0.0))
+		if pool > 0.0:
+			var dd: float = minf(pool, maxf(pool / 3.0, P.mh * 0.01) * dt)
+			P.fort_pool = pool - dd
+			P.hp -= dd
+			if P.hp <= 0.0:
+				P.hp = 1.0
+		P.fort_t = float(P.get("fort_t", 5.0)) - dt
+		if P.fort_t <= 0.0:
+			P.fort_t = 5.0
+			heal(P.mh * 0.03)
+	if P.ch == "guard" and float(P.get("gecho_t", -9.0)) > 0.0 and T >= float(P.gecho_t):
+		P.gecho_t = -9.0
 		FX.append({"k": "whirl", "p": P.p, "t": 0.4, "r": float(P.echo_r) * 0.85})
 		var keep_e = cur_src
 		cur_src = "whirl"
@@ -2548,6 +2600,8 @@ func item_cost(id: String) -> int:
 
 func item_ok(id: String) -> bool:
 	if not item_vis(id) or INV.has(id):
+		return false
+	if D.ITEMS[id].t == "myth" and INV.keys().any(func(k): return D.ITEMS.has(k) and D.ITEMS[k].t == "myth"):
 		return false
 	var pl: Array = _plan(id)
 	var act: bool = _is_act(id)
@@ -7145,8 +7199,8 @@ func _hud(vs: Vector2) -> void:
 		draw_arc(joy_o, 60, 0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
 		draw_circle(joy_o + (joy_p - joy_o).limit_length(60.0), 24, Color(1, 1, 1, 0.3))
 
-const SHOP_TAB = [["all", "전체"], ["rec", "추천"], ["mat", "재료"], ["comp", "하위"], ["atk", "물리"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"], ["act", "사용"], ["rob", "전용"]]
-const TIER_N = {"mat": "재료", "comp": "하위", "core": "코어", "acomp": "사용 · 하위", "act": "사용 · 코어", "rmat": "전용 재료", "rcore": "전용 코어"}
+const SHOP_TAB = [["all", "전체"], ["rec", "추천"], ["myth", "신화"], ["mat", "재료"], ["comp", "하위"], ["atk", "물리"], ["mag", "마법"], ["def", "방어"], ["util", "유틸"], ["act", "사용"], ["rob", "전용"]]
+const TIER_N = {"mat": "재료", "comp": "하위", "core": "코어", "acomp": "사용 · 하위", "act": "사용 · 코어", "rmat": "전용 재료", "rcore": "전용 코어", "myth": "신화"}
 func _tab_has(id: String) -> bool:
 	var it: Dictionary = D.ITEMS[id]
 	match shop_tab:
@@ -7155,6 +7209,7 @@ func _tab_has(id: String) -> bool:
 		"comp": return it.t == "comp"
 		"act": return it.t in ["acomp", "act"]
 		"rob": return it.t in ["rmat", "rcore"]
+		"myth": return it.t == "myth"
 		"rec": return (D.REC_BUILD.get(P.ch, []) as Array).has(id)
 	return it.t == "core" and it.cat == shop_tab
 
@@ -7174,6 +7229,14 @@ func _item_desc(id: String, _lv: int = 1) -> String:
 		o += "\n사용 · " + str(it0.d) + (" (재사용 " + str(int(it0.cd)) + "초)" if float(it0.cd) < 900.0 else "")
 	if it0.has("u"):
 		o += "\n고유 · " + str(it0.u[1]) + ": " + str(it0.u[2])
+	if it0.has("keep"):
+		var kn: Array = []
+		for f in it0.from:
+			if D.ITEMS[f].has("u"):
+				kn.append(str(D.ITEMS[f].u[1]))
+		o += "\n이어받음 · " + ", ".join(kn) + " (재료 고유 효과 유지)"
+	if str(it0.get("t", "")) == "myth":
+		o += "\n신화 · 한 판에 1개만"
 	return o
 
 func _stat_txt(k: String, v: float) -> String:
@@ -7256,7 +7319,7 @@ func _shop_ui(vs: Vector2) -> void:
 		ty += 42.0
 	# 아이콘 격자 (가운데) · 재료 → 하위 → 코어 순
 	var q2 = shop_q.strip_edges()
-	var TO = {"mat": 0, "comp": 1, "rmat": 2, "acomp": 3, "core": 4, "rcore": 5, "act": 6}
+	var TO = {"mat": 0, "comp": 1, "rmat": 2, "acomp": 3, "core": 4, "rcore": 5, "act": 6, "myth": 7}
 	var ids: Array = D.ITEMS.keys().filter(func(k): return item_vis(k) and _tab_has(k) and (q2 == "" or str(D.ITEMS[k].n).contains(q2) or _item_desc(k).contains(q2)))
 	var recb: Array = D.REC_BUILD.get(P.ch, [])
 	if shop_tab == "rec":
@@ -9099,6 +9162,8 @@ func src_name(k: String) -> String:
 		"cc": return "커튼콜"
 		"rock": return "폭탄 돌"
 		"static": return "방전"
+		"mstorm": return "폭풍의 눈"
+		"mstar": return "블랙홀"
 		"flame": return "화염 방사"
 		"ovh": return "과열 폭발"
 		"quake": return "지진"
@@ -9178,6 +9243,8 @@ func _src_desc(k: String) -> String:
 		"mineb": return "마이너 패시브 · 광맥 폭발"
 		"rock": return "마이너 패시브 · 폭탄 돌 폭발"
 		"static": return "정전기 발전기 · 질주 최대일 때 번개"
+		"mstorm": return "폭풍 군주 · 평타 8번마다 번개 폭풍"
+		"mstar": return "심연의 별 · 무기 5번마다 블랙홀"
 		"flame": return "파이롯 기본 공격 · 가까운 적에게 자동으로 뿜는 불길"
 		"ovh": return "파이롯 패시브 · 압력이 가득 차면 폭발"
 		"quake": return "마이너 패시브 · 지진 (둔화 · 방어 저하)"
@@ -10514,6 +10581,12 @@ func item_tile(r: Rect2, id: String, lv: int, sel: bool, dim: bool) -> void:
 	var tc: Color = {"mat": Color(1, 1, 1, 0.25), "comp": Color("#c8d0dc"), "core": Color("#ffcc55"), "acomp": Color("#9ae8ff"), "act": Color("#5af0ff"), "rmat": Color("#ff9a6a"), "rcore": Color("#ff7a3a")}.get(str(it.get("t", "")), Color(1, 1, 1, 0.2))
 	lv = 0
 	box(r.grow(2.0), Color("#05080c"), Color("#ffe9a0") if sel else tc, 3.0 if sel else (2.0 if lv > 0 else 1.0), 6.0)
+	if it.get("t", "") == "myth" and not sel:
+		var hh: float = fmod(Time.get_ticks_msec() * 0.0003, 1.0)
+		var rg: Rect2 = r.grow(2.0)
+		var pts = [rg.position, Vector2(rg.end.x, rg.position.y), rg.end, Vector2(rg.position.x, rg.end.y), rg.position]
+		for k in 4:
+			draw_line(pts[k], pts[k + 1], Color.from_hsv(fmod(hh + k * 0.25, 1.0), 0.6, 1.0), 2.2)
 	box(r, Color(col.darkened(0.82), 1.0), Color(0, 0, 0, 0), 0.0, 5.0)
 	draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, r.size.y * 0.45)), Color(col, 0.08))
 	item_icon(r.get_center(), id, r.size.x / 30.0)
