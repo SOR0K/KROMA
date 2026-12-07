@@ -10,7 +10,7 @@ var lg_sk_ms := -9999
 # 전설 스킨 → 몸 그림 함수
 const LG_FN := {"lg_yone": "draw_d", "lg_lava": "draw_l", "lg_blade": "draw_s1", "lg_moon": "draw_s2", "lg_stealth": "draw_r1",
 	"lg_bolt": "draw_r2c", "lg_mine": "draw_m1d", "lg_gem": "draw_m2c", "lg_rain": "draw_d1d", "lg_petal": "draw_d2c",
-	"lg_dragon": "draw_p1", "lg_alch": "draw_p2", "lg_neon": "draw_sh1", "lg_west": "draw_sh2"}
+	"lg_dragon": "draw_p1", "lg_alch": "draw_p2", "lg_neon": "draw_sh1", "lg_west": "draw_sh2", "lg_mech": "draw_e1", "lg_pirate": "draw_e2"}
 var item_tex = null
 const WIN_T = 1200.0
 const CELL = 80.0
@@ -1157,6 +1157,11 @@ func _pyro_half() -> float:
 	return 0.5 * (1.4 if CA.has("p_wide") else 1.0)
 
 # ═════════ 엔지니어: 포탑 설치 ═════════
+func _eng_var() -> String:
+	if P.get("ch", "") != "eng":
+		return ""
+	return {"lg_mech": "mech", "lg_pirate": "pirate"}.get(skin_id, "")
+
 func _tur_max() -> int:
 	return 3 + (1 if awk(1) else 0) + (1 if CA.has("e_more") else 0)
 
@@ -1263,6 +1268,10 @@ func _eng_kit(dt: float) -> void:
 		heal(P.mh * 0.01 * dt)
 
 func _tur_draw() -> void:
+	var ev: String = _eng_var()
+	if ev != "":
+		_tur_draw_leg(ev)
+		return
 	var cc: Color = Color(SKN().a) if skin_id != "" else Color("#f0a030")
 	for tu in P.get("tur", []):
 		var p: Vector2 = tu.p
@@ -1293,6 +1302,61 @@ func _tur_draw() -> void:
 			if float(tu.fl) > 0.0:
 				draw_circle(d * 15.0, 3.5, Color(1, 0.9, 0.5, 0.9))
 		# 남은 시간 고리
+		draw_arc(Vector2.ZERO, 12.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(float(tu.t) / _tur_life(), 0.0, 1.0), 20, Color(cc, 0.5), 1.0, true)
+		draw_set_transform_matrix(bx)
+
+# 전설 스킨 포탑: 메카 = 떠 있는 드론 · 해적 = 바퀴 달린 함선 대포
+func _tur_draw_leg(ev: String) -> void:
+	var K = Color("#0c0a14")
+	var tm: float = Time.get_ticks_msec() * 0.001
+	for tu in P.get("tur", []):
+		var p: Vector2 = tu.p
+		var s: float = clampf(float(tu.dep), 0.0, 1.0)
+		var d = Vector2.from_angle(tu.a)
+		var o = d.orthogonal()
+		var kick: float = 2.0 if float(tu.fl) > 0.0 else 0.0
+		draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(2.5, 2.5), 0.0, p))
+		draw_colored_polygon(_ell(Vector2(0, 5), 10.0 * s, 3.6 * s), Color(0, 0, 0, 0.3))
+		if ev == "mech":
+			var hov: float = -2.0 * sin(tm * 3.0 + p.x * 0.01) - 2.0
+			for k in 3:
+				var a = k * TAU / 3.0 + tm * 2.0
+				draw_circle(Vector2.from_angle(a) * 10.0 * s + Vector2(0, hov), 1.6, Color("#5ac8ff"))
+			draw_arc(Vector2(0, hov), 10.0 * s, tm * 2.0, tm * 2.0 + 1.6, 10, Color(0.35, 0.8, 1.0, 0.6), 1.0, true)
+			draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(2.5, 2.5), 0.0, p + Vector2(0, hov * 2.5)))
+			var bd = _ell(Vector2.ZERO, 7.0 * s, 7.0 * s, 16)
+			draw_colored_polygon(bd, Color("#eef2f8"))
+			draw_polyline(bd + PackedVector2Array([bd[0]]), K, 1.2, true)
+			if s > 0.4:
+				var bar = PackedVector2Array([d * (3.0 - kick) + o * 2.4, d * (12.0 - kick) + o * 1.4, d * (12.0 - kick) - o * 1.4, d * (3.0 - kick) - o * 2.4])
+				draw_colored_polygon(bar, Color("#9aa4b4"))
+				draw_polyline(bar + PackedVector2Array([bar[0]]), K, 1.0, true)
+				draw_circle(Vector2.ZERO, 3.0, Color("#3a7aff"))
+				draw_circle(Vector2(-1, -1), 1.0, Color(1, 1, 1, 0.8))
+				draw_circle(d * (12.0 - kick), 2.4, Color(0.6, 0.92, 1.0, 0.9))
+				if float(tu.fl) > 0.0:
+					draw_circle(d * 14.0, 4.0, Color(0.6, 0.92, 1.0, 0.6))
+		else:
+			for sd in [-1.0, 1.0]:
+				var wp = -d * 2.0 + o * 6.0 * sd * s
+				draw_circle(wp, 3.4 * s, Color("#6a4a2a"))
+				draw_arc(wp, 3.4 * s, 0, TAU, 12, K, 1.0)
+				for k in 4:
+					draw_line(wp, wp + Vector2.from_angle(k * PI / 2.0 + float(tu.a)) * 3.0 * s, Color("#3a2a1a"), 0.8)
+			var cr = PackedVector2Array([-d * 6.0 - o * 4.0 * s, -d * 6.0 + o * 4.0 * s, d * 3.0 + o * 4.0 * s, d * 3.0 - o * 4.0 * s])
+			draw_colored_polygon(cr, Color("#8a5a32"))
+			draw_polyline(cr + PackedVector2Array([cr[0]]), K, 1.0, true)
+			if s > 0.4:
+				var bar = PackedVector2Array([-d * (4.0 + kick) - o * 3.4, d * (13.0 - kick) - o * 2.4, d * (13.0 - kick) + o * 2.4, -d * (4.0 + kick) + o * 3.4])
+				draw_colored_polygon(bar, Color("#2a2a34"))
+				draw_polyline(bar + PackedVector2Array([bar[0]]), K, 1.2, true)
+				draw_line(-d * 2.0 - o * 2.6, d * 10.0 - o * 1.8, Color(1, 1, 1, 0.25), 0.8)
+				draw_line(d * (12.0 - kick) - o * 3.0, d * (12.0 - kick) + o * 3.0, Color("#e8b84a"), 1.6)
+				draw_line(-d * 1.0 - o * 3.2, -d * 1.0 + o * 3.2, Color("#e8b84a"), 1.2)
+				draw_circle(d * (13.5 - kick), 2.2, Color(0.35, 0.9, 1.0, 0.6 + 0.3 * sin(tm * 8.0)))
+				draw_circle(-d * (4.5 + kick), 2.0, Color("#2a2a34"))
+		draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(2.5, 2.5), 0.0, p))
+		var cc: Color = Color("#5ac8ff") if ev == "mech" else Color("#e8b84a")
 		draw_arc(Vector2.ZERO, 12.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(float(tu.t) / _tur_life(), 0.0, 1.0), 20, Color(cc, 0.5), 1.0, true)
 		draw_set_transform_matrix(bx)
 
@@ -6395,6 +6459,14 @@ func _skd_draw(f: Dictionary) -> void:
 	var c2: Color = f.c2
 	var al: float = 1.0 - q
 	match f.s:
+		"coin":
+			for k in 7:
+				var ang: float = f.a + k * TAU / 7.0
+				var pp: Vector2 = p + Vector2.from_angle(ang) * r * 1.8 * q + Vector2(0, -24.0 * sin(q * PI))
+				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(absf(cos(q * 9.0 + k)) * 0.8 + 0.2, 1.0), 0.0, pp))
+				draw_circle(Vector2.ZERO, 3.6, Color(c, al))
+				draw_arc(Vector2.ZERO, 3.6, 0, TAU, 10, Color(0.55, 0.4, 0.1, al), 1.0, true)
+				draw_set_transform_matrix(bx)
 		"pixel":
 			for k in 12:
 				var ang: float = f.a + k * 2.399
@@ -6510,7 +6582,7 @@ func _skd_draw(f: Dictionary) -> void:
 
 # 전설 스킨: 평타마다 전용 소리
 const LG_SFX := {"lg_yone": "lg_slash", "lg_mine": "lg_clink", "lg_rain": "lg_chime", "lg_moon": "lg_twang", "lg_blade": "lg_ting", "lg_stealth": "lg_pew", "lg_bolt": "lg_spark",
-	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime", "lg_neon": "lg_neon", "lg_west": "lg_knife"}
+	"lg_lava": "lg_boom", "lg_gem": "lg_clink", "lg_petal": "lg_chime", "lg_dragon": "lg_boom", "lg_alch": "lg_chime", "lg_neon": "lg_neon", "lg_west": "lg_knife", "lg_mech": "lg_whirr", "lg_pirate": "lg_clang"}
 func _atk_sfx() -> void:
 	lg_atk_ms = Time.get_ticks_msec()
 	if LG_SFX.has(skin_id) and str(D.LEG_SKIN.get(skin_id, {}).get("only", "")) == P.ch:
@@ -6540,7 +6612,7 @@ func _audio_init() -> void:
 		var sp = AudioStreamPlayer.new()
 		add_child(sp)
 		sfx_p.append(sp)
-	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang"]:
+	for n in ["hit", "kill", "levelup", "pick", "click", "coin", "hurt", "boss", "awaken", "ovl", "win", "lose", "mine", "zap", "stun", "freeze", "burn", "lg_slash", "lg_whoosh", "lg_clink", "lg_chime", "lg_boom", "lg_zap", "lg_twang", "lg_ting", "lg_pew", "lg_spark", "lg_neon", "lg_glitch", "lg_knife", "lg_bang", "lg_whirr", "lg_clang"]:
 		var st = load("res://sounds/" + n + ".wav")
 		if st != null:
 			SFX[n] = st
@@ -6805,6 +6877,10 @@ func _lg_body(p: Vector2, k: String, fa: float, s: float, lid: String, flash: bo
 				sw = 2 if float(P.get("oh", 0.0)) > 0.0 else (1 if bool(P.get("fl_on", false)) else 0)
 			"medic":
 				sw = 1 if atk else 0
+			"eng":
+				var ms2: int = now - lg_atk_ms
+				sw = 1 if ms2 < 220 else 0
+				LA.sl = 1.0 - ms2 / 220.0 if ms2 < 220 else -1.0
 			"shadow":
 				var ms: int = now - lg_atk_ms
 				sw = 1 if ms < 170 else 0
@@ -7093,7 +7169,15 @@ func _world(vs: Vector2) -> void:
 				draw_set_transform_matrix(bx)
 				continue
 		match b.k:
+			"wrench" when _eng_var() == "mech":
+				var dv3: Vector2 = (b.v as Vector2).normalized()
+				draw_line(b.p, (b.p as Vector2) - dv3 * 22.0, Color(0.35, 0.8, 1.0, 0.35), 8.0)
+				draw_circle(b.p, 8.0, Color(0.35, 0.8, 1.0, 0.3))
+				draw_circle(b.p, 5.0, Color("#5ac8ff"))
+				draw_circle(b.p, 2.6, Color.WHITE)
 			"wrench":
+				if _eng_var() == "pirate":
+					col = Color("#e8c870")
 				draw_set_transform_matrix(bx * Transform2D(T * 20.0 + float(b.p.x) * 0.01, Vector2(2.0, 2.0), 0.0, b.p))
 				draw_line(Vector2(-6, 0), Vector2(6, 0), Color("#0c0a14"), 3.6)
 				draw_line(Vector2(-6, 0), Vector2(6, 0), col, 2.2)
@@ -7219,14 +7303,35 @@ func _world(vs: Vector2) -> void:
 				draw_arc(f.p, f.r * q, 0, TAU, 48, Color(1.0, 0.7, 0.8, 0.35 * (1.0 - q)), 2.0, true)
 			"ttr":
 				var al: float = f.t / 0.1
-				draw_line(f.a, f.b, Color(1.0, 0.85, 0.4, al), 2.0)
-				draw_circle(f.b, 4.0 * al, Color(1, 0.9, 0.6, al))
+				var ev: String = _eng_var()
+				if ev == "pirate":
+					var bp2: Vector2 = (f.a as Vector2).lerp(f.b, 1.0 - al)
+					draw_line(f.a, bp2, Color(1.0, 0.7, 0.3, 0.35 * al), 3.0)
+					draw_circle(bp2, 4.0, Color("#2a2a34"))
+					draw_circle(f.a, 7.0 * al, Color(1.0, 0.75, 0.35, 0.7 * al))
+					draw_circle(f.a, 10.0 * (1.0 - al) + 3.0, Color(0.75, 0.75, 0.8, 0.35 * al))
+				elif ev == "mech":
+					draw_line(f.a, f.b, Color(0.35, 0.8, 1.0, 0.35 * al), 6.0)
+					draw_line(f.a, f.b, Color(0.8, 0.97, 1.0, al), 2.0)
+					draw_circle(f.b, 5.0 * al, Color(0.6, 0.92, 1.0, al))
+				else:
+					draw_line(f.a, f.b, Color(1.0, 0.85, 0.4, al), 2.0)
+					draw_circle(f.b, 4.0 * al, Color(1, 0.9, 0.6, al))
 			"tlz":
 				var al: float = f.t / (0.4 if float(f.w) > 2.0 else 0.14)
 				var w: float = float(f.w)
-				draw_line(f.a, f.b, Color(0.35, 0.88, 1.0, 0.3 * al), 10.0 * w)
-				draw_line(f.a, f.b, Color(0.35, 0.88, 1.0, 0.9 * al), 3.0 * w)
-				draw_line(f.a, f.b, Color(1, 1, 1, al), 1.2 * w)
+				if _eng_var() == "pirate":
+					draw_line(f.a, f.b, Color(1.0, 0.6, 0.2, 0.3 * al), 10.0 * w)
+					draw_line(f.a, f.b, Color(1.0, 0.85, 0.4, 0.9 * al), 3.0 * w)
+					var nb: int = 6 if w > 2.0 else 2
+					for k in nb:
+						var bq3: Vector2 = (f.a as Vector2).lerp(f.b, fmod(1.0 - al + k / float(nb), 1.0))
+						draw_circle(bq3, 2.0 * w + 2.0, Color("#2a2a34"))
+					draw_circle(f.a, (14.0 if w > 2.0 else 6.0) * (2.0 - al), Color(0.8, 0.8, 0.85, 0.35 * al))
+				else:
+					draw_line(f.a, f.b, Color(0.35, 0.88, 1.0, 0.3 * al), 10.0 * w)
+					draw_line(f.a, f.b, Color(0.35, 0.88, 1.0, 0.9 * al), 3.0 * w)
+					draw_line(f.a, f.b, Color(1, 1, 1, al), 1.2 * w)
 			"tdep":
 				var q: float = 1.0 - f.t / 0.4
 				draw_arc(f.p, 14.0 + 40.0 * q, 0, TAU, 24, Color(1.0, 0.63, 0.19, 1.0 - q), 3.0, true)

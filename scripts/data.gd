@@ -455,6 +455,8 @@ const LEG_SKIN := {
 	"lg_alch": {"g": "leg", "lid": "lg_alch", "only": "pyro", "n": "푸른 불꽃 연금술사", "c": "#24304a", "a": "#5ac8ff", "pj": "rune", "pc": ["#dff6ff", "#3a8aff"], "d": "두건 망토 · 플라스크 세 개 · 문양이 섞인 불길 · 과열 마법진 · 진화 떠도는 플라스크"},
 	"lg_neon": {"g": "leg", "lid": "lg_neon", "only": "shadow", "mlv": 8, "n": "네온 섀도", "c": "#222a3a", "a": "#3af0ff", "pj": "pixel", "pc": ["#3af0ff", "#ff3aa8"], "d": "가로 바이저 사이버 닌자 · 홀로 육각 고리 · 하드라이트 쌍검 · 글리치 잔상 · 진화 홀로 날개"},
 	"lg_west": {"g": "leg", "lid": "lg_west", "only": "shadow", "mlv": 9, "n": "황야의 무법자", "c": "#8a5a32", "a": "#f0c060", "pj": "dust", "pc": ["#e8c890", "#c03a28"], "d": "챙 넓은 모자 · 가죽 더스터 · 보위 나이프 · 리볼버 속사 도약 · 하이 눈 일제 사격 · 진화 떠도는 금 리볼버"},
+	"lg_mech": {"g": "leg", "lid": "lg_mech", "only": "eng", "mlv": 8, "n": "메카 정비병", "c": "#eef2f8", "a": "#5ac8ff", "pj": "bolt", "pc": ["#ffffff", "#5ac8ff"], "d": "흰 강화복 · 노란 바이저 · 등 추진기 · 플라즈마 공구 · 떠다니는 드론 포탑 · 진화 보조 드론 둘"},
+	"lg_pirate": {"g": "leg", "lid": "lg_pirate", "only": "eng", "mlv": 9, "n": "우주 해적 정비공", "c": "#24325a", "a": "#e8b84a", "pj": "coin", "pc": ["#ffd25a", "#e8b84a"], "d": "보라 해적 모자 · 기계 눈 · 기계 앵무새 · 홀로 깃발 · 함선 대포 포탑 · 현측 일제 포격 · 진화 공전하는 금화"},
 	"lg_petal": {"g": "leg", "lid": "lg_petal", "only": "medic", "n": "벚꽃 무녀", "c": "#ffd0e0", "a": "#ff8ab0", "pj": "petal", "pc": ["#ffd0d8", "#ff6fa0"], "d": "긴 소매 · 붉은 하카마 · 벚꽃 가지 지팡이 · 꽃잎 폭풍 · 진화 벚꽃나무 기운"},
 }
 

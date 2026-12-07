@@ -1110,3 +1110,168 @@ func draw_sh2(sw := 0, evo := false) -> void:
 	cv.draw_line(Vector2(-6, -4.5), Vector2(-16, -8.5 + sin(t * 6.0)), Color("#8a8070"), 0.8)
 	if evo:
 		cv.draw_circle(Vector2(2, -6), 2.2, GD)
+
+# ═════════ 엔지니어 전설 ═════════
+func _throw_ang() -> float:
+	# sl: 렌치 던짐 진행 (1 → 0)
+	return lerpf(1.2, -0.4, maxf(0.0, sl))
+
+func shade(p: PackedVector2Array, fill: Color, hi: Color, K := Color("#0c0a14"), w := 1.6) -> void:
+	# 칠 + 위쪽 밝은 테두리 (입체감)
+	cv.draw_colored_polygon(p, fill)
+	var n = p.size()
+	var top = PackedVector2Array()
+	for i in n:
+		if p[i].y <= 0.5:
+			top.append(p[i].lerp(Vector2.ZERO, 0.12))
+	if top.size() >= 2:
+		cv.draw_polyline(top, hi, 1.2, true)
+	outl(p, K, w)
+
+# 메카 정비병: 흰 강화복 · 노란 바이저 · 등 추진기 두 개 · 플라즈마 공구 팔
+func draw_e1(sw := 0, evo := false) -> void:
+	var WH = Color("#eef2f8"); var GR = Color("#9aa4b4"); var BL = Color("#3a7aff"); var CY = Color("#5ac8ff"); var YL = Color("#ffcc3a")
+	var K = Color("#0c0a14")
+	cv.draw_colored_polygon(ell(Vector2(-2, 0), 20, 17), Color(CY, 0.10))
+	# 진화: 어깨 위로 떠 있는 보조 드론 둘
+	if evo:
+		for k in 2:
+			var a = t * 2.2 + k * PI
+			var dp = Vector2(-2, 0) + Vector2(cos(a) * 22.0, sin(a) * 20.0)
+			cv.draw_circle(dp, 6.0, Color(CY, 0.15))
+			poly(ell(dp, 3.6, 3.6), WH, K, 1.0)
+			cv.draw_circle(dp, 1.6, CY)
+			cv.draw_arc(dp, 5.0, t * 6.0, t * 6.0 + 2.0, 8, Color(CY, 0.9), 1.0, true)
+	# 추진기 (빛 번짐 불꽃)
+	for sd in [-1.0, 1.0]:
+		var by = 5.5 * sd
+		shade(PackedVector2Array([Vector2(-10, by - 3.4), Vector2(-19, by - 4.0), Vector2(-19, by + 4.0), Vector2(-10, by + 3.4)]), Color("#c8d0dc"), Color(1, 1, 1, 0.7), K, 1.2)
+		cv.draw_line(Vector2(-19, by - 4.0), Vector2(-19, by + 4.0), Color("#5a6474"), 2.0)
+		var fl = 7.0 + sin(t * 30.0 + sd * 2.0) * 1.8 + (3.0 if moving else 0.0)
+		cv.draw_colored_polygon(PackedVector2Array([Vector2(-19, by - 3.4), Vector2(-19 - fl * 1.4, by), Vector2(-19, by + 3.4)]), Color(CY, 0.25))
+		cv.draw_colored_polygon(PackedVector2Array([Vector2(-19, by - 2.6), Vector2(-19 - fl, by), Vector2(-19, by + 2.6)]), Color(CY, 0.9))
+		cv.draw_colored_polygon(PackedVector2Array([Vector2(-19, by - 1.2), Vector2(-19 - fl * 0.55, by), Vector2(-19, by + 1.2)]), Color(1, 1, 1, 0.95))
+	# 몸통 (판 이음선 + 파란 줄 + 가슴 코어)
+	var bp = PackedVector2Array([Vector2(9, -5), Vector2(5, -13), Vector2(-8, -13), Vector2(-12, -6), Vector2(-12, 6), Vector2(-8, 13), Vector2(5, 13), Vector2(9, 5)])
+	shade(bp, WH, Color(1, 1, 1, 0.9))
+	cv.draw_line(Vector2(-12, -6), Vector2(-12, 6), GR, 1.0)
+	cv.draw_line(Vector2(5, -13), Vector2(-8, -13), BL, 2.6)
+	cv.draw_line(Vector2(5, 13), Vector2(-8, 13), BL, 2.6)
+	cv.draw_line(Vector2(-6, -11), Vector2(-6, 11), Color(GR, 0.7), 0.8)
+	cv.draw_line(Vector2(2, -11), Vector2(2, 11), Color(GR, 0.7), 0.8)
+	cv.draw_circle(Vector2(-2, 0), 3.0, Color(CY, 0.3))
+	cv.draw_circle(Vector2(-2, 0), 1.8, CY)
+	cv.draw_line(Vector2(-8, -9), Vector2(-8, -4), Color("#ff4a4a"), 1.4)
+	# 어깨 장갑
+	for sd in [-1.0, 1.0]:
+		shade(PackedVector2Array([Vector2(4, 9 * sd), Vector2(-1, 15 * sd), Vector2(-8, 15 * sd), Vector2(-9, 10 * sd)]) if sd > 0 else PackedVector2Array([Vector2(-9, -10), Vector2(-8, -15), Vector2(-1, -15), Vector2(4, -9)]), Color("#dfe6f0"), Color(1, 1, 1, 0.9), K, 1.2)
+		cv.draw_line(Vector2(-1, 14 * sd), Vector2(-7, 14 * sd), YL, 1.4)
+	# 플라즈마 공구 팔
+	var wa = _throw_ang()
+	var wb = Vector2(4, 13)
+	var wd = Vector2.from_angle(wa)
+	cv.draw_line(wb, wb + wd * 13.0, K, 5.4)
+	cv.draw_line(wb, wb + wd * 13.0, GR, 3.6)
+	cv.draw_line(wb + wd * 6.0, wb + wd * 8.0, Color("#5a6474"), 3.6)
+	var tip = wb + wd * 15.0
+	cv.draw_circle(tip, 5.5, Color(CY, 0.2))
+	cv.draw_circle(tip, 3.6, CY)
+	cv.draw_circle(tip, 1.8, Color.WHITE)
+	# 헬멧 + 노란 바이저
+	var hp = ell(Vector2(1, 0), 8.5, 8.0)
+	shade(hp, WH, Color(1, 1, 1, 0.95))
+	cv.draw_line(Vector2(-6, 0), Vector2(5, 0), BL, 1.8)
+	cv.draw_line(Vector2(-4, -6.5), Vector2(-8, -9), K, 1.8)
+	cv.draw_circle(Vector2(-8, -9), 1.2, Color("#ff4a4a"))
+	poly(PackedVector2Array([Vector2(9.6, -4.6), Vector2(5.4, -6.2), Vector2(5.4, 6.2), Vector2(9.6, 4.6)]), YL, K, 1.0)
+	cv.draw_line(Vector2(6.4, -4.8), Vector2(9.0, -3.2), Color(1, 1, 1, 0.85), 1.1)
+	cv.draw_colored_polygon(ell(Vector2(8, 0), 5.0, 6.5), Color(YL, 0.15))
+
+# 우주 해적 정비공: 보라 삼각 모자 · 기계 눈 · 남색 코트 · 기계 앵무새 · 홀로 깃발 · 갈고리 렌치
+func draw_e2(sw := 0, evo := false) -> void:
+	var NV = Color("#24325a"); var NV2 = Color("#1a2444"); var GD = Color("#e8b84a"); var RD = Color("#b8303a"); var HT = Color("#4a2a72"); var CY = Color("#5ae8ff"); var BN = Color("#f4f0e4")
+	var K = Color("#0c0a14")
+	cv.draw_colored_polygon(ell(Vector2(-2, 0), 20, 17), Color(0.55, 0.35, 0.95, 0.10))
+	# 진화: 보물 금화가 몸 주위를 돎
+	if evo:
+		for k in 6:
+			var a = t * 1.6 + k * TAU / 6.0
+			var cp = Vector2(-2, 0) + Vector2(cos(a) * 23.0, sin(a) * 20.0)
+			cv.draw_circle(cp, 2.8, GD)
+			cv.draw_arc(cp, 2.8, 0, TAU, 10, Color("#8a6a1a"), 0.8, true)
+			cv.draw_line(cp + Vector2(-1, -1.2), cp + Vector2(0.6, -1.6), Color(1, 1, 1, 0.8), 0.7)
+	# 홀로 해적 깃발
+	cv.draw_line(Vector2(-10, -6), Vector2(-24, -7), Color("#6a4a2a"), 1.8)
+	var fw = sin(t * 6.0) * 1.6
+	var fl = PackedVector2Array([Vector2(-24, -7), Vector2(-24, -17), Vector2(-35, -16 + fw), Vector2(-34, -8 + fw)])
+	cv.draw_colored_polygon(fl, Color(CY, 0.3))
+	outl(fl, CY, 1.0)
+	for k in 3:
+		var y = -14.5 + k * 2.6 + fw * 0.5
+		cv.draw_line(Vector2(-25, y), Vector2(-33.5, y + fw * 0.3), Color(CY, 0.2), 0.6)
+	var sk = Vector2(-29.5, -12 + fw * 0.5)
+	cv.draw_circle(sk, 2.0, Color(1, 1, 1, 0.9))
+	cv.draw_line(sk + Vector2(-3, 2.6), sk + Vector2(3, -2.6), Color(1, 1, 1, 0.8), 0.8)
+	cv.draw_line(sk + Vector2(-3, -2.6), sk + Vector2(3, 2.6), Color(1, 1, 1, 0.8), 0.8)
+	# 코트 자락 (금단)
+	for sd in [-1.0, 1.0]:
+		var w = sin(t * 7.0 + sd) * 1.5
+		var cp2 = PackedVector2Array([Vector2(-6, 10 * sd), Vector2(-20, (13 + w) * sd), Vector2(-22, (5 + w) * sd), Vector2(-9, 3 * sd)])
+		poly(cp2, NV2, K, 1.2)
+		cv.draw_line(Vector2(-6, 10 * sd), Vector2(-20, (13 + w) * sd), GD, 1.3)
+	# 몸통: 남색 코트 + 금 견장 + 빨간 띠
+	var bp = PackedVector2Array([Vector2(8, -6), Vector2(4, -12), Vector2(-8, -12), Vector2(-11, -6), Vector2(-11, 6), Vector2(-8, 12), Vector2(4, 12), Vector2(8, 6)])
+	shade(bp, NV, Color(0.6, 0.7, 1.0, 0.6))
+	cv.draw_line(Vector2(4, -12), Vector2(4, 12), GD, 1.4)
+	cv.draw_line(Vector2(-3, -12), Vector2(-3, 12), RD, 2.6)
+	for k in 3:
+		cv.draw_circle(Vector2(6.2, -6 + k * 6), 1.1, GD)
+	for sd in [-1.0, 1.0]:
+		var ep = Vector2(-2, 11.0 * sd)
+		cv.draw_colored_polygon(ell(ep, 4.2, 2.4), GD)
+		cv.draw_arc(ep, 4.2, 0, TAU, 14, Color("#8a6a1a"), 0.8, true)
+		cv.draw_circle(ep + Vector2(0, 1.6 * sd), 0.9, Color("#fff0b0"))
+	# 왼쪽 어깨 기계 앵무새
+	var pp = Vector2(-1, -14)
+	var bob = sin(t * 3.0) * 0.6
+	cv.draw_colored_polygon(PackedVector2Array([pp + Vector2(-3, -1), pp + Vector2(-10, -2.5 + sin(t * 9.0)), pp + Vector2(-9, 0.5 + sin(t * 9.0)), pp + Vector2(-3, 2)]), Color("#e0403a"))
+	shade(ell(pp + Vector2(0, bob), 4.4, 3.3), Color("#2ab88a"), Color(0.7, 1, 0.9, 0.8), K, 1.0)
+	cv.draw_line(pp + Vector2(-1.5, -2.6 + bob), pp + Vector2(0.5, 2.6 + bob), Color("#9aa4b4"), 0.8)
+	cv.draw_colored_polygon(PackedVector2Array([pp + Vector2(4, -1.2 + bob), pp + Vector2(7.5, 0.4 + bob), pp + Vector2(4, 1.6 + bob)]), GD)
+	cv.draw_circle(pp + Vector2(2.2, -1.1 + bob), 1.0, Color("#ff4a4a"))
+	# 갈고리 렌치
+	var wa = _throw_ang()
+	var wb = Vector2(4, 12)
+	var wd = Vector2.from_angle(wa)
+	cv.draw_line(wb - wd * 3.0, wb, Color("#6a4a2a"), 3.6)
+	cv.draw_line(wb, wb + wd * 13.0, K, 4.6)
+	cv.draw_line(wb, wb + wd * 13.0, Color("#d8dce4"), 3.0)
+	var hc = wb + wd * 13.0 + wd.orthogonal() * 3.6
+	cv.draw_arc(hc, 3.6, wa - PI, wa + 0.5, 12, K, 4.0, true)
+	cv.draw_arc(hc, 3.6, wa - PI, wa + 0.5, 12, Color("#d8dce4"), 2.4, true)
+	# 삼각 해적 모자 (둥근 세 귀퉁이 · 금 테 · 깃털 · 해골) + 기계 눈
+	var hat = PackedVector2Array()
+	for i in 30:
+		var a = i * TAU / 30.0
+		var r = 7.2 + 2.6 * pow(maxf(0.0, cos(3.0 * a)), 4.0)
+		hat.append(Vector2(cos(a) * r, sin(a) * r * 0.95) + Vector2(0.5, 0))
+	cv.draw_colored_polygon(ell(Vector2(0.5, 0), 11.5, 11.0), Color(0.6, 0.4, 1.0, 0.14))
+	var feather = PackedVector2Array([Vector2(-3, -6), Vector2(-12, -10 + sin(t * 5.0)), Vector2(-14, -7.5 + sin(t * 5.0)), Vector2(-4, -3.5)])
+	cv.draw_colored_polygon(feather, Color("#ff5a8a"))
+	cv.draw_line(Vector2(-3.5, -5), Vector2(-13, -8.8 + sin(t * 5.0)), Color("#ffd0e0"), 0.7)
+	shade(hat, HT, Color(0.8, 0.6, 1.0, 0.8), K, 1.4)
+	var rim = hat.duplicate()
+	for i in rim.size():
+		rim[i] = rim[i].lerp(Vector2(0.5, 0), 0.12)
+	rim.append(rim[0])
+	cv.draw_polyline(rim, GD, 1.2, true)
+	cv.draw_colored_polygon(ell(Vector2(0, 0), 4.8, 4.6), Color("#3a1e5e"))
+	cv.draw_circle(Vector2(0.5, 0), 2.4, BN)
+	cv.draw_circle(Vector2(-0.1, -0.9), 0.6, K)
+	cv.draw_circle(Vector2(-0.1, 0.9), 0.6, K)
+	cv.draw_line(Vector2(-2.6, -2.8), Vector2(3.6, 2.8), BN, 0.9)
+	cv.draw_line(Vector2(-2.6, 2.8), Vector2(3.6, -2.8), BN, 0.9)
+	cv.draw_circle(Vector2(8.4, -2.4), 3.8, Color(1, 0.2, 0.3, 0.22))
+	cv.draw_circle(Vector2(8.4, -2.4), 2.0, Color("#ff3a4a"))
+	cv.draw_circle(Vector2(8.4, -2.4), 0.8, Color(1, 1, 1, 0.95))
+	cv.draw_line(Vector2(9.4, -5.5), Vector2(6.2, 5.2), K, 1.1)

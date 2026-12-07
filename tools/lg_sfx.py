@@ -100,6 +100,27 @@ def bang():
     thump = np.sin(2 * np.pi * 70 * tt) * np.exp(-tt * 18) * 0.8
     return crack + body + thump
 
-save('lg_twang', twang()); save('lg_ting', ting()); save('lg_pew', pew()); save('lg_spark', spark())
+if 'eng' not in sys.argv:
+    save('lg_twang', twang()); save('lg_ting', ting()); save('lg_pew', pew()); save('lg_spark', spark())
 print('ok')
-save('lg_neon', neon()); save('lg_glitch', glitch()); save('lg_knife', knife()); save('lg_bang', bang())
+if 'eng' not in sys.argv:
+    save('lg_neon', neon()); save('lg_glitch', glitch()); save('lg_knife', knife()); save('lg_bang', bang())
+
+# 메카 정비병: 플라즈마 공구 "윙"
+def whirr():
+    tt = t(0.16)
+    f = 400 + 900 * (tt / 0.16)
+    ph = np.cumsum(2 * np.pi * f / SR)
+    x = np.sin(ph) * 0.6 + np.sin(ph * 2.01) * 0.3 + np.sign(np.sin(ph * 0.5)) * 0.1
+    env = np.minimum(1.0, tt * 60) * np.exp(-tt * 14)
+    return x * env
+
+# 우주 해적: 갈고리 렌치 "깡"
+def clang():
+    tt = t(0.22)
+    x = sum(np.sin(2 * np.pi * f * tt) * a * np.exp(-tt * d) for f, a, d in [(820, 1.0, 22), (1310, 0.6, 30), (2070, 0.4, 38), (2950, 0.25, 50)])
+    hit = rng.uniform(-1, 1, len(tt)) * np.exp(-tt * 200) * 0.6
+    return x + hit
+
+if __name__ == '__main__' and 'eng' in sys.argv:
+    save('lg_whirr', whirr()); save('lg_clang', clang())
