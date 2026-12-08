@@ -148,7 +148,8 @@ var demo_mv := Vector2.ZERO
 var demo_t := 0.0
 var demo_ch := ""
 var demo_sk := ""
-const DEMO_LEN := 12.0
+const DEMO_LEN := 14.0
+var demo_one := 0
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
 var mus_b: AudioStreamPlayer
@@ -13065,25 +13066,10 @@ func _demo_reset() -> void:
 	m.next_elite = 1e9
 	m.msg_t = 0.0
 	demo_t = 0.0
-	match demo_ch:
-		"miner":
-			m.mine_t = 1e9
-			m.PK.append({"k": "mine", "p": Vector2(-150, 70), "t": 0.0, "prog": 0.0, "jack": false})
-		"medic":
-			m.pack_t = 1e9
-		"eng":
-			m.P.tur_cd = 0.8
-		"grav":
-			m.P.hole_cd = 2.0
-			m.hole_t = 2.0
-
-# 정해진 때에 적을 둘러 세워요
-func _demo_wave(n: int, rad: float, off: float) -> void:
-	var m = demo_m
-	for k in n:
-		var tp: String = "runner" if k % 4 == 3 else "grunt"
-		var a: float = off + k * TAU / n
-		m.E.append(m._mk_enemy(tp, Vector2(cos(a) * rad * 1.25, sin(a) * rad * 0.8)))
+	demo_one = 0
+	m.P.p = Vector2(-110, 0)
+	m.mine_t = 1e9
+	m.pack_t = 1e9
 
 func _demo_free() -> void:
 	if demo_sv != null:
@@ -13092,6 +13078,7 @@ func _demo_free() -> void:
 	demo_m = null
 	demo_key = ""
 
+# 흐름: 걸어 들어옴 → 서서 한 마리씩 처치 → 패시브 보여 주기 → 걸어서 한 바퀴 → 반복
 func _demo_tick(dt: float) -> void:
 	if demo_m == null:
 		return
@@ -13106,31 +13093,67 @@ func _demo_tick(dt: float) -> void:
 		_demo_reset()
 		return
 	var at := func(x: float) -> bool: return t0 < x and demo_t >= x
-	# 적 무리: 0초 · 4초 · 8초
-	if at.call(0.05):
-		_demo_wave(8, 190.0, 0.2)
-	if at.call(4.0):
-		_demo_wave(10, 200.0, 0.5)
-	if at.call(7.8):
-		_demo_wave(12, 210.0, 0.9)
-	# 패시브가 이 짧은 시간 안에 꼭 보이게
-	match demo_ch:
-		"guard":
-			if at.call(2.5) or at.call(6.5) or at.call(9.8):
-				m.P.rage = int(m.ST.rage_need) - 1
-		"medic":
-			if at.call(3.0):
-				m.PK.append({"k": "pack", "p": _demo_path(4.2), "t": 0.0})
-		"eng":
-			m.P.tur_cd = minf(float(m.P.get("tur_cd", 0.0)), 2.6)
-		"grav":
-			if at.call(6.5):
-				m.P.hole_cd = 0.0
-				m.hole_t = 0.0
-	# 부드럽게 정해진 길을 따라 걸어요
-	var tg: Vector2 = _demo_path(demo_t + 0.25)
+	var tg: Vector2 = Vector2.ZERO
+	var walk := false
+	# 패시브는 보여 줄 때까지 잠가 둬요
+	if demo_t < 7.0:
+		m.P.tur_cd = 99.0
+		m.P.hole_cd = 99.0
+		m.hole_t = 99.0
+		m.P.rage = 0
+	if demo_t < 1.6:
+		tg = Vector2(-110, 0).lerp(Vector2.ZERO, demo_t / 1.6)
+		walk = true
+	elif demo_t < 7.0:
+		# 한 마리씩: 지난 놈이 죽으면 다음 놈 (최대 3마리)
+		if m.E.is_empty() and demo_one < 3 and demo_t > 1.8:
+			var a: float = [-0.4, 2.6, 1.2][demo_one]
+			demo_one += 1
+			m.E.append(m._mk_enemy("grunt", Vector2.from_angle(a) * 210.0))
+	elif demo_t < 11.6:
+		if at.call(7.0):
+			match demo_ch:
+				"guard":
+					_demo_cluster(5, 90.0)
+					m.P.rage = int(m.ST.rage_need) - 1
+				"shadow":
+					_demo_cluster(5, 170.0)
+				"medic":
+					m.PK.append({"k": "pack", "p": Vector2(90, 0), "t": 0.0})
+					_demo_cluster(4, 150.0)
+				"eng":
+					m.P.tur_cd = 0.0
+					_demo_cluster(5, 200.0)
+				"grav":
+					m.P.hole_cd = 0.0
+					m.hole_t = 0.0
+					_demo_cluster(6, 190.0)
+				"miner":
+					m.PK.append({"k": "mine", "p": Vector2(0, 0), "t": 0.0, "prog": 0.0, "jack": false})
+					_demo_cluster(5, 170.0)
+				_:
+					_demo_cluster(5, 180.0)
+		if demo_ch == "guard" and at.call(9.0):
+			m.P.rage = int(m.ST.rage_need) - 1
+		if demo_ch == "eng" and at.call(9.0):
+			m.P.tur_cd = 0.0
+		if demo_ch == "eng":
+			# 포탑이 발밑에 서니까, 세운 뒤 옆으로 비켜서 보이게
+			tg = Vector2(80, -20) if demo_t < 9.0 else Vector2(-60, 40)
+			walk = demo_t > 7.3
+		if demo_ch == "medic" and demo_t < 9.0:
+			tg = Vector2(90, 0)
+			walk = demo_t > 7.4
+		if demo_ch == "runner":
+			tg = Vector2(sin((demo_t - 7.0) * 1.6) * 110.0, (1.0 - cos((demo_t - 7.0) * 1.6)) * 60.0 - 60.0)
+			walk = true
+	else:
+		# 마무리: 한 바퀴 걸어요
+		var q: float = (demo_t - 11.6) / 2.4
+		tg = Vector2(sin(q * TAU) * 90.0, (1.0 - cos(q * TAU)) * 40.0 - 40.0)
+		walk = true
 	var dv: Vector2 = tg - (m.P.p as Vector2)
-	demo_mv = dv / maxf(dv.length(), 1.0) * clampf(dv.length() / 30.0, 0.0, 1.0) if dv.length() > 3.0 else Vector2.ZERO
+	demo_mv = dv / maxf(dv.length(), 1.0) * clampf(dv.length() / 24.0, 0.0, 1.0) if (walk or dv.length() > 20.0) and dv.length() > 3.0 else Vector2.ZERO
 	m.demo_mv = demo_mv
 	m.cards = []
 	m.pend = 0
@@ -13141,7 +13164,8 @@ func _demo_tick(dt: float) -> void:
 	m.P.hp = m.P.mh
 	m.cam.position = Vector2.ZERO
 
-func _demo_path(tt: float) -> Vector2:
-	var R: float = 120.0 if demo_ch == "runner" else 70.0
-	var w: float = 0.9 if demo_ch == "runner" else 0.5
-	return Vector2(sin(tt * w) * R * 1.3, (1.0 - cos(tt * w)) * R * 0.6 - R * 0.3)
+func _demo_cluster(n: int, rad: float) -> void:
+	var m = demo_m
+	for k in n:
+		var a: float = -0.6 + k * 0.5
+		m.E.append(m._mk_enemy("grunt", Vector2.from_angle(a) * (rad + (k % 2) * 30.0)))
