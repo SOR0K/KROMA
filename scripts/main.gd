@@ -138,6 +138,7 @@ var rob_sel = ""
 var rob_sub = "mast"     # 로봇 탭: 숙련 · 스킨
 var rob_skin = ""        # 로봇 탭에서 고른 스킨
 var rob_live = false     # 미리보기 (움직임) 켜짐
+var rdemo := {}          # 미리보기 전투 상태
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
 var mus_b: AudioStreamPlayer
@@ -5356,33 +5357,17 @@ func _rob_skins(pr: Rect2, ch: String, t: float) -> void:
 	var tc: Color = Color(D.SKIN_TIER[sk.g][1]) if not sk.is_empty() else Color(D.CHARS[ch].col)
 	box(vr, Color(tc.darkened(0.9), 0.9), Color(tc, 0.5), 1.5, 12.0)
 	var c = vr.position + Vector2(vr.size.x / 2.0, vr.size.y * 0.42)
-	var tt: float = t if rob_live else 0.6
-	var fa: float = -PI / 2.0 + (sin(tt * 1.3) * 0.5 if rob_live else 0.0)
-	draw_circle(c, 120, Color(tc, 0.07))
 	if rob_live:
-		# 걸어가는 느낌: 바닥 원이 흐르고, 탄환이 나감
-		for k in 6:
-			var q = fmod(tt * 0.8 + k / 6.0, 1.0)
-			draw_arc(c + Vector2(0, 40), 60.0 + q * 70.0, 0, TAU, 40, Color(tc, 0.18 * (1.0 - q)), 2.0, true)
-		if not (ch in ["guard", "shadow", "pyro", "medic"]):
-			for k in 3:
-				var q2 = fmod(tt * 1.1 + k / 3.0, 1.0)
-				var dir = Vector2.from_angle(fa + (k - 1) * 0.25)
-				var X = c + dir * (50.0 + q2 * 140.0)
-				if sk.is_empty():
-					draw_line(X, X - dir * 12.0, Color(D.CHARS[ch].col), 3.0)
-					draw_circle(X, 3.5, Color.WHITE)
-				else:
-					draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(1.6, 1.6), 0.0, X))
-					draw_pr(Vector2.ZERO, dir, sk, Color.WHITE, false, true, tt)
-					draw_set_transform_matrix(bx)
-		if fmod(tt, 1.2) < 0.25:
-			lg_atk_ms = Time.get_ticks_msec() - int(fmod(tt, 1.2) * 1000.0)
-	if not sk.is_empty():
-		skin_decor(c, fa, 4.2, sk, rob_skin, tt, false)
-	bot_art(c, ch, fa, 4.2, Color(D.CHARS[ch].col), 1, sk)
-	if not sk.is_empty():
-		skin_decor(c, fa, 4.2, sk, rob_skin, tt, true)
+		_rob_demo(Rect2(vr.position + Vector2(6, 6), vr.size - Vector2(12, 136)), ch, sk, rob_skin, t)
+	else:
+		rdemo = {}
+		var fa: float = -PI / 2.0
+		draw_circle(c, 120, Color(tc, 0.07))
+		if not sk.is_empty():
+			skin_decor(c, fa, 4.2, sk, rob_skin, 0.6, false)
+		bot_art(c, ch, fa, 4.2, Color(D.CHARS[ch].col), 1, sk)
+		if not sk.is_empty():
+			skin_decor(c, fa, 4.2, sk, rob_skin, 0.6, true)
 	txc(sk.n if not sk.is_empty() else "기본", c.x, vr.end.y - 118, 26, Color.WHITE, FT())
 	txc((D.SKIN_TIER[sk.g][0] + " 스킨") if not sk.is_empty() else "기본 모습", c.x, vr.end.y - 94, 15, tc, F())
 	var how: String = "보유 중" if owns_skin(rob_skin, ch) else (_skin_how(rob_skin) if _skin_how(rob_skin) != "" else ("숙련 " + str(D.MAS_SKIN[rob_skin].lv) + "단계에서 획득" if D.MAS_SKIN.has(rob_skin) else ("상점에서 " + str(D.SKIN_PRICE.get(sk.get("g", ""), 0)) + " 결정")))
@@ -5853,8 +5838,70 @@ func _gbox_dur() -> float:
 	if gbox_anim.is_empty():
 		return 0.0
 	var n: int = (gbox_anim.list as Array).size()
-	var won: bool = bool(gbox_anim.list[n - 1][0])
-	return (0.95 + n * 0.16 + (0.6 if won else 0.4)) if n > 1 else (1.9 if won else 1.7)
+	var won: bool = not (gbox_anim.get("wins", []) as Array).is_empty()
+	if n == 1:
+		return 1.9 if won else 1.7
+	var st: Array = gbox_anim.st
+	return float(st[n - 1]) + 0.18 + (0.5 if won else 0.4)
+
+# 당첨 카드: 금빛 후광 + 회전 빛줄기 + 꽃가루 (여러 개면 차례로)
+func _gbox_win_draw(r: Rect2, tc: Color, ct: float, wl: Array, t: float) -> void:
+	var per: float = 2.6
+	var idx: int = mini(int(ct / per), wl.size() - 1)
+	var lt: float = ct - idx * per
+	var c = Vector2(r.get_center().x, _gbox_stage_y(r) + 10.0)
+	var gold := Color("#ffd23a")
+	var q: float = clampf(lt / 0.35, 0.0, 1.0)
+	var e: float = 1.0 - pow(1.0 - q, 3.0)
+	if int(gbox_anim.get("wsnd", -1)) != idx:
+		gbox_anim.wsnd = idx
+		if idx > 0:
+			_sfx("awaken", -4.0)
+	# 번쩍
+	draw_circle(c, 40.0 + 320.0 * e, Color(1, 0.95, 0.7, 0.35 * (1.0 - q)))
+	# 회전 빛줄기
+	for k in 14:
+		var a: float = k * TAU / 14.0 + t * 0.35
+		var p1: Vector2 = c + Vector2.from_angle(a - 0.07) * 260.0 * e
+		var p2: Vector2 = c + Vector2.from_angle(a + 0.07) * 260.0 * e
+		draw_colored_polygon(PackedVector2Array([c, p1, p2]), Color(gold, 0.10))
+	draw_circle(c, 150.0 * e, Color(gold, 0.08))
+	draw_circle(c, 110.0 * e, Color(gold, 0.08))
+	# 꽃가루
+	for k in 26:
+		var h: float = fmod(k * 0.6180339 * 7.0, 1.0)
+		var a3: float = -PI / 2.0 + (h - 0.5) * 2.6
+		var sp: float = 180.0 + 160.0 * fmod(k * 0.37, 1.0)
+		var tt: float = minf(lt, 2.4)
+		var pp: Vector2 = c + Vector2.from_angle(a3) * sp * tt * 0.9 + Vector2(sin(tt * 4.0 + k) * 10.0, 260.0 * tt * tt * 0.5)
+		if pp.y > r.end.y - 160.0 or pp.y < r.position.y + 10.0 or pp.x < r.position.x + 8.0 or pp.x > r.end.x - 8.0:
+			continue
+		var cc: Color = [Color("#ffd23a"), Color("#ff7ab8"), Color("#7ad8ff"), Color("#b6ff7a"), Color.WHITE][k % 5]
+		var rot: float = tt * 6.0 + k
+		var d := Vector2.from_angle(rot) * 5.0
+		var d2 := Vector2.from_angle(rot + PI / 2.0) * 2.5
+		draw_colored_polygon(PackedVector2Array([pp - d - d2, pp + d - d2, pp + d + d2, pp - d + d2]), Color(cc, 0.9 * clampf((2.6 - lt) / 0.5, 0.0, 1.0)))
+	_open_card(c + Vector2(0, 40.0 * (1.0 - e)), wl[idx], t, [str((wl[idx] as Dictionary).get("ch", ""))])
+	if wl.size() > 1:
+		txc(str(idx + 1) + " / " + str(wl.size()), c.x, c.y + 150, 14, Color(1, 1, 1, 0.7), F())
+
+# 10회 칸이 뒤집히는 시각 (당첨 칸은 앞에서 뜸을 들이고, 뒤에서 잠깐 쉼)
+func _gbox_times(lst: Array) -> Array:
+	var out: Array = []
+	var tt: float = 0.95
+	for i in lst.size():
+		if bool(lst[i][0]):
+			tt += 0.75
+		out.append(tt)
+		tt += 0.16 + (0.45 if bool(lst[i][0]) else 0.0)
+	return out
+
+# 연출이 끝난 뒤 결과를 보여 주는 시간
+func _gbox_tail() -> float:
+	if gbox_anim.is_empty():
+		return 0.0
+	var k: int = (gbox_anim.get("wins", []) as Array).size()
+	return 1.6 if k == 0 else 2.6 * k + 1.4
 
 func _gbox_busy() -> bool:
 	return not gbox_anim.is_empty() and _gbox_now() - float(gbox_anim.t0) < _gbox_dur()
@@ -5900,6 +5947,7 @@ func _gbox_open(tier: String, times: int) -> void:
 	var won := false
 	var n_open := 0
 	var lst: Array = []
+	var wins: Array = []
 	var prev: Dictionary = (_gbox_state(tier) as Dictionary).duplicate()
 	for i in times:
 		var g: Dictionary = _gbox_state(tier)
@@ -5913,6 +5961,7 @@ func _gbox_open(tier: String, times: int) -> void:
 			give_skin(str(g.id), str(g.ch))
 			var sk: Dictionary = _skin_of(str(g.id))
 			sbox_res = {"ch": str(g.ch), "k": "skin", "id": str(g.id), "n": sk.n, "tier": D.CHARS[str(g.ch)].n + " · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": "보관함에서 장착", "dup": false}
+			wins.append(sbox_res)
 			sbox_t = Time.get_ticks_msec() * 0.001
 			sbox_set = false
 			g.n = 0
@@ -5932,15 +5981,18 @@ func _gbox_open(tier: String, times: int) -> void:
 			g.p = randi_range(1, D.GBOX_PMAX)
 			g.left = 10
 		REC.gbox[tier] = g
-		if won:
-			break
 	if n_open == 0:
 		return
 	_gbox_state(tier)
+	sbox_res = wins[0] if won else {}
+	gbox_anim = {"tier": tier, "t0": _gbox_now(), "list": lst, "snd": 0, "pop": false, "end": false, "prev": prev, "wins": wins, "st": _gbox_times(lst)}
+	var msg: String
 	if not won:
-		sbox_res = {}
-	gbox_anim = {"tier": tier, "t0": _gbox_now(), "list": lst, "snd": 0, "pop": false, "end": false, "prev": prev}
-	var msg: String = (("미당첨 · " if n_open == 1 else str(n_open) + "회 미당첨 · ") + "결정 " + str(got_cry) + " 환급") if not won else (str(n_open) + "회 만에 당첨!" + (" · 결정 " + str(got_cry) + " 환급" if got_cry > 0 else ""))
+		msg = ("미당첨 · " if n_open == 1 else str(n_open) + "회 미당첨 · ") + "결정 " + str(got_cry) + " 환급"
+	elif n_open == 1:
+		msg = "당첨!"
+	else:
+		msg = str(n_open) + "회 중 " + str(wins.size()) + "개 당첨!" + (" · 결정 " + str(got_cry) + " 환급" if got_cry > 0 else "")
 	gbox_msg = [tier, msg, _gbox_now() + _gbox_dur()]
 	_sfx("lg_tick", -10.0)
 	var st = REC.get("st", {})
@@ -6009,7 +6061,7 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 			# 가운데 무대: 당첨 스킨 크게
 			var stc = Vector2(r.get_center().x, _gbox_stage_y(r))
 			var ssc: float = clampf((r.end.y - 150.0 - r.position.y - 190.0) / 110.0, 2.6, 4.0)
-			var dim: float = 0.25 if (an and at > 0.7 and at < _gbox_dur() + (5.0 if not sbox_res.is_empty() else 0.4)) else 1.0
+			var dim: float = 0.25 if (an and at > 0.7 and at < _gbox_dur() + _gbox_tail()) else 1.0
 			draw_colored_polygon(PackedVector2Array([stc + Vector2(-30, -150), stc + Vector2(30, -150), stc + Vector2(120, 18.0 * ssc), stc + Vector2(-120, 18.0 * ssc)]), Color(tc, 0.07 * dim))
 			for k in 8:
 				var a2: float = t * 0.25 + k * TAU / 8.0
@@ -6048,16 +6100,16 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 						txc("+" + str(h), hr.get_center().x, hr.get_center().y + 5, 11, Color("#bff7ff", 0.8), F())
 				else:
 					box(hr, Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.05), 1.0, 6.0)
-		if an and at < _gbox_dur() + 2.5:
+		if an and at < _gbox_dur() + _gbox_tail():
 			_gbox_anim_draw(r, bc, at, tc, t)
 		# 결과
 		var mt: float = _gbox_now() - float(gbox_msg[2]) if gbox_msg.size() == 3 else 99.0
-		if gbox_msg.size() == 3 and gbox_msg[0] == tier and mt >= 0.0 and mt < 4.0:
-			txc(str(gbox_msg[1]), r.get_center().x, r.position.y + 200, 16, Color("#ffd76a"), F())
-		if not sbox_res.is_empty() and an and at >= _gbox_dur() - 0.3 and at < _gbox_dur() + 5.0 and str(sbox_res.get("tier", "")).find(D.SKIN_TIER[tier][0]) >= 0:
-			var cq: float = clampf((at - _gbox_dur() + 0.3) / 0.35, 0.0, 1.0)
-			draw_circle(Vector2(r.get_center().x, r.position.y + 340), 260.0 * cq, Color(tc, 0.12 * (1.0 - cq)))
-			_open_card(Vector2(r.get_center().x, r.position.y + 340 + 30.0 * (1.0 - cq)), sbox_res, t, [str(sbox_res.get("ch", ""))])
+		if gbox_msg.size() == 3 and gbox_msg[0] == tier and mt >= 0.0 and mt < maxf(4.0, _gbox_tail()):
+			var won_msg: bool = str(gbox_msg[1]).find("당첨!") >= 0
+			txc(str(gbox_msg[1]), r.get_center().x, r.position.y + 202 - (3.0 * sin(t * 5.0) if won_msg else 0.0), 22 if won_msg else 16, Color("#ffd23a") if won_msg else Color("#ffd76a"), FT() if won_msg else F())
+		var wl: Array = gbox_anim.get("wins", []) if an else []
+		if not wl.is_empty() and at >= _gbox_dur() - 0.3 and at < _gbox_dur() + _gbox_tail():
+			_gbox_win_draw(r, tc, at - _gbox_dur() + 0.3, wl, t)
 		# 버튼
 		var ok: bool = str(g.id) != ""
 		var b1 = Rect2(r.position.x + 30, r.end.y - 76, 235, 56)
@@ -6070,8 +6122,8 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 		_price_tag(Vector2(b1.get_center().x, b1.position.y + 42), str(cfg.p), Color("#2a1a02") if can1 else Color(1, 1, 1, 0.4))
 		btns.append([b10, "gbox10_" + tier])
 		box(b10, Color(tc, 0.85) if can10 else Color(1, 1, 1, 0.06), Color(tc.lightened(0.5)) if can10 else Color(0, 0, 0, 0), 2.0, 12.0)
-		txc("10회 열기 · 당첨 시 중단", b10.get_center().x, b10.position.y + 22, 14, Color("#1a1006") if can10 else Color(1, 1, 1, 0.4), F())
-		_price_tag(Vector2(b10.get_center().x, b10.position.y + 42), "최대 " + str(int(cfg.p) * 10), Color("#1a1006") if can10 else Color(1, 1, 1, 0.4))
+		txc("10회 열기", b10.get_center().x, b10.position.y + 22, 14, Color("#1a1006") if can10 else Color(1, 1, 1, 0.4), F())
+		_price_tag(Vector2(b10.get_center().x, b10.position.y + 42), str(int(cfg.p) * 10), Color("#1a1006") if can10 else Color(1, 1, 1, 0.4))
 
 
 # 뽑기 결과 연출: 1회 = 결정 조각이 튀어나옴 · 10회 = 칸이 하나씩 열림
@@ -6101,30 +6153,66 @@ func _gbox_anim_draw(r: Rect2, bc: Vector2, at: float, tc: Color, t: float) -> v
 		txc("미당첨", pc.x, pc.y - 36, 18, Color(1, 1, 1, 0.6), F())
 		_price_tag(pc, "+" + str(cnt) + " 환급", Color("#bff7ff"), int(26 * pop))
 		return
-	# 10회: 칸이 하나씩 뒤집힘
+	# 10회: 칸이 하나씩 뒤집힘 → 다 열린 뒤 당첨 카드
+	var dur: float = _gbox_dur()
+	var wins_n: int = (gbox_anim.get("wins", []) as Array).size()
+	var fade: float = 1.0
+	if wins_n > 0:
+		fade = 1.0 - clampf((at - dur + 0.3) / 0.25, 0.0, 1.0)
+	else:
+		fade = 1.0 - clampf((at - dur - 1.2) / 0.4, 0.0, 1.0)
+	if fade <= 0.0 or at < 0.7:
+		return
+	var sts: Array = gbox_anim.st
 	var cols: int = 5
 	var tw: float = (r.size.x - 60.0) / cols - 10.0
 	var th: float = 74.0
+	var gold := Color("#ffd23a")
 	for i in n:
-		var st: float = 0.95 + i * 0.16
+		var st: float = float(sts[i])
+		var win: bool = bool(lst[i][0])
+		var tr = Rect2(r.position.x + 30 + (i % cols) * (tw + 10.0), _gbox_stage_y(r) - 84.0 + int(i / cols) * (th + 10.0), tw, th)
+		if win and at >= st - 0.75 and at < st:
+			# 뜸 들이기: 뒷면이 떨리며 금빛이 차오름
+			var w: float = (at - st + 0.75) / 0.75
+			var sh := Vector2(sin(at * 60.0), cos(at * 47.0)) * (1.0 + 3.0 * w)
+			draw_circle(tr.get_center(), 30.0 + 26.0 * w, Color(gold, 0.10 + 0.22 * w))
+			box(Rect2(tr.position + sh, tr.size), Color(tc.darkened(0.5), 0.95), Color(gold, 0.4 + 0.6 * w), 2.0 + 2.0 * w, 8.0)
+			txc("?", tr.get_center().x + sh.x, tr.get_center().y + 10 + sh.y, 26, Color(gold, 0.5 + 0.5 * w), FT())
+			if int(gbox_anim.get("chg", -1)) != i:
+				gbox_anim.chg = i
+				_sfx("lg_whoosh", -10.0)
+			continue
 		if at < st:
-			break
+			# 아직 안 열린 칸: 뒷면
+			box(tr, Color(1, 1, 1, 0.03 * fade), Color(tc, 0.15 * fade), 1.0, 8.0)
+			continue
 		if int(gbox_anim.snd) <= i:
 			gbox_anim.snd = i + 1
-			_sfx("awaken" if bool(lst[i][0]) else "coin", -4.0 if bool(lst[i][0]) else -12.0)
+			_sfx("awaken" if win else "coin", -4.0 if win else -12.0)
 		var q: float = clampf((at - st) / 0.18, 0.0, 1.0)
-		var tr = Rect2(r.position.x + 30 + (i % cols) * (tw + 10.0), _gbox_stage_y(r) - 84.0 + int(i / cols) * (th + 10.0), tw, th)
 		var sx: float = absf(cos((1.0 - q) * PI / 2.0))
 		var rr = Rect2(tr.get_center().x - tr.size.x * sx / 2.0, tr.position.y, tr.size.x * sx, tr.size.y)
-		if bool(lst[i][0]):
-			box(rr, Color(tc, 0.35), Color("#ffe9a0"), 3.0, 8.0)
-			draw_circle(tr.get_center(), 50.0 * q + 6.0 * sin(t * 6.0), Color("#ffe9a0", 0.18))
+		if win:
+			var b: float = clampf((at - st) / 0.6, 0.0, 1.0)
+			# 터짐: 빛줄기 + 반짝이
+			for k in 10:
+				var a: float = k * TAU / 10.0 + at * 0.8
+				draw_line(tr.get_center(), tr.get_center() + Vector2.from_angle(a) * (40.0 + 70.0 * b), Color(gold, 0.45 * (1.0 - b) * fade), 4.0)
+			for k in 12:
+				var a2: float = k * TAU / 12.0 + 0.3
+				var pp: Vector2 = tr.get_center() + Vector2.from_angle(a2) * (20.0 + 90.0 * b) + Vector2(0, 40.0 * b * b)
+				draw_circle(pp, 3.0 * (1.0 - b), Color("#fff4c0", fade))
+			draw_circle(tr.get_center(), 34.0 + 6.0 * sin(t * 6.0), Color(gold, 0.20 * fade))
+			box(rr, Color(gold.darkened(0.15), 0.95 * fade), Color(1.0, 0.97, 0.8, fade), 3.0, 8.0)
+			draw_rect(Rect2(rr.position + Vector2(4, 4), Vector2(rr.size.x - 8, rr.size.y * 0.35)), Color(1, 1, 1, 0.18 * fade))
 			if q >= 1.0:
-				txc("당첨!", tr.get_center().x, tr.get_center().y + 8, 20, Color("#ffe9a0"), FT())
+				var pop: float = 1.0 + 0.35 * maxf(0.0, 1.0 - (at - st) * 3.0)
+				txc("당첨!", tr.get_center().x, tr.get_center().y + 9, int(22 * pop), Color("#3a2000", fade), FT())
 		else:
-			box(rr, Color(1, 1, 1, 0.05), Color(tc, 0.35), 1.2, 8.0)
+			box(rr, Color(1, 1, 1, 0.05 * fade), Color(tc, 0.35 * fade), 1.2, 8.0)
 			if q >= 1.0:
-				_price_tag(Vector2(tr.get_center().x, tr.get_center().y), "+" + str(lst[i][1]), Color("#bff7ff"), 16)
+				_price_tag(Vector2(tr.get_center().x, tr.get_center().y), "+" + str(lst[i][1]), Color("#bff7ff", fade), 16)
 
 # 테마 상자: 안 가진 테마만
 func _lobby_tbox(vs: Vector2, t: float) -> void:
@@ -12898,3 +12986,225 @@ func _intro_title(vs: Vector2, t: float, tm: float) -> void:
 		var bl = 0.45 + 0.55 * absf(sin(tm * 2.4))
 		txc("화면을 눌러 시작" if touch_ui else "아무 키나 눌러 시작", vs.x / 2.0, vs.y - 54, 22, Color(1, 1, 1, bl * clampf((t - 2.0) * 2.0, 0.0, 1.0)), F())
 	txc("Soroma Games" + ("  ·  버전 " + app_ver if app_ver != "" else ""), vs.x / 2.0, vs.y - 20, 12, Color(1, 1, 1, 0.35 * fade))
+
+
+# ═════════ 스킨 미리보기: 작은 전투장 (이동 · 로봇별 공격 · 처치) ═════════
+const RD_ATK := {"guard": ["melee", 0.55, 80.0], "shadow": ["dual", 0.32, 74.0], "snipe": ["shot", 0.4, 300.0], "runner": ["missile", 0.75, 300.0],
+	"miner": ["shard", 0.85, 200.0], "medic": ["pulse", 0.95, 120.0], "pyro": ["flame", 0.07, 140.0], "eng": ["wrench", 0.6, 280.0], "grav": ["orb", 0.85, 300.0]}
+
+func _rob_demo(ar: Rect2, ch: String, sk: Dictionary, skid: String, t: float) -> void:
+	var now: float = Time.get_ticks_msec() * 0.001
+	var key: String = ch + "|" + skid
+	if rdemo.get("key", "") != key:
+		rdemo = {"key": key, "T": 0.0, "last": now, "en": [], "pr": [], "fx": [], "cd": 0.5, "sp": 0.2, "side": 1, "kills": 0, "fa": -PI / 2.0, "pp": Vector2.ZERO}
+	var dt: float = clampf(now - float(rdemo.last), 0.0, 0.05)
+	rdemo.last = now
+	rdemo.T = float(rdemo.T) + dt
+	var T: float = rdemo.T
+	var th: Dictionary = TH()
+	_ground_area(th, ar, t, 56.0, ar.position)
+	var ac: Vector2 = ar.get_center()
+	var R: float = minf(ar.size.x, ar.size.y) * 0.5
+	var col: Color = Color(D.CHARS[ch].col)
+	var c0: Color = Color(sk.pc[0]) if sk.has("pc") else col.lightened(0.3)
+	var c1: Color = Color(sk.pc[1]) if sk.has("pc") else Color.WHITE
+	var A: Array = RD_ATK.get(ch, ["shot", 0.5, 280.0])
+	var S: float = 2.8
+	# 로봇: 천천히 8자로 돌아다님
+	var pp: Vector2 = ac + Vector2(sin(T * 0.45) * R * 0.42, sin(T * 0.9) * R * 0.22)
+	var mv: Vector2 = pp - (rdemo.pp as Vector2)
+	rdemo.pp = pp
+	var en: Array = rdemo.en
+	# 적 생성
+	rdemo.sp = float(rdemo.sp) - dt
+	if float(rdemo.sp) <= 0.0 and en.size() < 4:
+		rdemo.sp = 0.9
+		var a0: float = randf() * TAU
+		var tp: String = ["grunt", "runner", "grunt", "tank"][randi() % 4]
+		var ep: Vector2 = ac + Vector2(cos(a0) * ar.size.x * 0.46, sin(a0) * ar.size.y * 0.46)
+		en.append({"p": ep, "t": tp, "hp": 4.0 if tp == "tank" else 2.0, "r": {"grunt": 13.0, "runner": 10.0, "tank": 18.0}[tp] * 1.4, "fl": 0.0, "id": randi() % 100, "sl": 0.0})
+	# 가장 가까운 적
+	var tg = null
+	var bd: float = 1e9
+	for e in en:
+		var d: float = (e.p as Vector2).distance_to(pp)
+		if d < bd:
+			bd = d
+			tg = e
+	var fa: float = float(rdemo.fa)
+	var want: float = ((tg.p as Vector2) - pp).angle() if tg != null else (mv.angle() if mv.length() > 0.01 else fa)
+	fa = lerp_angle(fa, want, clampf(dt * 10.0, 0.0, 1.0))
+	rdemo.fa = fa
+	# 공격
+	rdemo.cd = float(rdemo.cd) - dt
+	if tg != null and float(rdemo.cd) <= 0.0 and bd < float(A[2]) + float(tg.r):
+		rdemo.cd = float(A[1])
+		_rd_attack(str(A[0]), pp, fa, tg, en, c0, c1)
+		if str(A[0]) != "flame":
+			lg_atk_ms = Time.get_ticks_msec()
+			if LG_SFX.has(skid) and str(D.LEG_SKIN.get(skid, {}).get("only", "")) == ch:
+				_sfx(LG_SFX[skid], -16.0, 0.1)
+	# 적 이동 · 그리기
+	for e in en.duplicate():
+		e.fl = maxf(0.0, float(e.fl) - dt)
+		e.sl = maxf(0.0, float(e.sl) - dt)
+		var dv: Vector2 = pp - (e.p as Vector2)
+		var spd: float = {"grunt": 70.0, "runner": 100.0, "tank": 48.0}[e.t] * (0.4 if float(e.sl) > 0.0 else 1.0)
+		if dv.length() > 46.0 + float(e.r):
+			e.p = (e.p as Vector2) + dv.normalized() * spd * dt
+		if float(e.hp) <= 0.0:
+			en.erase(e)
+			rdemo.kills = int(rdemo.kills) + 1
+			(rdemo.fx as Array).append({"k": "die", "p": e.p, "t": 0.0, "c": _enemy_col(th, e.t, Color("#c24b68"))})
+			if int(rdemo.kills) % 3 == 0:
+				_sfx("coin", -18.0)
+			continue
+		var ec: Color = _enemy_col(th, e.t, {"grunt": Color("#c24b68"), "runner": Color("#e0703a"), "tank": Color("#8a3a5a")}[e.t])
+		enemy_art(e.p, e.t, float(e.r), ec.lerp(Color.WHITE, 0.7 if float(e.fl) > 0.0 else 0.0), dv.angle(), th, t, int(e.id))
+		if float(e.sl) > 0.0:
+			draw_arc(e.p, float(e.r) + 4.0, 0, TAU, 16, Color("#b48cff", 0.6), 2.0, true)
+	# 탄환
+	var pr: Array = rdemo.pr
+	for b in pr.duplicate():
+		b.life = float(b.life) - dt
+		if str(b.k) == "missile" and b.get("tg") != null and en.has(b.tg):
+			var want_v: Vector2 = ((b.tg.p as Vector2) - (b.p as Vector2)).normalized() * 340.0
+			b.v = (b.v as Vector2).lerp(want_v, clampf(dt * 5.0, 0.0, 1.0))
+		b.p = (b.p as Vector2) + (b.v as Vector2) * dt
+		var hit := false
+		for e in en:
+			if (e.p as Vector2).distance_to(b.p) < float(e.r) + 6.0 and not ((b.get("hits", []) as Array).has(e)):
+				e.hp = float(e.hp) - float(b.get("dmg", 1.0))
+				e.fl = 0.1
+				if str(b.k) == "orb":
+					e.sl = 1.2
+					(b.hits as Array).append(e)
+				else:
+					hit = true
+				(rdemo.fx as Array).append({"k": "spark", "p": b.p, "t": 0.0, "c": c0})
+				break
+		if hit or float(b.life) <= 0.0 or not ar.grow(-4.0).has_point(b.p):
+			pr.erase(b)
+			continue
+		var dir: Vector2 = (b.v as Vector2).normalized()
+		match str(b.k):
+			"wrench":
+				draw_set_transform_matrix(bx * Transform2D(T * 14.0, Vector2(1.6, 1.6), 0.0, b.p))
+				draw_rect(Rect2(-7, -1.5, 14, 3), Color("#c8ccd6"))
+				draw_circle(Vector2(-7, 0), 3.0, Color("#c8ccd6"))
+				draw_circle(Vector2(7, 0), 3.0, Color("#c8ccd6"))
+				draw_set_transform_matrix(bx)
+				if not sk.is_empty():
+					draw_circle(b.p, 9.0, Color(c0, 0.25))
+			"orb":
+				draw_circle(b.p, 14.0, Color("#7a4ad0", 0.3))
+				draw_circle(b.p, 8.0, c0 if not sk.is_empty() else Color("#b48cff"))
+				draw_arc(b.p, 11.0 + 2.0 * sin(T * 10.0), 0, TAU, 16, Color(c1, 0.6), 1.5, true)
+			"shard":
+				draw_colored_polygon(PackedVector2Array([b.p + dir * 7.0, b.p + dir.orthogonal() * 3.5, b.p - dir * 5.0, b.p - dir.orthogonal() * 3.5]), c0)
+			_:
+				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(1.5, 1.5), 0.0, b.p))
+				draw_pr(Vector2.ZERO, dir, sk, col.lightened(0.3), false, true, T)
+				draw_set_transform_matrix(bx)
+	# 로봇
+	if not sk.is_empty():
+		skin_decor(pp, fa, S, sk, skid, t, false)
+	bot_art(pp, ch, fa, S, col, 1, sk)
+	if not sk.is_empty():
+		skin_decor(pp, fa, S, sk, skid, t, true)
+	# 효과
+	var fx: Array = rdemo.fx
+	for f in fx.duplicate():
+		f.t = float(f.t) + dt
+		var q: float
+		match str(f.k):
+			"slash":
+				q = float(f.t) / 0.2
+				if q >= 1.0:
+					fx.erase(f)
+					continue
+				var a0: float = float(f.a) - 1.1 * float(f.sd)
+				var a1: float = a0 + 2.2 * float(f.sd) * minf(1.0, q * 1.6)
+				var pts := PackedVector2Array()
+				for k in 13:
+					pts.append((f.p as Vector2) + Vector2.from_angle(lerpf(a0, a1, k / 12.0)) * float(f.r))
+				draw_polyline(pts, Color(f.c, 1.0 - q), 7.0 * (1.0 - q * 0.5), true)
+				draw_polyline(pts, Color(1, 1, 1, 0.8 * (1.0 - q)), 2.0, true)
+			"pulse":
+				q = float(f.t) / 0.45
+				if q >= 1.0:
+					fx.erase(f)
+					continue
+				draw_circle(f.p, float(f.r) * q, Color(f.c, 0.18 * (1.0 - q)))
+				draw_arc(f.p, float(f.r) * q, 0, TAU, 32, Color(f.c, 0.9 * (1.0 - q)), 4.0, true)
+			"flame":
+				q = float(f.t) / 0.4
+				if q >= 1.0:
+					fx.erase(f)
+					continue
+				var fp: Vector2 = (f.p as Vector2) + Vector2.from_angle(float(f.a)) * 150.0 * q
+				draw_circle(fp, 5.0 + 12.0 * q, Color(Color(f.c).lerp(Color("#ff3a1a"), q), 0.7 * (1.0 - q)))
+			"spark":
+				q = float(f.t) / 0.2
+				if q >= 1.0:
+					fx.erase(f)
+					continue
+				draw_circle(f.p, 4.0 + 10.0 * q, Color(f.c, 0.7 * (1.0 - q)))
+			"die":
+				q = float(f.t) / 0.5
+				if q >= 1.0:
+					fx.erase(f)
+					continue
+				draw_circle(f.p, 8.0 + 30.0 * q, Color(1, 1, 1, 0.35 * (1.0 - q)))
+				for k in 8:
+					var d0: Vector2 = Vector2.from_angle(k * TAU / 8.0 + float(f.p.x))
+					draw_circle((f.p as Vector2) + d0 * 36.0 * q, 4.0 * (1.0 - q), Color(f.c, 1.0 - q))
+				draw_arc(f.p, 14.0 + 26.0 * q, 0, TAU, 20, Color(c0, 0.8 * (1.0 - q)), 2.0, true)
+	# 처치 수
+	tx("처치 " + str(rdemo.kills), ar.position + Vector2(12, 24), 14, Color(1, 1, 1, 0.7))
+
+func _rd_attack(k: String, pp: Vector2, fa: float, tg, en: Array, c0: Color, c1: Color) -> void:
+	var dir: Vector2 = Vector2.from_angle(fa)
+	var fx: Array = rdemo.fx
+	var pr: Array = rdemo.pr
+	match k:
+		"melee", "dual":
+			var sd: int = int(rdemo.side)
+			rdemo.side = -sd
+			var rr: float = 80.0 if k == "melee" else 72.0
+			fx.append({"k": "slash", "p": pp, "a": fa, "t": 0.0, "r": rr, "sd": sd, "c": c0})
+			for e in en:
+				var dv: Vector2 = (e.p as Vector2) - pp
+				if dv.length() < rr + float(e.r) and absf(angle_difference(dv.angle(), fa)) < 1.3:
+					e.hp = float(e.hp) - (1.5 if k == "melee" else 1.0)
+					e.fl = 0.1
+		"pulse":
+			fx.append({"k": "pulse", "p": pp, "t": 0.0, "r": 130.0, "c": c0})
+			for e in en:
+				if (e.p as Vector2).distance_to(pp) < 130.0 + float(e.r):
+					e.hp = float(e.hp) - 1.5
+					e.fl = 0.1
+		"flame":
+			for m in 2:
+				fx.append({"k": "flame", "p": pp + dir * 22.0, "a": fa + randf_range(-0.3, 0.3), "t": 0.0, "c": c0 if c0 != Color.WHITE else Color("#ffcf4a")})
+			if randf() < 0.5:
+				lg_atk_ms = Time.get_ticks_msec()
+			for e in en:
+				var dv: Vector2 = (e.p as Vector2) - pp
+				if dv.length() < 160.0 + float(e.r) and absf(angle_difference(dv.angle(), fa)) < 0.6:
+					e.hp = float(e.hp) - 0.25
+					e.fl = 0.06
+		"shot":
+			pr.append({"k": "shot", "p": pp + dir * 26.0, "v": dir * 620.0, "life": 1.0})
+		"missile":
+			for m in 2:
+				var d2: Vector2 = Vector2.from_angle(fa + (0.9 if m == 0 else -0.9))
+				pr.append({"k": "missile", "p": pp + d2 * 18.0, "v": d2 * 260.0, "life": 1.6, "tg": tg})
+		"shard":
+			for m in 5:
+				var d3: Vector2 = Vector2.from_angle(fa + (m - 2) * 0.28)
+				pr.append({"k": "shard", "p": pp + d3 * 20.0, "v": d3 * 420.0, "life": 0.6})
+		"wrench":
+			pr.append({"k": "wrench", "p": pp + dir * 22.0, "v": dir * 380.0, "life": 1.2, "dmg": 1.5})
+		"orb":
+			pr.append({"k": "orb", "p": pp + dir * 24.0, "v": dir * 240.0, "life": 1.8, "hits": []})
