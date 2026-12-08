@@ -2273,6 +2273,8 @@ func _director(dt: float) -> void:
 		be.bk = bk
 		be.bn = BOSS_NAME[bk]
 		be.pcd = 3.0
+		if bosses_done == 0:
+			be.dmg = float(be.dmg) * 0.7   # 첫 보스(5분)는 살살
 		be.col = {"crusher": Color("#ff6a2a"), "gunner": Color("#ffb83a"), "splitter": Color("#c07aff")}[bk]
 		E.append(be)
 		bosses_done += 1
@@ -2301,15 +2303,15 @@ func _boss_ai(e: Dictionary, dt: float, d: float) -> bool:
 			HZ.append({"p": e.p, "t": 3.0, "r": 38.0, "dmg": e.dmg * 0.6})
 		if e.bdash <= 0.0 and int(e.get("dn", 0)) > 0:
 			e.dn = int(e.dn) - 1
-			e.bwu = 0.4
+			e.bwu = 0.55
 			e.bdir = (P.p - (e.p as Vector2)).normalized()
-			WARN.append({"k": "line", "p": e.p, "q": (e.p as Vector2) + (e.bdir as Vector2) * 400.0, "t": 0.4, "t0": 0.4})
+			WARN.append({"k": "line", "p": e.p, "q": (e.p as Vector2) + (e.bdir as Vector2) * 400.0, "t": 0.55, "t0": 0.55})
 		return true
 	if float(e.get("bwu", 0.0)) > 0.0:
 		e.bwu = float(e.bwu) - dt
 		if e.bwu <= 0.0:
-			e.bdash = 0.42
-			e.bdv = (e.bdir as Vector2) * 950.0 * spd
+			e.bdash = 0.5
+			e.bdv = (e.bdir as Vector2) * 800.0 * spd
 		return true
 	# 순간이동 대기 (분열체)
 	if float(e.get("tpw", 0.0)) > 0.0:
@@ -2346,9 +2348,9 @@ func _boss_ai(e: Dictionary, dt: float, d: float) -> bool:
 		"crusher":
 			e.pcd = 5.0
 			e.dn = 2
-			e.bwu = 0.8
+			e.bwu = 1.0
 			e.bdir = (P.p - (e.p as Vector2)).normalized()
-			WARN.append({"k": "line", "p": e.p, "q": (e.p as Vector2) + (e.bdir as Vector2) * 420.0, "t": 0.8, "t0": 0.8})
+			WARN.append({"k": "line", "p": e.p, "q": (e.p as Vector2) + (e.bdir as Vector2) * 420.0, "t": 1.0, "t0": 1.0})
 			_sfx("stun", -8.0, 0.5)
 			return true
 		"gunner":
@@ -2536,6 +2538,8 @@ func _enemies(dt: float) -> void:
 			e.cd = (0.8 if e.get("fin", false) else 0.6) / (1.4 if CU.has("C_frenzy") else 1.0)
 			hit_tag = "c_" + e.t + ("F" if e.get("fin", false) else "")
 			hurt_player(e.dmg * float(e.get("bz", 1.0)), float(e.get("pct", 0.0)))
+			if e.t == "boss":
+				P.hzcd = maxf(float(P.get("hzcd", 0.0)), 0.5)   # 박치기 직후엔 균열 장판이 겹쳐 안 들어와요
 		if e.t == "spit" or e.t == "boss" or (e.t == "elite" and CU.has("C_bullet")):
 			e.scd -= dt
 			if e.scd <= 0.0:
