@@ -138,7 +138,12 @@ var rob_sel = ""
 var rob_sub = "mast"     # 로봇 탭: 숙련 · 스킨
 var rob_skin = ""        # 로봇 탭에서 고른 스킨
 var rob_live = false     # 미리보기 (움직임) 켜짐
-var rdemo := {}          # 미리보기 전투 상태
+var rdemo := {}          # (안 씀)
+var demo := false        # 스킨 미리보기용 작은 게임 (저장 · 소리 · 화면 UI 없음)
+var demo_m = null
+var demo_sv: SubViewport = null
+var demo_key := ""
+var demo_seen := 0
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
 var mus_b: AudioStreamPlayer
@@ -207,6 +212,14 @@ func _ready() -> void:
 	gnode.show_behind_parent = true
 	gnode.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(gnode)
+	if demo:
+		selftest = true
+		ext = true
+		auto = true
+		cam = Camera2D.new()
+		add_child(cam)
+		cam.make_current()
+		return
 	LA.cv = self
 	get_window().content_scale_size = Vector2i(1280, 720)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -5358,9 +5371,8 @@ func _rob_skins(pr: Rect2, ch: String, t: float) -> void:
 	box(vr, Color(tc.darkened(0.9), 0.9), Color(tc, 0.5), 1.5, 12.0)
 	var c = vr.position + Vector2(vr.size.x / 2.0, vr.size.y * 0.42)
 	if rob_live:
-		_rob_demo(Rect2(vr.position + Vector2(6, 6), vr.size - Vector2(12, 136)), ch, sk, rob_skin, t)
+		_demo_show(Rect2(vr.position + Vector2(6, 6), vr.size - Vector2(12, 136)), ch, rob_skin)
 	else:
-		rdemo = {}
 		var fa: float = -PI / 2.0
 		draw_circle(c, 120, Color(tc, 0.07))
 		if not sk.is_empty():
@@ -7520,6 +7532,10 @@ func _sfx(n: String, db: float = 0.0, gap: float = 0.0) -> void:
 			return
 
 func _process(_dt: float) -> void:
+	if demo:
+		queue_redraw()
+		return
+	_demo_tick(_dt)
 	_music_tick(_dt)
 	if acc != null:
 		acc.tick(_dt)
@@ -7540,6 +7556,7 @@ func _process(_dt: float) -> void:
 var draw_us = 0
 func _draw() -> void:
 	var t0 = Time.get_ticks_usec()
+	LA.cv = self
 	_draw_all()
 	draw_us = Time.get_ticks_usec() - t0
 
@@ -7554,6 +7571,8 @@ func _draw_all() -> void:
 	bx = Transform2D.IDENTITY
 	draw_set_transform_matrix(bx)
 	_world(vs)
+	if demo:
+		return
 	bx = get_canvas_transform().affine_inverse()
 	draw_set_transform_matrix(bx)
 	if gfx > 0:
@@ -12988,223 +13007,64 @@ func _intro_title(vs: Vector2, t: float, tm: float) -> void:
 	txc("Soroma Games" + ("  ·  버전 " + app_ver if app_ver != "" else ""), vs.x / 2.0, vs.y - 20, 12, Color(1, 1, 1, 0.35 * fade))
 
 
-# ═════════ 스킨 미리보기: 작은 전투장 (이동 · 로봇별 공격 · 처치) ═════════
-const RD_ATK := {"guard": ["melee", 0.55, 80.0], "shadow": ["dual", 0.32, 74.0], "snipe": ["shot", 0.4, 300.0], "runner": ["missile", 0.75, 300.0],
-	"miner": ["shard", 0.85, 200.0], "medic": ["pulse", 0.95, 120.0], "pyro": ["flame", 0.07, 140.0], "eng": ["wrench", 0.6, 280.0], "grav": ["orb", 0.85, 300.0]}
+# ═════════ 스킨 미리보기: 진짜 게임을 작게 돌려서 보여 줘요 (자동 조종 · 무적 · 저장 안 함) ═════════
+func _demo_show(ar: Rect2, ch: String, skid: String) -> void:
+	var key: String = ch + "|" + skid + "|" + str(evo_prev)
+	var px: Vector2i = Vector2i(int(ar.size.x * 1.25), int(ar.size.y * 1.25))
+	if demo_m == null or demo_key != key or demo_sv.size != px:
+		_demo_make(ch, skid, px)
+		demo_key = key
+	demo_seen = Engine.get_process_frames()
+	draw_texture_rect(demo_sv.get_texture(), ar, false)
+	box(ar, Color(0, 0, 0, 0), Color(1, 1, 1, 0.08), 1.0, 10.0)
 
-func _rob_demo(ar: Rect2, ch: String, sk: Dictionary, skid: String, t: float) -> void:
-	var now: float = Time.get_ticks_msec() * 0.001
-	var key: String = ch + "|" + skid
-	if rdemo.get("key", "") != key:
-		rdemo = {"key": key, "T": 0.0, "last": now, "en": [], "pr": [], "fx": [], "cd": 0.5, "sp": 0.2, "side": 1, "kills": 0, "fa": -PI / 2.0, "pp": Vector2.ZERO}
-	var dt: float = clampf(now - float(rdemo.last), 0.0, 0.05)
-	rdemo.last = now
-	rdemo.T = float(rdemo.T) + dt
-	var T: float = rdemo.T
-	var th: Dictionary = TH()
-	_ground_area(th, ar, t, 56.0, ar.position)
-	var ac: Vector2 = ar.get_center()
-	var R: float = minf(ar.size.x, ar.size.y) * 0.5
-	var col: Color = Color(D.CHARS[ch].col)
-	var c0: Color = Color(sk.pc[0]) if sk.has("pc") else col.lightened(0.3)
-	var c1: Color = Color(sk.pc[1]) if sk.has("pc") else Color.WHITE
-	var A: Array = RD_ATK.get(ch, ["shot", 0.5, 280.0])
-	var S: float = 2.8
-	# 로봇: 천천히 8자로 돌아다님
-	var pp: Vector2 = ac + Vector2(sin(T * 0.45) * R * 0.42, sin(T * 0.9) * R * 0.22)
-	var mv: Vector2 = pp - (rdemo.pp as Vector2)
-	rdemo.pp = pp
-	var en: Array = rdemo.en
-	# 적 생성
-	rdemo.sp = float(rdemo.sp) - dt
-	if float(rdemo.sp) <= 0.0 and en.size() < 4:
-		rdemo.sp = 0.9
-		var a0: float = randf() * TAU
-		var tp: String = ["grunt", "runner", "grunt", "tank"][randi() % 4]
-		var ep: Vector2 = ac + Vector2(cos(a0) * ar.size.x * 0.46, sin(a0) * ar.size.y * 0.46)
-		en.append({"p": ep, "t": tp, "hp": 4.0 if tp == "tank" else 2.0, "r": {"grunt": 13.0, "runner": 10.0, "tank": 18.0}[tp] * 1.4, "fl": 0.0, "id": randi() % 100, "sl": 0.0})
-	# 가장 가까운 적
-	var tg = null
-	var bd: float = 1e9
-	for e in en:
-		var d: float = (e.p as Vector2).distance_to(pp)
-		if d < bd:
-			bd = d
-			tg = e
-	var fa: float = float(rdemo.fa)
-	var want: float = ((tg.p as Vector2) - pp).angle() if tg != null else (mv.angle() if mv.length() > 0.01 else fa)
-	fa = lerp_angle(fa, want, clampf(dt * 10.0, 0.0, 1.0))
-	rdemo.fa = fa
-	# 공격
-	rdemo.cd = float(rdemo.cd) - dt
-	if tg != null and float(rdemo.cd) <= 0.0 and bd < float(A[2]) + float(tg.r):
-		rdemo.cd = float(A[1])
-		_rd_attack(str(A[0]), pp, fa, tg, en, c0, c1)
-		if str(A[0]) != "flame":
-			lg_atk_ms = Time.get_ticks_msec()
-			if LG_SFX.has(skid) and str(D.LEG_SKIN.get(skid, {}).get("only", "")) == ch:
-				_sfx(LG_SFX[skid], -16.0, 0.1)
-	# 적 이동 · 그리기
-	for e in en.duplicate():
-		e.fl = maxf(0.0, float(e.fl) - dt)
-		e.sl = maxf(0.0, float(e.sl) - dt)
-		var dv: Vector2 = pp - (e.p as Vector2)
-		var spd: float = {"grunt": 70.0, "runner": 100.0, "tank": 48.0}[e.t] * (0.4 if float(e.sl) > 0.0 else 1.0)
-		if dv.length() > 46.0 + float(e.r):
-			e.p = (e.p as Vector2) + dv.normalized() * spd * dt
-		if float(e.hp) <= 0.0:
-			en.erase(e)
-			rdemo.kills = int(rdemo.kills) + 1
-			(rdemo.fx as Array).append({"k": "die", "p": e.p, "t": 0.0, "c": _enemy_col(th, e.t, Color("#c24b68"))})
-			if int(rdemo.kills) % 3 == 0:
-				_sfx("coin", -18.0)
-			continue
-		var ec: Color = _enemy_col(th, e.t, {"grunt": Color("#c24b68"), "runner": Color("#e0703a"), "tank": Color("#8a3a5a")}[e.t])
-		enemy_art(e.p, e.t, float(e.r), ec.lerp(Color.WHITE, 0.7 if float(e.fl) > 0.0 else 0.0), dv.angle(), th, t, int(e.id))
-		if float(e.sl) > 0.0:
-			draw_arc(e.p, float(e.r) + 4.0, 0, TAU, 16, Color("#b48cff", 0.6), 2.0, true)
-	# 탄환
-	var pr: Array = rdemo.pr
-	for b in pr.duplicate():
-		b.life = float(b.life) - dt
-		if str(b.k) == "missile" and b.get("tg") != null and en.has(b.tg):
-			var want_v: Vector2 = ((b.tg.p as Vector2) - (b.p as Vector2)).normalized() * 340.0
-			b.v = (b.v as Vector2).lerp(want_v, clampf(dt * 5.0, 0.0, 1.0))
-		b.p = (b.p as Vector2) + (b.v as Vector2) * dt
-		var hit := false
-		for e in en:
-			if (e.p as Vector2).distance_to(b.p) < float(e.r) + 6.0 and not ((b.get("hits", []) as Array).has(e)):
-				e.hp = float(e.hp) - float(b.get("dmg", 1.0))
-				e.fl = 0.1
-				if str(b.k) == "orb":
-					e.sl = 1.2
-					(b.hits as Array).append(e)
-				else:
-					hit = true
-				(rdemo.fx as Array).append({"k": "spark", "p": b.p, "t": 0.0, "c": c0})
-				break
-		if hit or float(b.life) <= 0.0 or not ar.grow(-4.0).has_point(b.p):
-			pr.erase(b)
-			continue
-		var dir: Vector2 = (b.v as Vector2).normalized()
-		match str(b.k):
-			"wrench":
-				draw_set_transform_matrix(bx * Transform2D(T * 14.0, Vector2(1.6, 1.6), 0.0, b.p))
-				draw_rect(Rect2(-7, -1.5, 14, 3), Color("#c8ccd6"))
-				draw_circle(Vector2(-7, 0), 3.0, Color("#c8ccd6"))
-				draw_circle(Vector2(7, 0), 3.0, Color("#c8ccd6"))
-				draw_set_transform_matrix(bx)
-				if not sk.is_empty():
-					draw_circle(b.p, 9.0, Color(c0, 0.25))
-			"orb":
-				draw_circle(b.p, 14.0, Color("#7a4ad0", 0.3))
-				draw_circle(b.p, 8.0, c0 if not sk.is_empty() else Color("#b48cff"))
-				draw_arc(b.p, 11.0 + 2.0 * sin(T * 10.0), 0, TAU, 16, Color(c1, 0.6), 1.5, true)
-			"shard":
-				draw_colored_polygon(PackedVector2Array([b.p + dir * 7.0, b.p + dir.orthogonal() * 3.5, b.p - dir * 5.0, b.p - dir.orthogonal() * 3.5]), c0)
-			_:
-				draw_set_transform_matrix(bx * Transform2D(0.0, Vector2(1.5, 1.5), 0.0, b.p))
-				draw_pr(Vector2.ZERO, dir, sk, col.lightened(0.3), false, true, T)
-				draw_set_transform_matrix(bx)
-	# 로봇
-	if not sk.is_empty():
-		skin_decor(pp, fa, S, sk, skid, t, false)
-	bot_art(pp, ch, fa, S, col, 1, sk)
-	if not sk.is_empty():
-		skin_decor(pp, fa, S, sk, skid, t, true)
-	# 효과
-	var fx: Array = rdemo.fx
-	for f in fx.duplicate():
-		f.t = float(f.t) + dt
-		var q: float
-		match str(f.k):
-			"slash":
-				q = float(f.t) / 0.2
-				if q >= 1.0:
-					fx.erase(f)
-					continue
-				var a0: float = float(f.a) - 1.1 * float(f.sd)
-				var a1: float = a0 + 2.2 * float(f.sd) * minf(1.0, q * 1.6)
-				var pts := PackedVector2Array()
-				for k in 13:
-					pts.append((f.p as Vector2) + Vector2.from_angle(lerpf(a0, a1, k / 12.0)) * float(f.r))
-				draw_polyline(pts, Color(f.c, 1.0 - q), 7.0 * (1.0 - q * 0.5), true)
-				draw_polyline(pts, Color(1, 1, 1, 0.8 * (1.0 - q)), 2.0, true)
-			"pulse":
-				q = float(f.t) / 0.45
-				if q >= 1.0:
-					fx.erase(f)
-					continue
-				draw_circle(f.p, float(f.r) * q, Color(f.c, 0.18 * (1.0 - q)))
-				draw_arc(f.p, float(f.r) * q, 0, TAU, 32, Color(f.c, 0.9 * (1.0 - q)), 4.0, true)
-			"flame":
-				q = float(f.t) / 0.4
-				if q >= 1.0:
-					fx.erase(f)
-					continue
-				var fp: Vector2 = (f.p as Vector2) + Vector2.from_angle(float(f.a)) * 150.0 * q
-				draw_circle(fp, 5.0 + 12.0 * q, Color(Color(f.c).lerp(Color("#ff3a1a"), q), 0.7 * (1.0 - q)))
-			"spark":
-				q = float(f.t) / 0.2
-				if q >= 1.0:
-					fx.erase(f)
-					continue
-				draw_circle(f.p, 4.0 + 10.0 * q, Color(f.c, 0.7 * (1.0 - q)))
-			"die":
-				q = float(f.t) / 0.5
-				if q >= 1.0:
-					fx.erase(f)
-					continue
-				draw_circle(f.p, 8.0 + 30.0 * q, Color(1, 1, 1, 0.35 * (1.0 - q)))
-				for k in 8:
-					var d0: Vector2 = Vector2.from_angle(k * TAU / 8.0 + float(f.p.x))
-					draw_circle((f.p as Vector2) + d0 * 36.0 * q, 4.0 * (1.0 - q), Color(f.c, 1.0 - q))
-				draw_arc(f.p, 14.0 + 26.0 * q, 0, TAU, 20, Color(c0, 0.8 * (1.0 - q)), 2.0, true)
-	# 처치 수
-	tx("처치 " + str(rdemo.kills), ar.position + Vector2(12, 24), 14, Color(1, 1, 1, 0.7))
+func _demo_make(ch: String, skid: String, px: Vector2i) -> void:
+	_demo_free()
+	demo_sv = SubViewport.new()
+	demo_sv.size = px
+	demo_sv.disable_3d = true
+	demo_sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(demo_sv)
+	var m = load("res://scenes/main.tscn").instantiate()
+	m.demo = true
+	m.REC = REC.duplicate(true)
+	demo_sv.add_child(m)
+	m.theme_id = theme_id
+	m.LS = LS.duplicate(true)
+	m.mode_min = 20
+	m.gfx = gfx
+	m.start(ch)
+	m.skin_id = "" if skid == "base" else skid
+	m.T = 40.0
+	if str(_skin_of(skid).get("g", "")) == "leg" and not evo_prev:
+		m.P.evo = true
+	m.cam_base = float(px.x) / 460.0
+	m.cam.zoom = Vector2(m.cam_base, m.cam_base)
+	demo_m = m
 
-func _rd_attack(k: String, pp: Vector2, fa: float, tg, en: Array, c0: Color, c1: Color) -> void:
-	var dir: Vector2 = Vector2.from_angle(fa)
-	var fx: Array = rdemo.fx
-	var pr: Array = rdemo.pr
-	match k:
-		"melee", "dual":
-			var sd: int = int(rdemo.side)
-			rdemo.side = -sd
-			var rr: float = 80.0 if k == "melee" else 72.0
-			fx.append({"k": "slash", "p": pp, "a": fa, "t": 0.0, "r": rr, "sd": sd, "c": c0})
-			for e in en:
-				var dv: Vector2 = (e.p as Vector2) - pp
-				if dv.length() < rr + float(e.r) and absf(angle_difference(dv.angle(), fa)) < 1.3:
-					e.hp = float(e.hp) - (1.5 if k == "melee" else 1.0)
-					e.fl = 0.1
-		"pulse":
-			fx.append({"k": "pulse", "p": pp, "t": 0.0, "r": 130.0, "c": c0})
-			for e in en:
-				if (e.p as Vector2).distance_to(pp) < 130.0 + float(e.r):
-					e.hp = float(e.hp) - 1.5
-					e.fl = 0.1
-		"flame":
-			for m in 2:
-				fx.append({"k": "flame", "p": pp + dir * 22.0, "a": fa + randf_range(-0.3, 0.3), "t": 0.0, "c": c0 if c0 != Color.WHITE else Color("#ffcf4a")})
-			if randf() < 0.5:
-				lg_atk_ms = Time.get_ticks_msec()
-			for e in en:
-				var dv: Vector2 = (e.p as Vector2) - pp
-				if dv.length() < 160.0 + float(e.r) and absf(angle_difference(dv.angle(), fa)) < 0.6:
-					e.hp = float(e.hp) - 0.25
-					e.fl = 0.06
-		"shot":
-			pr.append({"k": "shot", "p": pp + dir * 26.0, "v": dir * 620.0, "life": 1.0})
-		"missile":
-			for m in 2:
-				var d2: Vector2 = Vector2.from_angle(fa + (0.9 if m == 0 else -0.9))
-				pr.append({"k": "missile", "p": pp + d2 * 18.0, "v": d2 * 260.0, "life": 1.6, "tg": tg})
-		"shard":
-			for m in 5:
-				var d3: Vector2 = Vector2.from_angle(fa + (m - 2) * 0.28)
-				pr.append({"k": "shard", "p": pp + d3 * 20.0, "v": d3 * 420.0, "life": 0.6})
-		"wrench":
-			pr.append({"k": "wrench", "p": pp + dir * 22.0, "v": dir * 380.0, "life": 1.2, "dmg": 1.5})
-		"orb":
-			pr.append({"k": "orb", "p": pp + dir * 24.0, "v": dir * 240.0, "life": 1.8, "hits": []})
+func _demo_free() -> void:
+	if demo_sv != null:
+		demo_sv.queue_free()
+	demo_sv = null
+	demo_m = null
+	demo_key = ""
+
+func _demo_tick(dt: float) -> void:
+	if demo_m == null:
+		return
+	if Engine.get_process_frames() - demo_seen > 2:
+		_demo_free()
+		return
+	var m = demo_m
+	m.cards = []
+	m.pend = 0
+	m.paused = false
+	m.shop_open = false
+	if m.T > 160.0:
+		m.T = 40.0
+	# 적이 계속 다가오게: 화면 가장자리 근처에 몇 마리씩 채워요
+	if m.E.size() < 12:
+		var tp: String = "runner" if m.rng.randf() < 0.3 else "grunt"
+		m.E.append(m._mk_enemy(tp, m.P.p + Vector2.from_angle(m.rng.randf() * TAU) * 300.0))
+	m.step(minf(dt, 1.0 / 30.0))
+	m.P.hp = m.P.mh
