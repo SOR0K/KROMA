@@ -134,6 +134,8 @@ var sbox_multi: Array = []
 var sbox_set = false
 var tbox_res = {}
 var tbox_t = -99.0
+var tbox_list: Array = []
+var tbox_snd := 0
 var rob_sel = ""
 var rob_sub = "mast"     # 로봇 탭: 숙련 · 스킨
 var rob_skin = ""        # 로봇 탭에서 고른 스킨
@@ -4605,9 +4607,9 @@ func _press(id: String) -> void:
 			_box_multi()
 	elif id == "box_all":
 		box_all = not box_all
-	elif id == "tbox_open":
-		if Time.get_ticks_msec() * 0.001 - tbox_t > 1.6:
-			_tbox_open()
+	elif id == "tbox_open" or id == "tbox_open10":
+		if Time.get_ticks_msec() * 0.001 - tbox_t > _tbox_dur():
+			_tbox_open(10 if id == "tbox_open10" else 1)
 	elif id == "daily_go":
 		_daily_start()
 	elif id == "tut_skip":
@@ -5796,17 +5798,19 @@ func _skin_how(id: String) -> String:
 		"kro": return "오늘의 상점 · 크로 뽑기에서 획득"
 		"star": return "오늘의 상점 · 걸작 뽑기에서 획득"
 		"lim":
-			var z: Array = D.LIM_SEASON.get(id, [0, 0, 0, 0, ""])
-			return str(z[4]) + " 한정 · 매년 " + str(z[0]) + "/" + str(z[1]) + " ~ " + str(z[2]) + "/" + str(z[3]) + " 판매"
+			# 판매 중일 때만 알려 줘요 (기간은 바뀔 수 있어서 날짜는 안 적어요)
+			if _lim_open(id):
+				return str(D.LIM_SEASON.get(id, [0, 0, 0, 0, ""])[4]) + " 한정 · 지금 판매 중"
+			return "한정 스킨"
 		"leg": return D.CHARS[sk.only].n + " 숙련 " + str(sk.get("mlv", 8)) + "단계에서 획득"
-		"ev": return "크리스마스 이벤트 보상 · 매년 12/20 ~ 1/3 · 도전 탭"
+		"ev": return "크리스마스 이벤트 보상 · 도전 탭" if _ev_active("xmas") else "이벤트 스킨"
 	return ""
 
 func _skin_short(id: String) -> String:
 	var sk: Dictionary = _skin_of(id)
 	match str(sk.get("g", "")):
 		"kro", "star": return "뽑기 · 상점"
-		"lim": return str(D.LIM_SEASON.get(id, [0, 0, 0, 0, ""])[0]) + "월 판매"
+		"lim": return "판매 중" if _lim_open(id) else "한정"
 		"leg": return "숙련 " + str(sk.get("mlv", 8))
 		"ev": return "이벤트"
 	return ""
@@ -6266,31 +6270,109 @@ func _gbox_anim_draw(r: Rect2, bc: Vector2, at: float, tc: Color, t: float) -> v
 				_price_tag(Vector2(tr.get_center().x, tr.get_center().y), "+" + str(lst[i][1]), Color("#bff7ff", fade), 16)
 
 # 테마 상자: 안 가진 테마만
+func _tbox_dur() -> float:
+	var n: int = tbox_list.size()
+	return 1.6 if n <= 1 else 1.4 + n * 0.2 + 0.3
+
 func _lobby_tbox(vs: Vector2, t: float) -> void:
 	_store_tabs(vs)
 	var c = Vector2(vs.x / 2.0, 290)
-	var bt = Time.get_ticks_msec() * 0.001 - tbox_t
-	var opening: bool = bt < 1.6
-	var sh: Vector2 = Vector2(sin(bt * 60.0), cos(bt * 47.0)) * (6.0 * (1.0 - bt / 1.2)) if bt < 1.2 else Vector2.ZERO
+	var bt: float = Time.get_ticks_msec() * 0.001 - tbox_t
+	var n: int = tbox_list.size()
+	var dur: float = _tbox_dur()
+	var opening: bool = bt < dur
+	var purple := Color("#c08cff")
+	var started: bool = n > 0 and bt < 1e5
+	# 뒤 배경 빛
 	for k in 4:
 		draw_circle(c, 120.0 - k * 22.0, Color(0.75, 0.55, 1.0, 0.03 + 0.02 * sin(t * 2.0 + k)))
-	if tbox_res.is_empty() or bt < 1.2:
-		_box_art(c + sh, 1.0, Color("#6a4a9a"), Color("#3a2a5a"), Color("#c08cff"))
-		txc("테마 뽑기", c.x, c.y + 120, 26, Color.WHITE, FT())
-	if opening and bt >= 1.0:
-		var q = clampf((bt - 1.0) / 0.6, 0.0, 1.0)
-		draw_circle(c, 40.0 + q * 300.0, Color(1, 1, 1, 0.5 * (1.0 - q)))
-	if not tbox_res.is_empty() and bt >= 1.2:
-		_open_card(c, tbox_res, t, [])
+	var IN: float = 1.0
+	if not started or (opening and bt < IN):
+		# 대기 · 흔들림 (점점 세게)
+		var w: float = clampf(bt / IN, 0.0, 1.0) if started else 0.0
+		var sh: Vector2 = Vector2(sin(bt * 60.0), cos(bt * 47.0)) * (1.0 + 7.0 * w) * w
+		if started:
+			draw_circle(c, 70.0 + 50.0 * w, Color(purple, 0.12 + 0.2 * w))
+			for k in 10:
+				var a: float = k * TAU / 10.0 + bt * 2.0
+				var rr: float = 170.0 * (1.0 - w) + 30.0
+				draw_circle(c + Vector2.from_angle(a) * rr, 3.0, Color("#f0e0ff", w))
+		_box_art(c + sh, 1.0, Color("#6a4a9a"), Color("#3a2a5a"), purple)
+		if not started:
+			txc("테마 뽑기", c.x, c.y + 120, 26, Color.WHITE, FT())
+	elif bt < IN + 0.7 or n == 1:
+		# 뚜껑이 튀어 오르고 빛이 쏟아져요
+		var q: float = clampf((bt - IN) / 0.7, 0.0, 1.0)
+		if int(tbox_snd) == 0:
+			tbox_snd = 1
+			_sfx("awaken", -4.0)
+		for k in 14:
+			var a2: float = k * TAU / 14.0 + t * 0.4
+			var L: float = 300.0 * minf(1.0, q * 2.0)
+			draw_colored_polygon(PackedVector2Array([c, c + Vector2.from_angle(a2 - 0.06) * L, c + Vector2.from_angle(a2 + 0.06) * L]), Color(purple, 0.12))
+		draw_circle(c, 40.0 + 320.0 * q, Color(1, 1, 1, 0.45 * (1.0 - q) * (1.0 if n == 1 else maxf(0.0, 1.0 - q * 2.5))))
+		if n > 1 or bt < IN + 0.5:
+			var fade: float = 1.0 - clampf((bt - IN - 0.2) / 0.3, 0.0, 1.0) if n == 1 else 1.0 - q
+			_box_art(c + Vector2(0, 20), 0.95, Color(0, 0, 0, 0), Color("#3a2a5a", fade), Color(purple, fade))
+			var lp: Vector2 = c + Vector2(40.0 * q, -50.0 - 260.0 * q + 240.0 * q * q)
+			draw_set_transform_matrix(bx * Transform2D(q * 3.0, lp))
+			draw_colored_polygon(PackedVector2Array([Vector2(-90, -15), Vector2(90, -15), Vector2(80, 15), Vector2(-80, 15)]), Color("#6a4a9a", fade))
+			draw_set_transform_matrix(bx)
+		if n == 1 and bt >= IN + 0.2:
+			var e: float = 1.0 - pow(1.0 - clampf((bt - IN - 0.2) / 0.4, 0.0, 1.0), 3.0)
+			for k in 18:
+				var a3: float = k * 2.4
+				var pp: Vector2 = c + Vector2.from_angle(a3) * (40.0 + 200.0 * e) + Vector2(0, 80.0 * e * e)
+				draw_circle(pp, 3.5 * (1.0 - e * 0.6), Color(["#f0e0ff", "#c08cff", "#ffd76a"][k % 3]))
+			_open_card(c + Vector2(0, -24.0 + 60.0 * (1.0 - e)), tbox_list[0], t, [])
+	if n > 1 and bt >= IN + 0.35:
+		_tbox_grid(c, bt - IN - 0.4, t)
 	var left: int = D.THEMES.keys().filter(func(k): return not owns_theme(k)).size()
-	var b = Rect2(c.x - 150, 470, 300, 64)
-	var can: bool = cry() >= D.TBOX_PRICE and not opening and left > 0
-	btns.append([b, "tbox_open"])
-	box(b, Color("#c08cff", 0.9) if can else Color(1, 1, 1, 0.06), Color("#f0e0ff") if can else Color(0, 0, 0, 0), 2.0, 12.0)
-	txc("1회 열기", b.get_center().x, b.position.y + 24, 15, Color("#1a0a2a") if can else Color(1, 1, 1, 0.4), F())
-	_cry_icon(b.position + Vector2(122, 44), 8.0)
-	txc(str(D.TBOX_PRICE), b.get_center().x + 10, b.position.y + 50, 18, Color("#1a0a2a") if can else Color(1, 1, 1, 0.4), F())
-	txc(("미보유 테마 중 무작위 1개 · 남은 테마 " + str(left) + "개") if left > 0 else "모든 테마 보유", c.x, 562, 13, Color(1, 1, 1, 0.55), FM())
+	var n10: int = mini(10, left)
+	var b1 = Rect2(c.x - 310, 470, 300, 64)
+	var b10 = Rect2(c.x + 10, 470, 300, 64)
+	for i in 2:
+		var b: Rect2 = [b1, b10][i]
+		var cnt: int = 1 if i == 0 else n10
+		var can: bool = cry() >= D.TBOX_PRICE * cnt and not opening and left > 0 and (i == 0 or n10 > 1)
+		btns.append([b, "tbox_open" if i == 0 else "tbox_open10"])
+		box(b, Color(purple, 0.9) if can else Color(1, 1, 1, 0.06), Color("#f0e0ff") if can else Color(0, 0, 0, 0), 2.0, 12.0)
+		txc(str(cnt) + "회 열기", b.get_center().x, b.position.y + 24, 15, Color("#1a0a2a") if can else Color(1, 1, 1, 0.4), F())
+		_price_tag(Vector2(b.get_center().x, b.position.y + 50), str(D.TBOX_PRICE * cnt), Color("#1a0a2a") if can else Color(1, 1, 1, 0.4), 18)
+	txc(("미보유 테마 중 무작위 · 겹치지 않아요 · 남은 테마 " + str(left) + "개") if left > 0 else "모든 테마 보유", c.x, 562, 13, Color(1, 1, 1, 0.55), FM())
+
+# 10회: 카드가 하나씩 뒤집혀요
+func _tbox_grid(c: Vector2, gt: float, t: float) -> void:
+	var n: int = tbox_list.size()
+	var cols: int = mini(5, n)
+	var cw: float = 170.0
+	var ch: float = 118.0
+	var rows: int = int(ceil(float(n) / cols))
+	var x0: float = c.x - (cols * cw + (cols - 1) * 10.0) / 2.0
+	var y0: float = c.y - (rows * ch + (rows - 1) * 10.0) / 2.0 - 10.0
+	for i in n:
+		var r = Rect2(x0 + (i % cols) * (cw + 10.0), y0 + int(i / cols) * (ch + 10.0), cw, ch)
+		var st: float = i * 0.2
+		if gt < st:
+			box(r, Color("#3a2a5a", 0.9), Color("#c08cff", 0.35), 1.5, 10.0)
+			txc("?", r.get_center().x, r.get_center().y + 10, 28, Color("#c08cff", 0.6), FT())
+			continue
+		if int(tbox_snd) <= i + 1:
+			tbox_snd = i + 2
+			_sfx("coin", -10.0)
+		var q: float = clampf((gt - st) / 0.18, 0.0, 1.0)
+		var sx: float = absf(cos((1.0 - q) * PI / 2.0))
+		var rr = Rect2(r.get_center().x - r.size.x * sx / 2.0, r.position.y, r.size.x * sx, r.size.y)
+		var R: Dictionary = tbox_list[i]
+		var tc: Color = Color(R.c)
+		if q < 1.0:
+			box(rr, Color(tc, 0.5), Color.WHITE, 2.0, 10.0)
+			continue
+		var b: float = clampf((gt - st) / 0.5, 0.0, 1.0)
+		draw_circle(r.get_center(), 30.0 + 70.0 * b, Color(tc, 0.3 * (1.0 - b)))
+		box(r, Color(0.05, 0.05, 0.1, 0.95), Color(tc), 2.0, 10.0)
+		_theme_scene(Rect2(r.position + Vector2(8, 8), Vector2(r.size.x - 16, r.size.y - 40)), _th_of(str(R.id)), t, 0.35, 1)
+		txc(str(R.n), r.get_center().x, r.end.y - 10, 15, Color.WHITE, FT())
 
 # 여러 개 결과: 작은 카드 격자
 func _multi_cards(area0: Rect2, t: float) -> void:
@@ -6412,21 +6494,27 @@ func _box5_open() -> void:
 	_sfx("awaken", -2.0)
 
 # 테마 상자: 안 가진 테마만
-func _tbox_open() -> void:
+func _tbox_open(times: int = 1) -> void:
 	var L: Array = D.THEMES.keys().filter(func(k): return not owns_theme(k))
-	if L.is_empty() or not spend_cry(D.TBOX_PRICE):
+	var n: int = mini(times, L.size())
+	if n <= 0 or not spend_cry(D.TBOX_PRICE * n):
 		return
 	var st = REC.get("st", {})
 	if not (st is Dictionary):
 		st = {}
-	st.boxes = int(st.get("boxes", 0)) + 1
+	st.boxes = int(st.get("boxes", 0)) + n
 	REC.st = st
-	var id: String = L[randi() % L.size()]
-	REC.own_theme.append(id)
-	tbox_res = {"k": "theme", "id": id, "n": D.THEMES[id].n, "tier": "테마 상자", "c": D.THEMES[id].a, "sub": "새 테마! 상점 · 테마에서 골라봐"}
+	L.shuffle()
+	tbox_list = []
+	for k in n:
+		var id: String = L[k]
+		REC.own_theme.append(id)
+		tbox_list.append({"k": "theme", "id": id, "n": D.THEMES[id].n, "tier": "테마 상자", "c": D.THEMES[id].a, "sub": "새 테마! 보관함에서 골라봐"})
+	tbox_res = tbox_list[0]
 	tbox_t = Time.get_ticks_msec() * 0.001
+	tbox_snd = 0
 	_save_rec()
-	_sfx("awaken", -4.0)
+	_sfx("lg_whoosh", -8.0)
 
 func _lock_icon(c: Vector2) -> void:
 	draw_arc(c + Vector2(0, -4), 5, PI, TAU, 10, Color(1, 1, 1, 0.8), 2.0)
@@ -8903,6 +8991,12 @@ func _hud(vs: Vector2) -> void:
 			if CU.has(a[0]):
 				cl.append(a[1])
 		txc("저주  " + " · ".join(cl), vs.x / 2.0, 94, 12, Color(1.0, 0.55, 0.5, 0.85), F())
+	if daily and ovl == 0 and not fin_on and float(msg_t) <= 0.0 and not E.any(func(q): return q.t == "boss" and q.hp > 0):
+		var dsp0 = daily_spec()
+		var dl: String = "일일 도전  ·  저주 " + _curse_name(str(dsp0.cu)) + "  ·  목표 " + mode_name(mode_min) + " 버티기"
+		var dw: float = FM().get_string_size(dl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0
+		box(Rect2(vs.x / 2.0 - dw / 2.0, 82, dw, 24), Color(0.2, 0.05, 0.05, 0.6), Color(1.0, 0.5, 0.45, 0.4), 1.0, 12.0)
+		txc(dl, vs.x / 2.0, 99, 13, Color(1.0, 0.7, 0.62), FM())
 	if fin_on:
 		var fe = null
 		for q in E:
@@ -9366,6 +9460,14 @@ func _pause_ui(vs: Vector2) -> void:
 		_dmg_detail(vs)
 		return
 	txc("일시정지", vs.x / 2.0, 90, 42, Color.WHITE, FT())
+	if daily:
+		var dsp0 = daily_spec()
+		var dl: String = "일일 도전  ·  " + D.CHARS[str(dsp0.ch)].n + " · 테마 " + _th_of(str(dsp0.th)).n + "  ·  저주 " + _curse_name(str(dsp0.cu))
+		var dl2: String = "목표: " + mode_name(mode_min) + " 모드에서 생존 이상  →  크로마 결정 +300 · 숙련 +20%"
+		var dw: float = maxf(FM().get_string_size(dl, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, FM().get_string_size(dl2, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x) + 40.0
+		box(Rect2(vs.x / 2.0 - dw / 2.0, 6, dw, 42), Color(0.2, 0.05, 0.05, 0.7), Color(1.0, 0.5, 0.45, 0.5), 1.5, 10.0)
+		txc(dl, vs.x / 2.0, 23, 13, Color(1.0, 0.72, 0.64), FM())
+		txc(dl2, vs.x / 2.0, 41, 13, Color("#ffd76a"), FM())
 	txc("획득한 증강 " + str(taken.size()) + "개", vs.x / 2.0, 126, 17, Color(1, 1, 1, 0.7), FM())
 	var rh: float = 30.0
 	var rows_max: int = maxi(4, int((vs.y - 120.0 - 150.0) / rh))
