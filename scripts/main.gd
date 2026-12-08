@@ -4599,10 +4599,10 @@ func _press(id: String) -> void:
 			_sfx("coin", -2.0)
 			_save_rec()
 	elif id.begins_with("gbox1_"):
-		if Time.get_ticks_msec() * 0.001 - sbox_t > 1.0:
+		if not _gbox_busy():
 			_gbox_open(id.substr(6), 1)
 	elif id.begins_with("gbox10_"):
-		if Time.get_ticks_msec() * 0.001 - sbox_t > 1.0:
+		if not _gbox_busy():
 			_gbox_open(id.substr(7), 10)
 	elif id.begins_with("buyth_"):
 		var tid = id.substr(6)
@@ -5843,6 +5843,21 @@ func _price_tag(c: Vector2, txt: String, col: Color, sz: int = 17) -> void:
 
 # ═════════ 스킨 뽑기 (걸작 · 크로) ═════════
 var gbox_msg = []   # [상자, 문구, 시각]
+# 뽑기 연출: {"tier", "t0", "list": [[당첨?, 결정], ...], "snd": 소리 낸 칸 수}
+var gbox_anim = {}
+
+func _gbox_now() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+func _gbox_dur() -> float:
+	if gbox_anim.is_empty():
+		return 0.0
+	var n: int = (gbox_anim.list as Array).size()
+	var won: bool = bool(gbox_anim.list[n - 1][0])
+	return (0.95 + n * 0.16 + (0.6 if won else 0.4)) if n > 1 else (1.9 if won else 1.7)
+
+func _gbox_busy() -> bool:
+	return not gbox_anim.is_empty() and _gbox_now() - float(gbox_anim.t0) < _gbox_dur()
 
 func _gbox_state(tier: String) -> Dictionary:
 	if not (REC.get("gbox") is Dictionary):
@@ -5875,6 +5890,8 @@ func _gbox_open(tier: String, times: int) -> void:
 	var got_cry := 0
 	var won := false
 	var n_open := 0
+	var lst: Array = []
+	var prev: Dictionary = (_gbox_state(tier) as Dictionary).duplicate()
 	for i in times:
 		var g: Dictionary = _gbox_state(tier)
 		if str(g.id) == "" or not spend_cry(int(cfg.p)):
@@ -5894,10 +5911,12 @@ func _gbox_open(tier: String, times: int) -> void:
 			g.p = randi_range(1, D.GBOX_PMAX)
 			g.left = 10
 			won = true
+			lst.append([true, 0])
 		else:
 			var c: int = randi_range(int(cfg.lo), int(cfg.hi))
 			add_cry(c)
 			got_cry += c
+			lst.append([false, c])
 		if int(g.left) <= 0:
 			g.p = randi_range(1, D.GBOX_PMAX)
 			g.left = 10
@@ -5909,11 +5928,10 @@ func _gbox_open(tier: String, times: int) -> void:
 	_gbox_state(tier)
 	if not won:
 		sbox_res = {}
-		gbox_msg = [tier, ("미당첨 · " if n_open == 1 else str(n_open) + "회 미당첨 · ") + "결정 " + str(got_cry) + " 환급", Time.get_ticks_msec() * 0.001]
-		_sfx("coin", -6.0)
-	else:
-		gbox_msg = [tier, str(n_open) + "회 만에 당첨!" + (" · 결정 " + str(got_cry) + " 환급" if got_cry > 0 else ""), Time.get_ticks_msec() * 0.001]
-		_sfx("awaken", -2.0)
+	gbox_anim = {"tier": tier, "t0": _gbox_now(), "list": lst, "snd": 0, "pop": false, "end": false, "prev": prev}
+	var msg: String = (("미당첨 · " if n_open == 1 else str(n_open) + "회 미당첨 · ") + "결정 " + str(got_cry) + " 환급") if not won else (str(n_open) + "회 만에 당첨!" + (" · 결정 " + str(got_cry) + " 환급" if got_cry > 0 else ""))
+	gbox_msg = [tier, msg, _gbox_now() + _gbox_dur()]
+	_sfx("lg_tick", -10.0)
 	var st = REC.get("st", {})
 	if not (st is Dictionary):
 		st = {}
@@ -5934,9 +5952,39 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 		var r = Rect2(vs.x / 2.0 - 560 + i * 570, 76, 550, vs.y - 160)
 		box(r, Color(tc.darkened(0.88), 0.9), Color(tc, 0.6), 2.0, 16.0)
 		var bc = r.position + Vector2(110, 120)
+		var an: bool = not gbox_anim.is_empty() and gbox_anim.tier == tier
+		var at: float = _gbox_now() - float(gbox_anim.t0) if an else 99.0
+		if an and at < _gbox_dur():
+			g = gbox_anim.prev   # 연출 끝날 때까지는 연 상자의 구성 그대로 (다음 스킨 미리 안 보이게)
 		for k in 3:
-			draw_circle(bc, 70.0 - k * 14.0, Color(tc, 0.04 + 0.02 * sin(t * 2.0 + k)))
-		_box_art(bc, 0.8, tc.darkened(0.45), tc.darkened(0.65), tc.lightened(0.3))
+			draw_circle(bc, 70.0 - k * 14.0, Color(tc, 0.04 + 0.02 * sin(t * 2.0 + k) + (0.12 * clampf(at / 0.7, 0.0, 1.0) if at < 0.9 else 0.0)))
+		if at < 0.7:
+			# 흔들림 (점점 세게)
+			var amp: float = 2.0 + 9.0 * (at / 0.7)
+			var shk = Vector2(sin(at * 70.0), cos(at * 53.0)) * amp
+			_box_art(bc + shk, 0.8 + 0.05 * at, tc.darkened(0.45), tc.darkened(0.65), tc.lightened(0.3 + 0.4 * at))
+		elif at < 1.6:
+			# 뚜껑이 튀어 오르고 빛이 터짐
+			if not bool(gbox_anim.pop):
+				gbox_anim.pop = true
+				_sfx("lg_whoosh", -8.0)
+			var q: float = clampf((at - 0.7) / 0.9, 0.0, 1.0)
+			var big_win: bool = (gbox_anim.list as Array).size() == 1 and bool(gbox_anim.list[0][0])
+			var fc: Color = Color("#ffe9a0") if big_win else tc.lightened(0.5)
+			for k in 12:
+				var a: float = k * TAU / 12.0 + at
+				draw_line(bc, bc + Vector2.from_angle(a) * (60.0 + 220.0 * q), Color(fc, 0.35 * (1.0 - q)), 6.0 if big_win else 3.0)
+			draw_circle(bc, 30.0 + 90.0 * q, Color(fc, 0.5 * (1.0 - q)))
+			draw_colored_polygon(PackedVector2Array([bc + Vector2(-80, -20) * 0.8, bc + Vector2(80, -20) * 0.8, bc + Vector2(70, 70) * 0.8, bc + Vector2(-70, 70) * 0.8]), tc.darkened(0.65))
+			draw_rect(Rect2(bc.x - 11, bc.y - 16, 22, 72), tc.lightened(0.3))
+			var lid_p: Vector2 = bc + Vector2(30.0 * q, -40.0 - 160.0 * q + 260.0 * q * q)
+			draw_set_transform_matrix(bx * Transform2D(q * 2.4, lid_p))
+			draw_colored_polygon(PackedVector2Array([Vector2(-72, -24), Vector2(72, -24), Vector2(64, 0), Vector2(-64, 0)]), Color(tc.darkened(0.45), 1.0 - q * 0.6))
+			draw_set_transform_matrix(bx)
+		else:
+			_box_art(bc, 0.8, tc.darkened(0.45), tc.darkened(0.65), tc.lightened(0.3))
+		if an and at < _gbox_dur() + 2.5:
+			_gbox_anim_draw(r, bc, at, tc, t)
 		txc(str(cfg.n), bc.x, r.position.y + 216, 22, Color.WHITE, FT())
 		# 구성
 		var lx: float = r.position.x + 230
@@ -5958,10 +6006,13 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 			tx("확률 변경까지 " + str(g.left) + "회", Vector2(lx, r.position.y + 222), 13, Color(1, 1, 1, 0.55))
 			tx("확정 당첨까지 " + str(D.GBOX_PITY - int(g.n)) + "회", Vector2(lx, r.position.y + 244), 13, Color(1, 1, 1, 0.55))
 		# 결과
-		if gbox_msg.size() == 3 and gbox_msg[0] == tier and Time.get_ticks_msec() * 0.001 - float(gbox_msg[2]) < 4.0:
+		var mt: float = _gbox_now() - float(gbox_msg[2]) if gbox_msg.size() == 3 else 99.0
+		if gbox_msg.size() == 3 and gbox_msg[0] == tier and mt >= 0.0 and mt < 4.0:
 			txc(str(gbox_msg[1]), r.get_center().x, r.position.y + 272, 16, Color("#ffd76a"), F())
-		if not sbox_res.is_empty() and bt < 6.0 and str(sbox_res.get("tier", "")).find(D.SKIN_TIER[tier][0]) >= 0:
-			_open_card(Vector2(r.get_center().x, r.position.y + 422), sbox_res, t, [str(sbox_res.get("ch", ""))])
+		if not sbox_res.is_empty() and an and at >= _gbox_dur() - 0.3 and at < _gbox_dur() + 5.0 and str(sbox_res.get("tier", "")).find(D.SKIN_TIER[tier][0]) >= 0:
+			var cq: float = clampf((at - _gbox_dur() + 0.3) / 0.35, 0.0, 1.0)
+			draw_circle(Vector2(r.get_center().x, r.position.y + 422), 260.0 * cq, Color(tc, 0.12 * (1.0 - cq)))
+			_open_card(Vector2(r.get_center().x, r.position.y + 422 + 30.0 * (1.0 - cq)), sbox_res, t, [str(sbox_res.get("ch", ""))])
 		# 버튼
 		var ok: bool = str(g.id) != ""
 		var b1 = Rect2(r.position.x + 30, r.end.y - 76, 235, 56)
@@ -5977,6 +6028,55 @@ func _lobby_box(vs: Vector2, t: float) -> void:
 		txc("10회 열기 · 당첨 시 중단", b10.get_center().x, b10.position.y + 22, 14, Color("#1a1006") if can10 else Color(1, 1, 1, 0.4), F())
 		_price_tag(Vector2(b10.get_center().x, b10.position.y + 42), "최대 " + str(int(cfg.p) * 10), Color("#1a1006") if can10 else Color(1, 1, 1, 0.4))
 		txc("당첨 스킨 · 로봇 무작위 · 당첨 시 다음 스킨으로 교체", r.get_center().x, r.end.y - 92, 12, Color(1, 1, 1, 0.45), FM())
+
+# 뽑기 결과 연출: 1회 = 결정 조각이 튀어나옴 · 10회 = 칸이 하나씩 열림
+func _gbox_anim_draw(r: Rect2, bc: Vector2, at: float, tc: Color, t: float) -> void:
+	var lst: Array = gbox_anim.list
+	var n: int = lst.size()
+	if n == 1:
+		if bool(lst[0][0]) or at < 0.75:
+			return
+		var q: float = clampf((at - 0.75) / 0.9, 0.0, 1.0)
+		var amt: int = int(lst[0][1])
+		for k in 10:
+			var a: float = -PI / 2.0 + (k - 4.5) * 0.32
+			var sp: float = 150.0 + (k % 3) * 40.0
+			var pp: Vector2 = bc + Vector2.from_angle(a) * sp * q + Vector2(0, 260.0 * q * q)
+			if pp.y < r.end.y - 100:
+				_cry_icon(pp, 7.0 * (1.0 - q * 0.4))
+		if not bool(gbox_anim.end) and at > 0.9:
+			gbox_anim.end = true
+			_sfx("coin", -6.0)
+		var cnt: int = int(amt * clampf((at - 0.85) / 0.6, 0.0, 1.0))
+		var pc = Vector2(r.get_center().x, r.position.y + 380)
+		var pop: float = 1.0 + 0.25 * maxf(0.0, 1.0 - absf(at - 1.5) * 4.0)
+		txc("미당첨", pc.x, pc.y - 36, 18, Color(1, 1, 1, 0.6), F())
+		_price_tag(pc, "+" + str(cnt) + " 환급", Color("#bff7ff"), int(26 * pop))
+		return
+	# 10회: 칸이 하나씩 뒤집힘
+	var cols: int = 5
+	var tw: float = (r.size.x - 60.0) / cols - 10.0
+	var th: float = 74.0
+	for i in n:
+		var st: float = 0.95 + i * 0.16
+		if at < st:
+			break
+		if int(gbox_anim.snd) <= i:
+			gbox_anim.snd = i + 1
+			_sfx("awaken" if bool(lst[i][0]) else "coin", -4.0 if bool(lst[i][0]) else -12.0)
+		var q: float = clampf((at - st) / 0.18, 0.0, 1.0)
+		var tr = Rect2(r.position.x + 30 + (i % cols) * (tw + 10.0), r.position.y + 290 + int(i / cols) * (th + 10.0), tw, th)
+		var sx: float = absf(cos((1.0 - q) * PI / 2.0))
+		var rr = Rect2(tr.get_center().x - tr.size.x * sx / 2.0, tr.position.y, tr.size.x * sx, tr.size.y)
+		if bool(lst[i][0]):
+			box(rr, Color(tc, 0.35), Color("#ffe9a0"), 3.0, 8.0)
+			draw_circle(tr.get_center(), 50.0 * q + 6.0 * sin(t * 6.0), Color("#ffe9a0", 0.18))
+			if q >= 1.0:
+				txc("당첨!", tr.get_center().x, tr.get_center().y + 8, 20, Color("#ffe9a0"), FT())
+		else:
+			box(rr, Color(1, 1, 1, 0.05), Color(tc, 0.35), 1.2, 8.0)
+			if q >= 1.0:
+				_price_tag(Vector2(tr.get_center().x, tr.get_center().y), "+" + str(lst[i][1]), Color("#bff7ff"), 16)
 
 # 테마 상자: 안 가진 테마만
 func _lobby_tbox(vs: Vector2, t: float) -> void:
