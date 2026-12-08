@@ -144,6 +144,11 @@ var demo_m = null
 var demo_sv: SubViewport = null
 var demo_key := ""
 var demo_seen := 0
+var demo_mv := Vector2.ZERO
+var demo_t := 0.0
+var demo_ch := ""
+var demo_sk := ""
+const DEMO_LEN := 12.0
 # ── 소리 ──
 var mus_a: AudioStreamPlayer
 var mus_b: AudioStreamPlayer
@@ -4134,6 +4139,9 @@ func _save_rec() -> void:
 
 # ═════════ 입력 ═════════
 func _input_move() -> void:
+	if demo:
+		mv = demo_mv
+		return
 	if auto:
 		mv = _auto_dir()
 		return
@@ -13016,6 +13024,9 @@ func _demo_show(ar: Rect2, ch: String, skid: String) -> void:
 		demo_key = key
 	demo_seen = Engine.get_process_frames()
 	draw_texture_rect(demo_sv.get_texture(), ar, false)
+	var fd: float = maxf(1.0 - demo_t / 0.35, (demo_t - DEMO_LEN + 0.35) / 0.35)
+	if fd > 0.0:
+		draw_rect(ar, Color(0, 0, 0, clampf(fd, 0.0, 1.0)))
 	box(ar, Color(0, 0, 0, 0), Color(1, 1, 1, 0.08), 1.0, 10.0)
 
 func _demo_make(ch: String, skid: String, px: Vector2i) -> void:
@@ -13033,14 +13044,46 @@ func _demo_make(ch: String, skid: String, px: Vector2i) -> void:
 	m.LS = LS.duplicate(true)
 	m.mode_min = 20
 	m.gfx = gfx
-	m.start(ch)
-	m.skin_id = "" if skid == "base" else skid
-	m.T = 40.0
-	if str(_skin_of(skid).get("g", "")) == "leg" and not evo_prev:
-		m.P.evo = true
-	m.cam_base = float(px.x) / 460.0
-	m.cam.zoom = Vector2(m.cam_base, m.cam_base)
 	demo_m = m
+	demo_ch = ch
+	demo_sk = skid
+	_demo_reset()
+
+# 처음부터 다시 (영상처럼 매번 똑같이 흘러가요)
+func _demo_reset() -> void:
+	var m = demo_m
+	m.rng.seed = 11
+	seed(11)
+	m.start(demo_ch)
+	m.skin_id = "" if demo_sk == "base" else demo_sk
+	m.T = 40.0
+	if str(_skin_of(demo_sk).get("g", "")) == "leg" and not evo_prev:
+		m.P.evo = true
+	m.cam_base = float(demo_sv.size.x) / 520.0
+	m.cam.zoom = Vector2(m.cam_base, m.cam_base)
+	m.cam.position = Vector2.ZERO
+	m.next_elite = 1e9
+	m.msg_t = 0.0
+	demo_t = 0.0
+	match demo_ch:
+		"miner":
+			m.mine_t = 1e9
+			m.PK.append({"k": "mine", "p": Vector2(-150, 70), "t": 0.0, "prog": 0.0, "jack": false})
+		"medic":
+			m.pack_t = 1e9
+		"eng":
+			m.P.tur_cd = 0.8
+		"grav":
+			m.P.hole_cd = 2.0
+			m.hole_t = 2.0
+
+# 정해진 때에 적을 둘러 세워요
+func _demo_wave(n: int, rad: float, off: float) -> void:
+	var m = demo_m
+	for k in n:
+		var tp: String = "runner" if k % 4 == 3 else "grunt"
+		var a: float = off + k * TAU / n
+		m.E.append(m._mk_enemy(tp, Vector2(cos(a) * rad * 1.25, sin(a) * rad * 0.8)))
 
 func _demo_free() -> void:
 	if demo_sv != null:
@@ -13056,15 +13099,49 @@ func _demo_tick(dt: float) -> void:
 		_demo_free()
 		return
 	var m = demo_m
+	dt = minf(dt, 1.0 / 30.0)
+	var t0: float = demo_t
+	demo_t += dt
+	if demo_t >= DEMO_LEN:
+		_demo_reset()
+		return
+	var at := func(x: float) -> bool: return t0 < x and demo_t >= x
+	# 적 무리: 0초 · 4초 · 8초
+	if at.call(0.05):
+		_demo_wave(8, 190.0, 0.2)
+	if at.call(4.0):
+		_demo_wave(10, 200.0, 0.5)
+	if at.call(7.8):
+		_demo_wave(12, 210.0, 0.9)
+	# 패시브가 이 짧은 시간 안에 꼭 보이게
+	match demo_ch:
+		"guard":
+			if at.call(2.5) or at.call(6.5) or at.call(9.8):
+				m.P.rage = int(m.ST.rage_need) - 1
+		"medic":
+			if at.call(3.0):
+				m.PK.append({"k": "pack", "p": _demo_path(4.2), "t": 0.0})
+		"eng":
+			m.P.tur_cd = minf(float(m.P.get("tur_cd", 0.0)), 2.6)
+		"grav":
+			if at.call(6.5):
+				m.P.hole_cd = 0.0
+				m.hole_t = 0.0
+	# 부드럽게 정해진 길을 따라 걸어요
+	var tg: Vector2 = _demo_path(demo_t + 0.25)
+	var dv: Vector2 = tg - (m.P.p as Vector2)
+	demo_mv = dv / maxf(dv.length(), 1.0) * clampf(dv.length() / 30.0, 0.0, 1.0) if dv.length() > 3.0 else Vector2.ZERO
+	m.demo_mv = demo_mv
 	m.cards = []
 	m.pend = 0
 	m.paused = false
 	m.shop_open = false
-	if m.T > 160.0:
-		m.T = 40.0
-	# 적이 계속 다가오게: 화면 가장자리 근처에 몇 마리씩 채워요
-	if m.E.size() < 12:
-		var tp: String = "runner" if m.rng.randf() < 0.3 else "grunt"
-		m.E.append(m._mk_enemy(tp, m.P.p + Vector2.from_angle(m.rng.randf() * TAU) * 300.0))
-	m.step(minf(dt, 1.0 / 30.0))
+	m.spawn_acc = 0.0
+	m.step(dt)
 	m.P.hp = m.P.mh
+	m.cam.position = Vector2.ZERO
+
+func _demo_path(tt: float) -> Vector2:
+	var R: float = 120.0 if demo_ch == "runner" else 70.0
+	var w: float = 0.9 if demo_ch == "runner" else 0.5
+	return Vector2(sin(tt * w) * R * 1.3, (1.0 - cos(tt * w)) * R * 0.6 - R * 0.3)
