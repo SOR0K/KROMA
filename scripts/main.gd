@@ -5329,6 +5329,25 @@ func _leg_decor(id: String, sk: Dictionary, t: float, front: bool, p: Vector2, s
 					draw_colored_polygon(_rot_ell(Vector2.from_angle(ang) * 19.0, 3.2, 1.6, ang + t * 3.0), Color("#ff8ab0" if k % 2 else "#ffd0e0"))
 
 # 천상의 자연: 회복 샘 (폭포 바위 · 물웅덩이 · 복숭아꽃)
+# 벚꽃 무녀: 힐팩 대신 활짝 핀 벚꽃 (꽃잎이 흩날림)
+func _blossom_draw(c: Vector2) -> void:
+	var bob: float = sin(T * 3.0 + c.x) * 3.0
+	var cc: Vector2 = c + Vector2(0, bob)
+	draw_circle(cc, 26.0 + 2.0 * sin(T * 4.0), Color(1.0, 0.6, 0.75, 0.18))
+	for k in 5:
+		var a: float = -PI / 2.0 + k * TAU / 5.0 + sin(T * 1.5) * 0.08
+		var pc: Vector2 = cc + Vector2.from_angle(a) * 10.0
+		draw_colored_polygon(_rot_ell(pc, 9.5, 6.5, a), Color("#ffb3cb"))
+		draw_colored_polygon(_rot_ell(pc + Vector2.from_angle(a) * 1.5, 6.0, 3.8, a), Color("#ffd6e3"))
+		draw_line(pc + Vector2.from_angle(a) * 6.0, pc + Vector2.from_angle(a) * 9.5, Color("#ff7aa6"), 1.6)
+	draw_circle(cc, 4.5, Color("#ff6f9a"))
+	for k in 6:
+		draw_circle(cc + Vector2.from_angle(k * TAU / 6.0 + T) * 3.0, 1.2, Color("#ffe27a"))
+	for k in 4:
+		var q: float = fmod(T * 0.5 + k * 0.25, 1.0)
+		var fp: Vector2 = cc + Vector2(-16.0 + k * 11.0 + sin(T * 2.0 + k) * 6.0, -18.0 + q * 40.0)
+		draw_colored_polygon(_rot_ell(fp, 3.0, 1.6, T * 3.0 + k), Color(1.0, 0.7, 0.8, 0.8 * (1.0 - q)))
+
 func _spring_draw(c: Vector2) -> void:
 	draw_colored_polygon(_ell(c + Vector2(0, 16), 26, 8), Color("#4ab0c8"))
 	draw_colored_polygon(_ell(c + Vector2(0, 16), 20, 5.5), Color("#7ad8ea"))
@@ -7802,6 +7821,8 @@ func _world(vs: Vector2) -> void:
 					draw_arc(q.p, 52, -PI / 2.0, -PI / 2.0 + TAU * q.prog, 40, Color("#ffe14a"), 5.0)
 			"pack" when skin_id == "lg_rain" and P.ch == "medic":
 				_spring_draw(q.p)
+			"pack" when skin_id == "lg_petal" and P.ch == "medic":
+				_blossom_draw(q.p)
 			"pack":
 				var bob = sin(T * 3.0 + q.p.x) * 3.0
 				draw_circle(q.p + Vector2(0, bob), 20, Color(0.55, 0.89, 0.55, 0.25))
@@ -13133,8 +13154,11 @@ func _demo_tick(dt: float) -> void:
 					_demo_cluster(5, 170.0)
 				_:
 					_demo_cluster(5, 180.0)
-		if demo_ch == "guard" and at.call(9.0):
-			m.P.rage = int(m.ST.rage_need) - 1
+		if demo_ch == "guard" and (at.call(7.7) or at.call(9.6)):
+			# 분쇄: 실제 게임과 같은 회오리
+			m.P.rage = 0
+			m.lg_sk_ms = Time.get_ticks_msec()
+			m._whirl()
 		if demo_ch == "eng" and at.call(9.0):
 			m.P.tur_cd = 0.0
 		if demo_ch == "eng":
