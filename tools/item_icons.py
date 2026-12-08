@@ -330,6 +330,27 @@ def _(p):
     for i in range(4): p.line([(36 + i * 7, 70 - i * 11), (46 + i * 7, 66 - i * 11)], hx('#7a4aff'), 2, ol=False)
     p.line([(30, 82), (60, 34)], hx('#e8d8ff'), 2.5, ol=False)
     p.spark(70, 60, 7, hx('#e0c8ff'))
+@ic('k_prism')
+def _(p):
+    p.glow(50, 50, 30, hx('#d08aff'), 110)
+    p.ring(50, 50, 24, hx('#c8ccd8'), 6)
+    p.circ(50, 50, 20, (208, 138, 255, 170))
+    p.star(50, 50, 13, hx('#ff8ab0'), 4, 0.35, rot=-90)
+    p.circ(43, 43, 4, (255, 255, 255, 220), ol=False)
+@ic('c_nova')
+def _(p):
+    p.glow(50, 50, 38, hx('#e08aff'), 120)
+    p.star(50, 50, 36, hx('#ffd0f0'), 8, 0.32)
+    p.star(50, 50, 24, hx('#e08aff'), 4, 0.35, rot=-45)
+    p.circ(50, 50, 9, WHITE)
+    p.spark(24, 26, 5, hx('#ffe0f8')); p.spark(78, 74, 5, hx('#ffe0f8'))
+@ic('c_comet')
+def _(p):
+    p.glow(58, 58, 34, hx('#8ab0ff'), 110)
+    p.line([(18, 18), (56, 56)], (138, 176, 255, 160), 12, ol=False)
+    p.line([(26, 26), (56, 56)], (230, 236, 255, 230), 5, ol=False)
+    p.circ(60, 60, 15, hx('#6a7aff')); p.circ(60, 60, 9, hx('#e8ecff'), ol=False)
+    p.spark(80, 34, 5, hx('#d8e0ff'))
 @ic('k_regen')
 def _(p):
     p.arc(50, 50, 27, 200, 340, GRN, 5); p.arc(50, 50, 27, 20, 160, GRN, 5)

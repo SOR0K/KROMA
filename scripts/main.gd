@@ -726,7 +726,7 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 			P.rush = 3.0
 	elif (src == "w" or src == "p") and rng.randf() < ST.crit + crx:
 		# 무기 · 패시브 치명타: 치명 피해의 절반 효율
-		d *= 1.0 + (ST.critd - 1.0) * 0.5
+		d *= 1.0 + (ST.critd - 1.0) * (1.0 if uq("u_nova") else 0.5)
 		cr = true
 	if cr and src == "atk" and uq("u_judge"):
 		if e.t == "boss" or e.get("fin", false):
@@ -786,6 +786,9 @@ func hurt(e: Dictionary, dmg: float, src: String = "w") -> void:
 				hurt(o, d * 0.5, "syn")
 	if cr:
 		TXT.append({"p": e.p + Vector2(0, -20), "s": str(int(round(d))) + "!", "t": 0.7, "c": Color("#ffe14a"), "z": 18})
+		if uq("u_comet") and T >= float(P.get("comet_t", -9.0)):
+			P.comet_t = T + 1.0
+			_comet(e.p)
 		if uq("u_crheal"):
 			heal(minf(d * 0.05, P.mh * 0.03))
 		if uq("u_czap"):
@@ -856,6 +859,14 @@ func _uq_calc() -> void:
 		if D.ITEMS.has(k):
 			for u2 in D.ITEMS[k].get("keep", []):
 				UQ[u2] = true
+
+# 마력 혜성: 비스듬히 떨어져 주변을 터뜨려요
+func _comet(at: Vector2) -> void:
+	FX.append({"k": "comet", "p": at, "t": 0.45})
+	var dmg: float = 45.0 * dmg_ap() * (1.0 + lvl * 0.08)
+	for q in near(at, 95.0):
+		hurt(q, dmg, "syn")
+	_sfx("lg_boom", -16.0, 0.15)
 
 func uq(k: String) -> bool:
 	return UQ.has(k)
@@ -8318,6 +8329,21 @@ func _world(vs: Vector2) -> void:
 			"flame":
 				var q: float = 1.0 - f.t / 0.3
 				draw_circle(f.p + Vector2.from_angle(f.a) * (20.0 + q * 90.0), 6.0 + q * 10.0, Color(1.0, 0.5 + 0.3 * (1.0 - q), 0.15, 0.6 * (1.0 - q)))
+			"comet":
+				var k: float = clampf(1.0 - f.t / 0.45, 0.0, 1.0)
+				if k < 0.4:
+					var q: float = k / 0.4
+					var hd: Vector2 = f.p + Vector2(-160, -260) * (1.0 - q)
+					draw_line(hd, hd + Vector2(-60, -100), Color(0.7, 0.75, 1.0, 0.5), 8.0)
+					draw_line(hd, hd + Vector2(-36, -60), Color(1, 1, 1, 0.8), 4.0)
+					draw_circle(hd, 9.0, Color("#e8ecff"))
+				else:
+					var q2: float = (k - 0.4) / 0.6
+					draw_circle(f.p, 20.0 + 75.0 * q2, Color(0.6, 0.65, 1.0, 0.35 * (1.0 - q2)))
+					draw_arc(f.p, 20.0 + 75.0 * q2, 0, TAU, 32, Color(0.85, 0.85, 1.0, 1.0 - q2), 3.0, true)
+					for j in 6:
+						var dd: Vector2 = Vector2.from_angle(j * TAU / 6.0 + 0.4)
+						draw_circle(f.p + dd * 60.0 * q2, 3.5 * (1.0 - q2), Color("#d8c8ff"))
 			"strike":
 				var a: float = f.t / 0.35
 				draw_line(f.p + Vector2(0, -500), f.p, Color(1.0, 0.95, 0.5, a), 5.0)
