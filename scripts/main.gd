@@ -134,6 +134,8 @@ var sbox_multi: Array = []
 var sbox_set = false
 var tbox_res = {}
 var tbox_t = -99.0
+var gift_res: Dictionary = {}
+var gift_t := -99.0
 var tbox_list: Array = []
 var tbox_snd := 0
 var rob_sel = ""
@@ -3872,6 +3874,12 @@ func acc_open() -> void:
 
 # 서버 기록으로 바꾸기
 func cloud_apply(v: Dictionary) -> void:
+	if int(v.get("wv", 0)) < REC_WV:
+		# 초기화 전 서버 기록: 지우고 새로 시작 (설정만 유지) → 서버에도 새 기록을 올려요
+		v = _rec_fresh(REC)
+		run_info = {}
+		if acc != null:
+			acc.mark()
 	REC = v
 	_rec_apply()
 	for k in ["own_skin", "own_theme"]:
@@ -4050,13 +4058,31 @@ func _lobby_login(vs: Vector2, t: float) -> void:
 		btns.append([Rect2(cx - 160, pr.end.y - 52, 320, 34), "acc_guest"])
 		txc("로그인 없이 하기", cx, pr.end.y - 30, 15, Color(1, 1, 1, 0.55), F())
 
+# 진행도 초기화 회차: 이 숫자보다 낮은 기록(폰 · 서버)은 설정만 남기고 처음부터
+const REC_WV := 2
+const REC_KEEP := ["dmg_nums", "vib", "shake", "gfx", "vol_m", "vol_s", "tut_done", "mode"]
+
+func _rec_fresh(old: Dictionary) -> Dictionary:
+	var n := {"wv": REC_WV}
+	for k in REC_KEEP:
+		if old.has(k):
+			n[k] = old[k]
+	if FileAccess.file_exists(RUN_P):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_P))
+	return n
+
 func _load_rec() -> void:
 	if FileAccess.file_exists(SAVE_P):
 		var f = FileAccess.open(SAVE_P, FileAccess.READ)
 		var v = f.get_var()
 		if v is Dictionary:
+			if int(v.get("wv", 0)) < REC_WV:
+				v = _rec_fresh(v)
 			REC = v
 			_rec_apply()
+	if int(REC.get("wv", 0)) < REC_WV:
+		REC = _rec_fresh(REC)
+		_rec_apply()
 	for k in ["own_skin", "own_theme"]:
 		if not (REC.get(k) is Array):
 			REC[k] = []
@@ -4353,6 +4379,23 @@ func _hit_btn(p: Vector2) -> String:
 
 func _press(id: String) -> void:
 	if tpw_open and not (id in ["tpw_ok", "tpw_x"]):
+		return
+	if id == "gift_block":
+		return
+	if id.begins_with("gift_ch_"):
+		_gift_open(id.substr(8))
+		return
+	if id == "gift_ok":
+		if Time.get_ticks_msec() * 0.001 - gift_t > 2.0:
+			gift_res = {}
+		return
+	if id == "gift_wear":
+		if Time.get_ticks_msec() * 0.001 - gift_t > 2.0:
+			sel_char = str(gift_res.ch)
+			REC.skin_of[sel_char] = str(gift_res.id)
+			skin_id = str(gift_res.id)
+			_save_rec()
+			gift_res = {}
 		return
 	if not id.begins_with("card_") and id != "intro_next":
 		_sfx("click", -10.0, 0.05)
@@ -9569,6 +9612,8 @@ func _lobby(vs: Vector2) -> void:
 	if lpage in ["main", "robots", "ws", "skin", "today", "theme", "box", "tbox", "chal", "pass"] and not set_open:
 		_tabbar(vs)
 		_cry_badge(Vector2(20, 18))
+		if not gift_res.is_empty() or (acc != null and acc.logged_in() and not bool(REC.get("gift", false)) and not selftest):
+			_gift_draw(vs, t)
 
 func _lobby_main(vs: Vector2, t: float) -> void:
 	txc("Soroma Games", vs.x / 2.0, vs.y * 0.24, 18, Color("#9fb0c0"))
@@ -13325,3 +13370,111 @@ func _demo_cluster(n: int, rad: float) -> void:
 	for k in n:
 		var a: float = -0.6 + k * 0.5
 		m.E.append(m._mk_enemy("grunt", Vector2.from_angle(a) * (rad + (k % 2) * 30.0)))
+
+
+# ═════════ 가입 선물: 로봇을 고르면 그 로봇 스킨 하나 (걸작 80% · 크로 20%) · 계정당 한 번 ═════════
+func _gift_pool(ch: String, tier: String) -> Array:
+	var out: Array = []
+	for k in D.SKIN_ORDER:
+		if D.SKINS[k].g == tier and not owns_skin(k, ch) and str(D.SKINS[k].get("only", ch)) == ch:
+			out.append(k)
+	return out
+
+func _gift_open(ch: String) -> void:
+	if bool(REC.get("gift", false)) or not D.CHARS.has(ch):
+		return
+	var tier: String = "star" if randf() < 0.8 else "kro"
+	var pool: Array = _gift_pool(ch, tier)
+	if pool.is_empty():
+		tier = "kro" if tier == "star" else "star"
+		pool = _gift_pool(ch, tier)
+	REC.gift = true
+	if pool.is_empty():
+		REC.cry = int(REC.get("cry", 0)) + 1500
+		gift_res = {"k": "cry", "ch": ch, "id": "", "n": "크로마 결정 1500", "tier": "선물", "c": "#5af0ff", "sub": "스킨을 다 가지고 있어서 결정으로 줬어요"}
+	else:
+		var id: String = pool[randi() % pool.size()]
+		REC.own_skin.append(id + "@" + ch)
+		gift_res = {"ch": ch, "k": "skin", "id": id, "n": D.SKINS[id].n, "tier": D.CHARS[ch].n + " · " + D.SKIN_TIER[tier][0] + " 스킨", "c": D.SKIN_TIER[tier][1], "sub": "가입 선물!", "dup": false}
+	gift_t = Time.get_ticks_msec() * 0.001
+	_save_rec()
+	if acc != null:
+		acc.push(true)
+	_sfx("lg_whoosh", -8.0)
+
+func _gift_draw(vs: Vector2, t: float) -> void:
+	btns.append([Rect2(Vector2.ZERO, vs), "gift_block"])
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.02, 0.05, 0.88))
+	var c = Vector2(vs.x / 2.0, vs.y / 2.0 - 40)
+	var gold := Color("#ffd23a")
+	if gift_res.is_empty():
+		# 로봇 고르기
+		txc("가입 선물!", c.x, 96, 40, gold, FT())
+		txc("로봇을 하나 고르면 그 로봇의 스킨을 하나 줘요", c.x, 136, 17, Color.WHITE, F())
+		txc("걸작 80% · 크로 20% · 무엇이 나올지는 열어 봐야 알아요", c.x, 162, 14, Color(1, 1, 1, 0.55), FM())
+		var n: int = D.CHAR_ORDER.size()
+		var cols: int = 5 if vs.x > 900 else 3
+		var tw: float = 150.0
+		var th: float = 168.0
+		var rows: int = int(ceil(float(n) / cols))
+		var x0: float = c.x - (cols * tw + (cols - 1) * 14.0) / 2.0
+		var y0: float = 196.0
+		for i in n:
+			var ch: String = D.CHAR_ORDER[i]
+			var cn: int = mini(cols, n - int(i / cols) * cols)
+			var xr: float = c.x - (cn * tw + (cn - 1) * 14.0) / 2.0
+			var r = Rect2(xr + (i % cols) * (tw + 14.0), y0 + int(i / cols) * (th + 14.0), tw, th)
+			var hov: bool = r.has_point(get_viewport().get_mouse_position()) and not touch_ui
+			var col := Color(D.CHARS[ch].col)
+			box(r, Color(col, 0.16 if hov else 0.08), Color(col, 0.9 if hov else 0.4), 2.0, 12.0)
+			bot_art(r.get_center() + Vector2(0, -14), ch, -PI / 2.0 + (sin(t * 2.0) * 0.3 if hov else 0.0), 2.6, col, 1, {})
+			txc(D.CHARS[ch].n, r.get_center().x, r.end.y - 16, 16, Color.WHITE, FT())
+			btns.append([r, "gift_ch_" + ch])
+		return
+	# 상자 열기 → 카드
+	var bt: float = Time.get_ticks_msec() * 0.001 - gift_t
+	var tc: Color = Color(gift_res.c)
+	if bt < 1.0:
+		var w: float = bt
+		var sh: Vector2 = Vector2(sin(bt * 60.0), cos(bt * 47.0)) * (1.0 + 7.0 * w) * w
+		draw_circle(c, 70.0 + 60.0 * w, Color(tc, 0.12 + 0.25 * w))
+		for k in 12:
+			var a: float = k * TAU / 12.0 + bt * 2.0
+			draw_circle(c + Vector2.from_angle(a) * (200.0 * (1.0 - w) + 30.0), 3.0, Color(1, 1, 1, w))
+		_box_art(c + sh, 1.0, Color("#3a5a8a"), Color("#20304a"), gold)
+		txc(D.CHARS[str(gift_res.ch)].n + " 선물 상자", c.x, c.y + 130, 20, Color.WHITE, FT())
+		return
+	var q: float = clampf((bt - 1.0) / 0.6, 0.0, 1.0)
+	if int(gift_res.get("snd", 0)) == 0:
+		gift_res.snd = 1
+		_sfx("awaken", -3.0)
+	draw_circle(c, 40.0 + 360.0 * q, Color(1, 1, 1, 0.5 * (1.0 - q)))
+	for k in 16:
+		var a2: float = k * TAU / 16.0 + t * 0.35
+		var L: float = 340.0 * minf(1.0, q * 2.0)
+		draw_colored_polygon(PackedVector2Array([c, c + Vector2.from_angle(a2 - 0.06) * L, c + Vector2.from_angle(a2 + 0.06) * L]), Color(tc, 0.12))
+	var e: float = 1.0 - pow(1.0 - clampf((bt - 1.1) / 0.45, 0.0, 1.0), 3.0)
+	for k in 26:
+		var a3: float = k * 2.39
+		var pp: Vector2 = c + Vector2.from_angle(a3) * (40.0 + 260.0 * e) + Vector2(0, 120.0 * e * e)
+		draw_circle(pp, 3.5 * (1.0 - e * 0.6), Color([gold, tc, Color.WHITE][k % 3], 1.0 - e * 0.5))
+	if bt >= 1.1:
+		_open_card(c + Vector2(0, 50.0 * (1.0 - e)), gift_res, t, [str(gift_res.ch)])
+		txc("가입 선물!", c.x, c.y - 170 - 4.0 * sin(t * 4.0), 30, gold, FT())
+	if bt >= 2.0:
+		var a4: float = clampf((bt - 2.0) / 0.3, 0.0, 1.0)
+		var by: float = c.y + 170
+		if str(gift_res.get("k", "")) == "skin":
+			var b1 = Rect2(c.x - 230, by, 220, 54)
+			var b2 = Rect2(c.x + 10, by, 220, 54)
+			box(b1, Color(gold, 0.9 * a4), Color(1, 1, 1, a4), 2.0, 12.0)
+			txc("바로 장착", b1.get_center().x, b1.get_center().y + 7, 19, Color(0.1, 0.07, 0.0, a4), FT())
+			box(b2, Color(1, 1, 1, 0.08 * a4), Color(1, 1, 1, 0.4 * a4), 1.5, 12.0)
+			txc("확인", b2.get_center().x, b2.get_center().y + 7, 19, Color(1, 1, 1, a4), FT())
+			btns.append([b1, "gift_wear"])
+			btns.append([b2, "gift_ok"])
+		else:
+			var b3 = Rect2(c.x - 110, by, 220, 54)
+			box(b3, Color(gold, 0.9 * a4), Color(1, 1, 1, a4), 2.0, 12.0)
+			txc("확인", b3.get_center().x, b3.get_center().y + 7, 19, Color(0.1, 0.07, 0.0, a4), FT())
+			btns.append([b3, "gift_ok"])
